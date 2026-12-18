@@ -128,12 +128,13 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 1.2.1 | Gateway interface `complete`, `stream`, `parse`, `embed`, `rerank` with `fake` and `down` providers | `feat(llm_gateway): add provider interface with fake and down clients` | fake is deterministic; down raises `UPSTREAM_UNAVAILABLE` | [ ] |
-| 1.2.2 | Prompt loader: `prompts/<feature>/<name>.v<n>.md` with YAML header, input check | `feat(llm_gateway): load versioned prompt files` | sample prompt loads; bad header fails | [ ] |
-| 1.2.3 | OpenAI-compatible provider (OpenAI, Groq, Vercel AI Gateway by base URL): 8 s timeout, one retry, token and cost accounting | `feat(llm_gateway): add openai-compatible provider with timeout and cost log` | respx tests for timeout, retry, cost; one manual real call | [ ] |
-| 1.2.4 | `parse()`: JSON validated with Pydantic, one retry with the error, then a fallback signal | `feat(llm_gateway): validate structured output with one retry` | fake returns invalid then valid | [ ] |
-| 1.2.5 | Stub `POST /v1/chat` emitting `meta`, `token`, `final` events (DESIGN §8.2) | `feat(chat): stream stub answers over sse` | `curl -N`; contract test on the final event | [ ] |
+| 1.2.1 | Gateway interface `complete`, `stream`, `parse`, `embed`, `rerank` with `fake` and `down` providers | `feat(llm_gateway): add provider interface with fake and down clients` | fake is deterministic; down raises `UPSTREAM_UNAVAILABLE` | [x] |
+| 1.2.2 | Prompt loader: `prompts/<feature>/<name>.v<n>.md` with YAML header, input check | `feat(llm_gateway): load versioned prompt files` | sample prompt loads; bad header fails | [x] |
+| 1.2.3 | OpenAI-compatible provider (OpenAI, Groq, Vercel AI Gateway by base URL): 8 s timeout, one retry, token and cost accounting | `feat(llm_gateway): add openai-compatible provider with timeout and cost log` | respx tests for timeout, retry, cost; one manual real call | [x] |
+| 1.2.4 | `parse()`: JSON validated with Pydantic, one retry with the error, then a fallback signal | `feat(llm_gateway): validate structured output with one retry` | fake returns invalid then valid | [x] |
+| 1.2.5 | Stub `POST /v1/chat` emitting `meta`, `token`, `final` events (DESIGN §8.2) | `feat(chat): stream stub answers over sse` | `curl -N`; contract test on the final event | [x] |
 - **Done when:** fake provider streams contract-shaped events; with a real key the same endpoint streams real tokens (no retrieval yet).
+- **Open in 1.2.3:** the one manual call with a real key. It needs an account and key (PR 0.1.3); everything else in 1.2 is built and tested with respx and fake providers.
 
 ### PR 1.3 · Frontend shell · M
 - **Branch:** `p1/1.3-web-shell`

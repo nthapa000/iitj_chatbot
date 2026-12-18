@@ -111,7 +111,7 @@ The deck's answer stays the "production answer" for an institute-run deployment.
 | Tooling | uv, ruff, import-linter, pre-commit, gitleaks, Prettier, ESLint | as secureShield | n/a |
 
 **Allowed libraries** (anything else is a `contract-change` PR):
-- Backend: fastapi, uvicorn, pydantic, pydantic-settings, sqlalchemy, psycopg, alembic, httpx, redis, qdrant-client, openai (inside `llm_gateway` only), pyjwt, google-auth, python-json-logger, opentelemetry-sdk and instrumentations, langfuse.
+- Backend: fastapi, uvicorn, pydantic, pydantic-settings, pyyaml (prompt headers, source and gate files), sqlalchemy, psycopg, alembic, httpx, redis, qdrant-client, openai (inside `llm_gateway` only), pyjwt, google-auth, python-json-logger, opentelemetry-sdk and instrumentations, langfuse.
 - Ingestion: selectolax or beautifulsoup4, trafilatura (main text), pymupdf, pytesseract, datasketch; docling only if PR 2.3 measures that it is needed.
 - Tests and tools: pytest, pytest-asyncio, respx, locust, ruff, import-linter, pre-commit.
 - Frontend: react, react-dom, react-router, @tanstack/react-query, zod, i18next, react-i18next, pdfjs-dist, vite-plugin-pwa, vitest, @playwright/test, eslint, prettier.
