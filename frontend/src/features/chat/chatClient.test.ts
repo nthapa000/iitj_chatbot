@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ChatApiError, streamChat, type ChatEvent } from "./chatClient";
+import stubStream from "./fixtures/stub-stream.sse?raw";
+
+// Build a streaming Response whose body arrives in the given text pieces.
+function streamResponse(pieces: string[], status = 200): Response {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      pieces.forEach((piece) => controller.enqueue(encoder.encode(piece)));
+      controller.close();
+    },
+  });
+  return new Response(body, { status, headers: { "content-type": "text/event-stream" } });
+}
+
+// Collect every event a stream call produces.
+async function collect(stream: AsyncIterable<ChatEvent>) {
+  const events: ChatEvent[] = [];
+  for await (const event of stream) events.push(event);
+  return events;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("streamChat", () => {
+  it("yields typed meta, token and final events from a recorded stream", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamResponse([stubStream])));
+    const events = await collect(streamChat({ message: "hello" }));
+    expect(events[0].type).toBe("meta");
+    expect(events.at(-1)?.type).toBe("final");
+    const final = events.at(-1);
+    if (final?.type === "final") {
+      expect(final.data.status).toBe("answered");
+      expect(final.data.verified).toBe(false);
+    }
+  });
+
+  it("posts the message as json to /v1/chat", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse([stubStream]));
+    vi.stubGlobal("fetch", fetchMock);
+    await collect(streamChat({ message: "hello", lang: "hi" }));
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/v1/chat");
+    expect(JSON.parse(init.body)).toEqual({ message: "hello", lang: "hi" });
+  });
+
+  it("throws the server error envelope when the request fails before streaming", async () => {
+    const envelope = {
+      error: { code: "UPSTREAM_UNAVAILABLE", message: "Try later", request_id: "r1" },
+    };
+    const response = new Response(JSON.stringify(envelope), { status: 503 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+    const failure = collect(streamChat({ message: "hello" }));
+    await expect(failure).rejects.toMatchObject({ code: "UPSTREAM_UNAVAILABLE", requestId: "r1" });
+    await expect(failure).rejects.toBeInstanceOf(ChatApiError);
+  });
+
+  it("turns an error event in the stream into a thrown error", async () => {
+    const text =
+      'event: error\ndata: {"error":{"code":"UPSTREAM_UNAVAILABLE","message":"Broke","request_id":"r2"}}\n\n';
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamResponse([text])));
+    await expect(collect(streamChat({ message: "hello" }))).rejects.toMatchObject({
+      code: "UPSTREAM_UNAVAILABLE",
+      requestId: "r2",
+    });
+  });
+
+  it("rejects an event whose data does not match the contract", async () => {
+    const text = 'event: token\ndata: {"wrong":1}\n\n';
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamResponse([text])));
+    await expect(collect(streamChat({ message: "hello" }))).rejects.toBeInstanceOf(ChatApiError);
+  });
+
+  it("stops when the caller aborts", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => {
+        return new Promise((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => reject(new DOMException("x", "AbortError")));
+        });
+      }),
+    );
+    const running = collect(streamChat({ message: "hello", signal: controller.signal }));
+    controller.abort();
+    await expect(running).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
