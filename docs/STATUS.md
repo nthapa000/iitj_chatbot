@@ -8,12 +8,15 @@
 - PR 0.1.1: repo setup written (rules, commands, templates, docs, ADRs, empty layout). Awaiting the first commit.
 - PR 0.1.1: `/architecture-diagram` skill added (D-009); `docs/diagrams/` index created, no diagram sets yet.
 - PR 0.1.1: `/explain-task` command added (D-010).
+- PR 0.1.2: first commit `Setup` is on `origin/main`.
+- PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 0.1: create the GitHub repo and push (0.1.2), accounts (0.1.3), crawl permission question (0.1.4).
+- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; neither blocks PR 1.2.
+- PR 1.1: all 5 sub-tasks built and checked; waiting for your commits, push and the PR cycle.
 
 ## Next
-- PR 1.1 Backend skeleton (`/start-task 1.1`).
+- PR 1.2 LLM gateway skeleton and stub chat stream (`/start-task 1.2`), after PR 1.1 is merged.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -95,3 +98,45 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** extend `/explain` (that one is for code and concepts, not plan tasks); fold it into `/start-task` (that one starts work, this one only explains).
 - **Files:** `.claude/commands/explain-task.md`, AGENTS.md §8, `README.md`.
 - **Affects:** none at runtime; lands in the uncommitted first commit of PR 0.1.
+
+### D-011 · PR 1.1 · by nthapa000
+- **Decision:** PR 1.1 creates the files that AGENTS.md §2 lists as frozen (`backend/pyproject.toml` + `uv.lock`, `Makefile`, `docker-compose.yml`, `.pre-commit-config.yaml`, `backend/app/main.py`, `config.py`, `shared/`) as their initial version, not as a `contract-change` PR. `config.py` declares every variable of `.env.example` now, so later PRs do not reopen it.
+- **Why:** PLAN 1.1 names these files as its deliverables, and they do not exist before it. Declaring all settings at once avoids a contract-change PR per new variable.
+- **Alternatives:** a `contract-change` PR for each file; adding settings field by field in later PRs.
+- **Files:** `backend/pyproject.toml`, `backend/app/config.py`, `backend/app/main.py`, `backend/app/shared/`.
+- **Affects:** every later PR; any change after PR 1.1 to these files is a `contract-change` PR.
+
+### D-012 · PR 1.1 · by nthapa000
+- **Decision:** `make api` starts uvicorn with `--loop asyncio:SelectorEventLoop`. `/readyz` timeouts are module constants in `shared/health.py` (Postgres 3 s, Qdrant 2 s, Redis 0.2 s, DESIGN §13). Alembic uses a sync engine in `migrations/env.py` and hand-written migrations.
+- **Why:** psycopg's async mode cannot run on Windows' default Proactor loop, so `/readyz` reported Postgres as down on the owner's machine while the fake-check tests passed. The selector loop is also the Linux default, so production behaves the same. A sync engine is the simplest reliable setup for Alembic.
+- **Alternatives:** set the loop policy inside `main.py` (uvicorn creates its loop before importing the app, so it is too late); add `uvloop` or `winloop` (new library, contract change); run the API in Docker.
+- **Files:** `Makefile`, `backend/app/shared/health.py`, `backend/migrations/env.py`.
+- **Affects:** anyone running the API on Windows outside `make api`; they must pass the same `--loop` flag.
+
+### D-013 · PR 1.1 · by nthapa000
+- **Decision:** import-linter has one `forbidden` contract per module: all other modules and `ingestion` may import `app.<module>` only through `app.<module>.public` (`ignored_imports` names the public door, `allow_indirect_imports = true`). `app.main` and `app.config` are the composition root and are not restricted. Every module folder got an empty `__init__.py` so the contracts can load. Masking uses one roll number rule (letter, 2-digit year, 2 to 4 letters, 3 to 4 digits) taken from the owner's examples `m25csa019`, `b26cm1010`, `p26cs0007`; `mask()` masks every email unless it is passed in `allowed_emails` (the office allow-list arrives with `contacts.yaml` in PR 2.1).
+- **Why:** import-linter has no built-in "only through public.py" rule; per-module forbidden contracts with one allowed door express it directly and were checked to fail on an illegal import. Safer to over-mask until the allow-list exists.
+- **Alternatives:** one custom AST test instead of import-linter (PLAN names import-linter); `layers` or `independence` contracts (forbid the legal public imports too).
+- **Files:** `backend/pyproject.toml`, `backend/app/*/__init__.py`, `backend/app/shared/public.py`, `backend/app/shared/masking.py`.
+- **Affects:** every later PR: a new module needs its own contract if it is not already listed; other roll number shapes (for example year first) are added as extra patterns with a test.
+
+### D-014 · PR 1.1 · by nthapa000
+- **Decision:** Fixes from the PR review. (1) `docker-compose.yml` binds Postgres, Qdrant and Redis to `127.0.0.1` only. (2) `Settings` refuses to build when `app_env` is not `dev` and `jwt_secret` or `schedule_secret` is still the public `dev-only-change-me`; `create_app()` builds `Settings()` first so the app stops at start-up. (3) Default store URLs in `config.py` use `127.0.0.1`, not `localhost`. (4) Stale Makefile comments fixed; a comment explains that other 4xx codes (for example 405) become `VALIDATION_ERROR`. The older test `test_settings_read_environment_and_keep_dev_defaults` now sets `LLM_MODEL` instead of `APP_ENV=test` (same purpose; `test` counts as non-dev and the new guard rejects default secrets there).
+- **Why:** campus Wi-Fi must not reach a Postgres with a default login or an open Redis; a forgotten `vercel env add` must not sign tokens with a public string; `config.py` is frozen after this PR, so the guard is cheapest now. Loopback binding removes the IPv6 listener Docker Desktop opens on `0.0.0.0`, so on Windows `localhost` (which resolves to `::1` first) waits 2 s per connection and failed the 0.2 s Redis check; `127.0.0.1` answers in 15 ms. Docker Desktop ignores `[::1]:` port bindings, so that was not an option.
+- **Alternatives:** keep `0.0.0.0` (open to the network); raise the Redis timeout above DESIGN §13 (hides a real delay); a separate `contract-change` PR for `.env.example` (judged not worth it for three values).
+- **`.env.example`:** `DATABASE_URL`, `QDRANT_URL` and `REDIS_URL` now use `127.0.0.1` instead of `localhost` (values only, no variable added or renamed, so no DESIGN §20 contract changes). `.env.example` is a frozen file; the owner chose to include this three-line change in PR 1.1 instead of opening a separate `contract-change` PR. A local `.env` made before this change must be edited by hand (README says how).
+- **Deferred (from the review):** DB `connect_timeout` at the first real query (PR 2.1); cached `get_settings()` when a second caller appears; uvicorn access and error logs without request id (`--log-config`); `Retry-After` on 429 (rate-limit PR); Alembic offline mode and engine dispose (first real migration); lower bounds in `pyproject.toml` skipped, `uv.lock` pins versions.
+- **Accepted as is:** commits `ae0083e` and `a69eec1` carry more than their subjects say (1.1.1 and 1.1.4 have no commit of their own). The owner chose not to rewrite history.
+- **Files:** `.env.example`, `docker-compose.yml`, `backend/app/config.py`, `backend/app/main.py`, `backend/app/shared/errors.py`, `Makefile`, `README.md`, `backend/tests/shared/test_config.py`, `backend/tests/shared/test_health.py`.
+- **Affects:** local `.env` files on Windows; production must set real `JWT_SECRET` and `SCHEDULE_SECRET`.
+
+### D-015 · PR 1.1 · by nthapa000
+- **Decision:** Second review round. (1) The dev-secret guard also runs when `VERCEL_ENV` is `production` or `preview` (new setting `vercel_env`, set by Vercel itself), so a deploy that forgets `APP_ENV` cannot sign tokens with `dev-only-change-me`; `vercel dev` (`development`) is still allowed the dev secrets. (2) Credential-like settings are `SecretStr`: `database_url`, `redis_url`, `qdrant_api_key`, `blob_read_write_token`, `llm_api_key`, `llm_fallback_api_key`, `embed_api_key`, `rerank_api_key`, `google_client_secret`, `jwt_secret`, `schedule_secret`, `langfuse_secret_key`, `otel_exporter_otlp_headers`; the value is read with `.get_secret_value()` only where used (`db.py`, `redis.py`, `health.py`, `migrations/env.py`). (3) `hide_input_in_errors=True`, because a real run showed pydantic echoing a real `JWT_SECRET` into the start-up error when the other secret was still the default.
+- **Why:** AGENTS §3 rule 12 (secrets never in logs or tracebacks); `config.py` is frozen after this PR, so this is the cheapest moment. The database and Redis URLs carry passwords in production (Neon, Upstash), so they are treated as secrets too, which goes slightly beyond the review.
+- **Alternatives:** make `APP_ENV` required (breaks every local run and test); keep plain `str` and rely on never printing settings.
+- **Consequence for deploys:** Vercel **preview** deployments now also need real `JWT_SECRET` and `SCHEDULE_SECRET` (`vercel env add` for the Preview environment) or the app will not start.
+- **Third review round:** migrations read only `DATABASE_URL` through a small `DatabaseSettings` class, so a deploy step that runs `alembic upgrade head` needs no app secrets (the guard still applies to the app). A `tests/shared/conftest.py` fixture turns the `.env` file off for every shared test, so no test depends on the developer's machine (patching `ENV_FILE` would not work: the path is fixed when the class is defined).
+- **Review rule agreed:** fix a finding only if it breaks a real deploy, leaks a secret, makes tests depend on a machine, or would later need a `contract-change` PR; everything else goes to a deferred line here.
+- **Not changed:** DESIGN §20 has no `localhost` default, so no DESIGN text needed updating for the `.env.example` change (checked). The PR gets the `contract-change` label for the `.env.example` exception (owner does this on GitHub).
+- **Files:** `backend/app/config.py`, `backend/app/shared/db.py`, `backend/app/shared/redis.py`, `backend/app/shared/health.py`, `backend/migrations/env.py`, `backend/tests/shared/test_config.py`, `backend/tests/shared/conftest.py`.
+- **Affects:** every later PR that reads a secret: use `.get_secret_value()`.
