@@ -1,11 +1,12 @@
 import { useCallback, useReducer, useRef } from "react";
+import { i18next, type Language } from "../i18n/i18n";
 import { ChatApiError, streamChat } from "./chatClient";
 import { chatReducer, initialChatState } from "./chatReducer";
 
 // Plain-language text for a failed call; the server's own message when we have one.
 function errorText(error: unknown): string {
   if (error instanceof ChatApiError) return error.message;
-  return "Something went wrong. Please try again.";
+  return i18next.t("chat.errorGeneric");
 }
 
 // Connects the reducer to the API: send a question, stop it, retry the failed one.
@@ -19,7 +20,8 @@ export function useChat() {
     controller.current = abort;
     dispatch({ type: "sent", id: crypto.randomUUID(), text });
     try {
-      const request = { message: text, conversationId: conversationId ?? undefined };
+      const lang: Language = i18next.language === "hi" ? "hi" : "en"; // sent so the API knows the UI language
+      const request = { message: text, conversationId: conversationId ?? undefined, lang };
       for await (const event of streamChat({ ...request, signal: abort.signal })) {
         dispatch({ type: "event", event });
       }

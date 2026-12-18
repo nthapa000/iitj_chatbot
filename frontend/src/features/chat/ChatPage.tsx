@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
 import type { Message } from "./chatReducer";
 import { useChat } from "./useChat";
 
@@ -6,26 +7,28 @@ const MAX_MESSAGE_CHARS = 1000; // same limit as the API
 
 // Shown before the first question.
 function EmptyState() {
+  const { t } = useTranslation();
   return (
     <div className="chat-empty">
-      <p>Ask a question about IIT Jodhpur rules, fees, deadlines or procedures.</p>
+      <p>{t("chat.empty")}</p>
     </div>
   );
 }
 
 // One message bubble, with the loading, unverified and error notes under an answer.
 function MessageBubble({ message, onRetry }: { message: Message; onRetry: () => void }) {
+  const { t } = useTranslation();
   const isAnswer = message.role === "assistant";
   return (
     <div className={`bubble bubble-${message.role}`}>
-      {message.streaming && message.text === "" ? <em>Thinking…</em> : message.text}
+      {message.streaming && message.text === "" ? <em>{t("chat.thinking")}</em> : message.text}
       {message.streaming && message.text !== "" && <span className="cursor">▍</span>}
       {isAnswer && message.status && !message.verified && (
-        <p className="note">Test answer: not verified, no sources yet.</p>
+        <p className="note">{t("chat.unverified")}</p>
       )}
       {message.error && (
         <p className="note note-error" role="alert">
-          {message.error} <button onClick={onRetry}>Try again</button>
+          {message.error} <button onClick={onRetry}>{t("chat.retry")}</button>
         </p>
       )}
     </div>
@@ -34,6 +37,7 @@ function MessageBubble({ message, onRetry }: { message: Message; onRetry: () => 
 
 // The chat screen: message list, input box, send and stop buttons.
 export function ChatPage() {
+  const { t } = useTranslation();
   const { state, send, stop, retry } = useChat();
   const [draft, setDraft] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
@@ -67,16 +71,16 @@ export function ChatPage() {
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           maxLength={MAX_MESSAGE_CHARS}
-          placeholder="Type your question"
-          aria-label="Your question"
+          placeholder={t("chat.placeholder")}
+          aria-label={t("chat.inputLabel")}
         />
         {busy ? (
           <button type="button" onClick={stop}>
-            Stop
+            {t("chat.stop")}
           </button>
         ) : (
           <button type="submit" disabled={draft.trim() === ""}>
-            Send
+            {t("chat.send")}
           </button>
         )}
       </form>

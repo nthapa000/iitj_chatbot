@@ -147,7 +147,7 @@ Every requirement and component, and the PRs that build it.
 | 1.3.1 | Vite + React + TypeScript, router, layout, ESLint, Prettier, PWA manifest | `feat(web): add vite react app shell` | `make web-build` | [x] |
 | 1.3.2 | SSE client over `fetch` (POST, stream reader, event parser, abort) | `feat(web): add sse client for chat stream` | vitest on a recorded stream | [x] |
 | 1.3.3 | Chat page: messages, streaming text, final event, error state | `feat(web): add chat page streaming the stub answer` | type a question, watch it stream | [x] |
-| 1.3.4 | i18n (en, hi), cohort chip placeholder, "unofficial student project" footer | `feat(web): add i18n and cohort chip placeholder` | switch language in the UI | [ ] |
+| 1.3.4 | i18n (en, hi), cohort chip placeholder, "unofficial student project" footer | `feat(web): add i18n and cohort chip placeholder` | switch language in the UI | [x] |
 
 ### PR 1.4 · CI and first Vercel deploy · M
 - **Branch:** `p1/1.4-ci-deploy`
