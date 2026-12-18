@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api test lint fmt migrate
+.PHONY: up down logs api web web-build test lint fmt migrate
 
 # Start local Postgres, Qdrant and Redis and wait until they are healthy.
 up:
@@ -20,13 +20,27 @@ logs:
 api:
 	cd backend && uv run uvicorn app.main:app --reload --port 8000 --loop asyncio:SelectorEventLoop
 
+# Install frontend packages when the lockfile changes (npm ci = exact lockfile versions).
+frontend/node_modules: frontend/package-lock.json
+	cd frontend && npm ci
+	touch frontend/node_modules
+
+# Run the web app with hot reload on http://localhost:5173 (proxies /v1 to the API).
+web: frontend/node_modules
+	cd frontend && npm run dev
+
+# Build the frontend for production (type check, then bundle).
+web-build: frontend/node_modules
+	cd frontend && npm run build
+
 # Run all tests, or one module: make test m=shared.
 test:
 	cd backend && uv run pytest -q -x --tb=short tests/$(m)
 
-# Lint: ruff, format check and import-linter.
-lint:
+# Lint: ruff, format check and import-linter (backend); eslint and prettier (web app).
+lint: frontend/node_modules
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run lint-imports
+	cd frontend && npm run lint
 
 # Format Python code with ruff.
 fmt:

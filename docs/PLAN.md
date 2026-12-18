@@ -95,7 +95,7 @@ Every requirement and component, and the PRs that build it.
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
 | 0.1.1 | Write AGENTS.md, CLAUDE.md, `.claude/`, `.github/` templates, docs, ADRs, empty layout | `chore: add project plan, agent rules and templates` | `python -m json.tool .claude/settings.json`; `head -1 CLAUDE.md` is `@AGENTS.md` | [x] |
-| 0.1.2 | Create the GitHub repo, push `main`, protect `main` (PR required; CI required after PR 1.4) | no commit | `gh repo view` | [ ] |
+| 0.1.2 | Create the GitHub repo, push `main`, protect `main` (PR required; CI required after PR 1.4) | no commit | `gh repo view` | [x] |
 | 0.1.3 | Accounts ready: Vercel, Qdrant Cloud, one LLM provider (Groq or OpenAI). Keys stay in a password manager, never in files | no commit | you can sign in to each | [ ] |
 | 0.1.4 | Ask the institute's web team about crawling (DESIGN §21 Q1); meanwhile crawl politely for development only | no commit | reply logged in STATUS.md | [ ] |
 - **Done when:** the first commit is on GitHub and `/sync` works.
@@ -144,7 +144,7 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 1.3.1 | Vite + React + TypeScript, router, layout, ESLint, Prettier, PWA manifest | `feat(web): add vite react app shell` | `make web-build` | [ ] |
+| 1.3.1 | Vite + React + TypeScript, router, layout, ESLint, Prettier, PWA manifest | `feat(web): add vite react app shell` | `make web-build` | [x] |
 | 1.3.2 | SSE client over `fetch` (POST, stream reader, event parser, abort) | `feat(web): add sse client for chat stream` | vitest on a recorded stream | [ ] |
 | 1.3.3 | Chat page: messages, streaming text, final event, error state | `feat(web): add chat page streaming the stub answer` | type a question, watch it stream | [ ] |
 | 1.3.4 | i18n (en, hi), cohort chip placeholder, "unofficial student project" footer | `feat(web): add i18n and cohort chip placeholder` | switch language in the UI | [ ] |
