@@ -95,3 +95,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** extend `/explain` (that one is for code and concepts, not plan tasks); fold it into `/start-task` (that one starts work, this one only explains).
 - **Files:** `.claude/commands/explain-task.md`, AGENTS.md §8, `README.md`.
 - **Affects:** none at runtime; lands in the uncommitted first commit of PR 0.1.
+
+### D-011 · PR 1.1 · by nthapa000
+- **Decision:** PR 1.1 creates the files that AGENTS.md §2 lists as frozen (`backend/pyproject.toml` + `uv.lock`, `Makefile`, `docker-compose.yml`, `.pre-commit-config.yaml`, `backend/app/main.py`, `config.py`, `shared/`) as their initial version, not as a `contract-change` PR. `config.py` declares every variable of `.env.example` now, so later PRs do not reopen it.
+- **Why:** PLAN 1.1 names these files as its deliverables, and they do not exist before it. Declaring all settings at once avoids a contract-change PR per new variable.
+- **Alternatives:** a `contract-change` PR for each file; adding settings field by field in later PRs.
+- **Files:** `backend/pyproject.toml`, `backend/app/config.py`, `backend/app/main.py`, `backend/app/shared/`.
+- **Affects:** every later PR; any change after PR 1.1 to these files is a `contract-change` PR.
