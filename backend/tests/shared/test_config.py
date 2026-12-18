@@ -12,13 +12,14 @@ from app.main import create_app
 def clean_secret_env(monkeypatch) -> None:
     monkeypatch.delenv("JWT_SECRET", raising=False)
     monkeypatch.delenv("SCHEDULE_SECRET", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
 
 
 # Dev may keep the public default secrets: that is what .env.example is for.
 def test_dev_may_use_the_default_secrets() -> None:
     settings = Settings(_env_file=None, app_env="dev")
 
-    assert settings.jwt_secret == "dev-only-change-me"
+    assert settings.jwt_secret.get_secret_value() == "dev-only-change-me"
 
 
 # Outside dev, a default JWT secret means tokens signed with a public string.
@@ -48,3 +49,43 @@ def test_app_refuses_to_start_in_prod_with_default_secrets(monkeypatch) -> None:
 
     with pytest.raises(ValidationError):
         create_app()
+
+
+# A Vercel deploy that forgets APP_ENV is still production or preview: the guard must hold.
+@pytest.mark.parametrize("vercel_env", ["production", "preview"])
+def test_vercel_production_and_preview_refuse_default_secrets(vercel_env: str) -> None:
+    with pytest.raises(ValidationError, match="JWT_SECRET"):
+        Settings(_env_file=None, vercel_env=vercel_env)
+
+
+# `vercel dev` on a laptop reports "development" and may keep the dev secrets.
+def test_vercel_development_may_use_the_default_secrets() -> None:
+    settings = Settings(_env_file=None, vercel_env="development")
+
+    assert settings.jwt_secret.get_secret_value() == "dev-only-change-me"
+
+
+# A repr, log line or traceback of Settings must never show a secret (AGENTS.md section 3 rule 12).
+def test_secrets_never_appear_in_repr_str_or_dump() -> None:
+    secrets = ["s3cret-jwt", "s3cret-qdrant", "p4ssw0rd-db", "s3cret-redis", "s3cret-llm"]
+    settings = Settings(
+        _env_file=None,
+        jwt_secret=secrets[0],
+        qdrant_api_key=secrets[1],
+        database_url=f"postgresql+psycopg://user:{secrets[2]}@host/db",
+        redis_url=f"redis://:{secrets[3]}@host:6379/0",
+        llm_api_key=secrets[4],
+    )
+
+    shown = repr(settings) + str(settings) + settings.model_dump_json()
+
+    assert not any(secret in shown for secret in secrets)
+
+
+# The start-up error names the bad secret but must not echo the good one back (logs, tracebacks).
+def test_validation_error_does_not_echo_the_real_secrets() -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None, app_env="prod", jwt_secret="real-jwt-do-not-print")
+
+    assert "SCHEDULE_SECRET" in str(error.value)
+    assert "real-jwt-do-not-print" not in str(error.value)

@@ -10,4 +10,4 @@ from app.config import Settings
 # Shared client built from REDIS_URL; strings are returned as text, not bytes.
 @lru_cache
 def get_redis() -> Redis:
-    return Redis.from_url(Settings().redis_url, decode_responses=True)
+    return Redis.from_url(Settings().redis_url.get_secret_value(), decode_responses=True)

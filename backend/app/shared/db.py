@@ -16,7 +16,7 @@ from app.config import Settings
 # One engine (connection pool) for the whole process, created on first use.
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(Settings().database_url, pool_pre_ping=True)
+    return create_async_engine(Settings().database_url.get_secret_value(), pool_pre_ping=True)
 
 
 # FastAPI dependency: give a route its own session and close it afterwards.

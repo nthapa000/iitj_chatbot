@@ -11,7 +11,7 @@ target_metadata = None
 
 # Apply the pending migrations inside one transaction.
 def run_migrations() -> None:
-    engine = create_engine(Settings().database_url)
+    engine = create_engine(Settings().database_url.get_secret_value())
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():

@@ -29,7 +29,8 @@ async def check_postgres() -> None:
 # Qdrant is ready when its health endpoint answers 200.
 async def check_qdrant() -> None:
     settings = Settings()
-    headers = {"api-key": settings.qdrant_api_key} if settings.qdrant_api_key else {}
+    api_key = settings.qdrant_api_key.get_secret_value()
+    headers = {"api-key": api_key} if api_key else {}
     async with httpx.AsyncClient(headers=headers) as client:
         response = await client.get(f"{settings.qdrant_url}/healthz")
         response.raise_for_status()
