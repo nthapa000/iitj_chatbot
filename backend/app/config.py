@@ -12,6 +12,9 @@ ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 # The public placeholder from .env.example; it must never run outside dev.
 DEV_SECRET = "dev-only-change-me"
 
+# Local Postgres of the docker-compose stack (dev only).
+DEV_DATABASE_URL = "postgresql+psycopg://askiitj:askiitj@127.0.0.1:5432/askiitj"
+
 
 # All settings in one place; defaults are the safe dev values of .env.example.
 class Settings(BaseSettings):
@@ -26,9 +29,7 @@ class Settings(BaseSettings):
     degrade_level: int = 0
 
     # Stores. 127.0.0.1, not localhost: on Windows localhost tries IPv6 first and waits 2 s.
-    database_url: SecretStr = SecretStr(
-        "postgresql+psycopg://askiitj:askiitj@127.0.0.1:5432/askiitj"
-    )
+    database_url: SecretStr = SecretStr(DEV_DATABASE_URL)
     qdrant_url: str = "http://127.0.0.1:6333"
     qdrant_api_key: SecretStr = SecretStr("")
     qdrant_alias: str = "live"
@@ -109,3 +110,10 @@ class Settings(BaseSettings):
             if getattr(self, name).get_secret_value() == DEV_SECRET:
                 raise ValueError(f"{name.upper()} is still the dev default; set a real value")
         return self
+
+
+# Only the database URL, for migrations: a deploy step must not need the app's other secrets.
+class DatabaseSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore", hide_input_in_errors=True)
+
+    database_url: SecretStr = SecretStr(DEV_DATABASE_URL)

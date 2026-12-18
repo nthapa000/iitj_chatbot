@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings
+from app.config import DatabaseSettings, Settings
 from app.main import create_app
 
 
@@ -89,3 +89,13 @@ def test_validation_error_does_not_echo_the_real_secrets() -> None:
 
     assert "SCHEDULE_SECRET" in str(error.value)
     assert "real-jwt-do-not-print" not in str(error.value)
+
+
+# Migrations need only the database URL: a deploy step must not need app secrets it never uses.
+def test_database_settings_load_in_prod_without_app_secrets(monkeypatch) -> None:
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pw@db.example/app")
+
+    settings = DatabaseSettings()
+
+    assert settings.database_url.get_secret_value().endswith("@db.example/app")

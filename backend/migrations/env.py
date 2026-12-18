@@ -3,7 +3,7 @@
 from alembic import context
 from sqlalchemy import create_engine
 
-from app.config import Settings
+from app.config import DatabaseSettings
 
 # No models yet: later PRs write their migrations by hand (explicit SQL, reviewable).
 target_metadata = None
@@ -11,7 +11,7 @@ target_metadata = None
 
 # Apply the pending migrations inside one transaction.
 def run_migrations() -> None:
-    engine = create_engine(Settings().database_url.get_secret_value())
+    engine = create_engine(DatabaseSettings().database_url.get_secret_value())
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
