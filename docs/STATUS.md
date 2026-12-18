@@ -140,3 +140,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Not changed:** DESIGN §20 has no `localhost` default, so no DESIGN text needed updating for the `.env.example` change (checked). The PR gets the `contract-change` label for the `.env.example` exception (owner does this on GitHub).
 - **Files:** `backend/app/config.py`, `backend/app/shared/db.py`, `backend/app/shared/redis.py`, `backend/app/shared/health.py`, `backend/migrations/env.py`, `backend/tests/shared/test_config.py`, `backend/tests/shared/conftest.py`.
 - **Affects:** every later PR that reads a secret: use `.get_secret_value()`.
+
+### D-016 · contract-change · by nthapa000
+- **Decision:** `/review-pr` (`.claude/commands/review-pr.md`) now: reads STATUS Decisions first and does not re-raise logged decisions or deferrals, nor work a later PR in PLAN covers; on a re-review checks the earlier findings and the new commits only; verifies each finding in code or by running it before reporting; keeps three groups apart: **Blocking / Should fix** (only if it breaks a real deploy or behaviour, leaks a secret or personal data, contradicts a DESIGN contract or AGENTS §3 rule, makes a test fail or depend on the machine, or would later need a `contract-change` PR; at most 5 per round), and **Nit** (everything else, one line each, listed last, never blocks a merge). Comments and commit style are reported only as Nit; AI attribution or sign-off lines in commits stay Should fix.
+- **Why:** PR 1.1 needed three review rounds, and later rounds checked code added by the earlier fixes. The owner wants nits kept but separated from findings that block a merge, without repeating the instruction in every fresh session.
+- **Alternatives:** drop Nit entirely (owner wants nit-picks kept); tell each review session by hand (does not scale).
+- **Files:** `.claude/commands/review-pr.md`, `docs/STATUS.md`.
+- **Affects:** every later `/review-pr`. `.claude/` is frozen, so this is a `contract-change` PR (label it).
