@@ -1,0 +1,71 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+.vercel/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node and frontend
+node_modules/
+.vite/
+coverage/
+*.log
+npm-debug.log*
+
+# Data, dumps and outputs (commit only small, intended fixtures, sources and the golden set)
+*.sqlite
+*.db
+*.dump
+data/raw/
+data/out/
+data/blob/
+reports/out/
+
+# AI / LLM artefacts (never commit weights, caches, vector stores or raw prompt logs)
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth
+models/
+.cache/
+.huggingface/
+vectorstore/
+*.faiss
+llm_logs/
+evals/out/
+backend/evals/out/
+
+# Local service volumes (docker compose)
+pgdata/
+qdrant_storage/
+redisdata/
+
+# Test and load-test reports
+playwright-report/
+test-results/
+locust_report*.html
+
+# IDE and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

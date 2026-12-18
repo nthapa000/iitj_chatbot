@@ -1,0 +1,14 @@
+# Architecture Decision Records
+
+An ADR records one architectural choice: the context, what we decided, what we rejected, and the consequences. Small choices go to the decision log in `docs/STATUS.md`; choices that shape the architecture, cost or vendors also get an ADR. Write one with `/adr <title>`.
+
+- Numbering: four digits, never reused. `0000-template.md` is the template.
+- Status: `Proposed`, `Accepted`, `Superseded by NNNN`. An accepted ADR is never edited, except to mark it superseded.
+- Each ADR links its DESIGN section, PLAN PR and evidence.
+
+| # | Title | Status | Date |
+|---|---|---|---|
+| 0001 | [Deploy on Vercel with managed services](0001-vercel-and-managed-services.md) | Accepted | 2026-12-19 |
+| 0002 | [Hosted model APIs instead of GPUs](0002-hosted-model-apis.md) | Accepted | 2026-12-19 |
+| 0003 | [Where the ingestion worker runs](0003-ingestion-worker-runtime.md) | Proposed | 2026-12-19 |
+Planned: 0004 embedding and rerank vendors (PR 4.2), 0005 observability backend (PR 8.1).

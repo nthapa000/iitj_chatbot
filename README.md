@@ -1,0 +1,40 @@
+# AskIITJ
+
+A RAG assistant that answers IIT Jodhpur students' questions from official documents: short answers in English, Hindi or Hinglish, with citations to the exact document, page and date, fitted to the student's program, mode and batch. When the documents do not answer, it says so and names the right office.
+
+> Unofficial student project. Always check the linked official document.
+
+**Status:** setup done (PR 0.1). Next: PR 1.1 backend skeleton. See `docs/STATUS.md`.
+
+## How it works
+Crawl and parse official pages and PDFs into a versioned, cohort-tagged index. For each question: rewrite it, run hybrid search (dense + sparse) filtered by the student's cohort, rerank to 6 passages, and let an LLM write a short answer that must cite them. Code verifies every citation, number and date before the answer is marked verified. Map: `docs/ARCHITECTURE.md`.
+
+## Stack
+Python 3.12 + FastAPI · React + Vite + TypeScript PWA · Postgres (Neon) · Qdrant Cloud · Redis (Upstash) · Vercel Blob · hosted chat, embedding and rerank APIs · Vercel (Services, Daemons, Schedules) · OpenTelemetry + Langfuse.
+
+## Run locally
+Filled in by PR 1.1. Planned:
+```bash
+cp .env.example .env      # fake model providers by default, no keys needed
+make up                   # Postgres, Qdrant, Redis
+make migrate && make api  # API on http://localhost:8000
+make web                  # web on http://localhost:5173
+```
+
+## Docs
+| File | What |
+|---|---|
+| `docs/input/` | the system design deck (annotated and original), read only |
+| `docs/DESIGN.md` | design source of truth: requirements, deck vs build, contracts, data model, AI features, parameters |
+| `docs/ARCHITECTURE.md` | one-page map of components and deployment |
+| `docs/PLAN.md` | build plan: phases, PRs, sub-tasks |
+| `docs/STATUS.md` | progress and decision log |
+| `docs/EVALS.md` | evaluation handbook: metrics with worked examples, golden set, gates |
+| `docs/DATASET.md` | sources, inventory, raw quirks, processed records, exclusions |
+| `docs/DEPLOYMENT.md` | Vercel deployment for beginners, checklists, rollback |
+| `docs/OPERATIONS.md` | monitoring, alerts, SLOs, runbooks |
+| `docs/adr/` | architecture decision records |
+| `docs/diagrams/` | hand-drawn architecture pictures with plain-English explainers (`/architecture-diagram`) |
+
+## How we work
+Rules for people and coding agents: `AGENTS.md` (Claude Code reads it through `CLAUDE.md`). Slash commands: `/sync`, `/start-task`, `/pre-push`, `/review-pr`, `/explain`, `/explain-task`, `/eval`, `/golden-add`, `/trace-answer`, `/adr`, `/deploy-check`, `/architecture-diagram`.
