@@ -105,3 +105,12 @@ describe("chatReducer", () => {
     expect(state.messages.map((message) => message.text)).toEqual(["first", ""]);
   });
 });
+
+describe("chatReducer with a sources event", () => {
+  it("leaves the answer streaming and unchanged", () => {
+    const before = run({ type: "sent", id: "1", text: "hi" });
+    const sources = { type: "sources" as const, data: { items: [] } };
+    const after = chatReducer(before, { type: "event", event: sources });
+    expect(after).toEqual(before);
+  });
+});

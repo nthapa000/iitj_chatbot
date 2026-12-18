@@ -38,6 +38,7 @@ function updateLast(messages: Message[], change: (last: Message) => Message): Me
 // Apply one stream event to the answer being built.
 function applyEvent(state: ChatState, event: ChatEvent): ChatState {
   if (event.type === "meta") return { ...state, conversationId: event.data.conversation_id };
+  if (event.type === "sources") return state; // shown later, with the citations UI (PR 6.2)
   if (event.type === "token") {
     const messages = updateLast(state.messages, (last) => ({
       ...last,

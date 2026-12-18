@@ -87,3 +87,29 @@ describe("streamChat", () => {
     await expect(running).rejects.toMatchObject({ name: "AbortError" });
   });
 });
+
+describe("streamChat with other streams", () => {
+  it("yields a sources event sent before the tokens", async () => {
+    const sources =
+      'event: sources\ndata: {"items":[{"n":1,"chunk_id":"c1","title":"Rules","page":14,"published":"2023-02-20"}]}\n\n';
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamResponse([sources, stubStream])));
+    const events = await collect(streamChat({ message: "hello" }));
+    expect(events[0]).toMatchObject({ type: "sources", data: { items: [{ n: 1, page: 14 }] } });
+    expect(events.at(-1)?.type).toBe("final");
+  });
+
+  it("ignores an event name it does not know", async () => {
+    const unknown = 'event: future_thing\ndata: {"x":1}\n\n';
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamResponse([unknown, stubStream])));
+    const events = await collect(streamChat({ message: "hello" }));
+    expect(events.at(-1)?.type).toBe("final");
+  });
+
+  it("throws when the stream ends without a final event", async () => {
+    const tokensOnly = 'event: token\ndata: {"text":"Part"}\n\n';
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(streamResponse([tokensOnly])));
+    await expect(collect(streamChat({ message: "hello" }))).rejects.toMatchObject({
+      code: "BAD_STREAM",
+    });
+  });
+});

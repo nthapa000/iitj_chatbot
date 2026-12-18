@@ -1,6 +1,8 @@
 import {
   errorEvent,
   finalEvent,
+  sourcesEvent,
+  type SourcesEvent,
   metaEvent,
   tokenEvent,
   type FinalEvent,
@@ -22,6 +24,7 @@ export interface ChatRequest {
 // One validated event from the stream.
 export type ChatEvent =
   | { type: "meta"; data: MetaEvent }
+  | { type: "sources"; data: SourcesEvent }
   | { type: "token"; data: { text: string } }
   | { type: "final"; data: FinalEvent };
 
@@ -47,18 +50,20 @@ async function errorFromResponse(response: Response): Promise<ChatApiError> {
   return new ChatApiError(code, message, request_id);
 }
 
-// Check one SSE message against the contract and turn it into a typed event.
-function toChatEvent(message: SseMessage): ChatEvent {
+// Check one SSE message against the contract; null for an event name we do not know (ignored).
+function toChatEvent(message: SseMessage): ChatEvent | null {
   const json: unknown = JSON.parse(message.data);
   if (message.event === "meta") return { type: "meta", data: metaEvent.parse(json) };
+  if (message.event === "sources") return { type: "sources", data: sourcesEvent.parse(json) };
   if (message.event === "token") return { type: "token", data: tokenEvent.parse(json) };
   if (message.event === "final") return { type: "final", data: finalEvent.parse(json) };
+  if (message.event !== "error") return null;
   const { code, message: text, request_id } = errorEvent.parse(json).error;
   throw new ChatApiError(code, text, request_id);
 }
 
 // Wrap any parse failure so the UI handles one error type.
-function parseMessage(message: SseMessage): ChatEvent {
+function parseMessage(message: SseMessage): ChatEvent | null {
   try {
     return toChatEvent(message);
   } catch (error) {
@@ -84,9 +89,15 @@ export async function* streamChat(request: ChatRequest): AsyncGenerator<ChatEven
 
   const parser = createSseParser();
   const decoder = new TextDecoder();
+  let sawFinal = false;
   for await (const chunk of response.body) {
     for (const message of parser.feed(decoder.decode(chunk, { stream: true }))) {
-      yield parseMessage(message);
+      const event = parseMessage(message);
+      if (event === null) continue;
+      if (event.type === "final") sawFinal = true;
+      yield event;
     }
   }
+  // A stream that closes without `final` or `error` is broken; fail so the chat does not hang.
+  if (!sawFinal) throw new ChatApiError("BAD_STREAM", "The answer stream ended early.", null);
 }

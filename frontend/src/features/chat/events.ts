@@ -27,7 +27,20 @@ export const metaEvent = z.object({
 // One piece of the answer text.
 export const tokenEvent = z.object({ text: z.string() });
 
-// Last event: status, sources and extras.
+// Early event: the sources card can show while tokens stream (DESIGN section 8.2).
+export const sourcesEvent = z.object({
+  items: z.array(
+    z.object({
+      n: z.number(),
+      chunk_id: z.string(),
+      title: z.string(),
+      page: z.number(),
+      published: z.string(),
+    }),
+  ),
+});
+
+// Last event: status, citations and extras.
 export const finalEvent = z.object({
   answer_id: z.string(),
   status: z.enum(["answered", "not_found", "clarify", "personal", "could_not_verify", "blocked"]),
@@ -45,5 +58,6 @@ export const errorEvent = z.object({
 });
 
 export type MetaEvent = z.infer<typeof metaEvent>;
+export type SourcesEvent = z.infer<typeof sourcesEvent>;
 export type FinalEvent = z.infer<typeof finalEvent>;
 export type ErrorBody = z.infer<typeof errorEvent>["error"];
