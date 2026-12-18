@@ -10,3 +10,4 @@ Each folder holds:
 
 | Folder | What it shows | Pictures | Updated |
 |---|---|---|---|
+| [full-project](full-project/README.md) | whole system: three loops, deployment, ingestion, versions, answering, retrieval, guardrails, caches, evaluation, modules | 11 | 2026-12-19 |

@@ -13,11 +13,13 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 1.2 (LLM gateway skeleton and stub chat stream): all 5 sub-tasks built, 109 tests pass; waiting for your commits, push and the PR cycle. One check is open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
-- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call.
+- PR 1.3 (Frontend shell): all 4 sub-tasks built (Vite app shell, SSE client, chat page, i18n en/hi with key-parity test, language switch, cohort chip placeholder); 21 vitest tests pass; waiting for your commit, push and the PR cycle. The Hindi text in `frontend/src/features/i18n/locales/hi.ts` was written by me: please read it.
+- PR 1.2 is merged (#3). One check is still open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
+- Deferred from the PR 1.2 review (nits): httpx timeouts are per phase, not a total deadline; the HTTP client is never closed and tokens of failed retried attempts are not costed; outcomes `error` and `aborted` are not in the AGENTS §3c list; a zero-cost `kind="parse"` log line is extra; an empty model stream still sends `final: answered`; the gateway reads its own `get_settings()` apart from the app `Settings`; the D-017 router rule lives only in this file.
+- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- PR 1.3 Frontend shell (`/start-task 1.3`), after PR 1.2 is merged.
+- PR 1.4 (CI and first deploy), after PR 1.3 is merged.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -162,3 +164,13 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** the `openai` SDK (extra dependency, hides retries); masking only in callers (easy to forget); including the fallback and breaker now (PLAN puts them in 5.2.4).
 - **Files:** `backend/app/llm_gateway/`, `backend/app/chat/`, `backend/prompts/chat/stub.v1.md`, `backend/tests/llm_gateway/`, `backend/tests/chat/`, `backend/tests/conftest.py` (the `.env` guard and the gateway-cache reset moved there so every test folder gets them).
 - **Affects:** PR 1.3 (the web app consumes this stream), PR 4.2 (embed and rerank adapters), PR 5.2 (real answers replace the stub, the stub prompt can go).
+
+### D-019 · PR 1.3 · by nthapa000
+- **Decision:** First versions of the frozen `frontend/package.json` and lockfile (npm; React 19, react-router, Vite, TypeScript, ESLint, Prettier, vitest, vite-plugin-pwa), and `Makefile` additions: `web`, `web-build`, a `frontend/node_modules` rule that runs `npm ci` when the lockfile changes, and `npm run lint` inside `make lint`. In development the Vite server proxies `/v1` to `http://127.0.0.1:8000`, so the browser sees one origin and `main.py` needs no CORS change. Libraries are installed only when a sub-task uses them (TanStack Query, Zod, i18next later). No Testing Library (not in DESIGN §5): tests are vitest on pure logic. `npm audit` shows 4 moderate issues, all build-time (`glob` and `minimatch` via `workbox-build`, used by `vite-plugin-pwa`); production dependencies have 0, so they are accepted and not force-fixed.
+- **Why:** PLAN 1.3.1; same pattern as D-011 and D-017 (first versions of frozen files are created by the PR that needs them).
+- **Alternatives:** CORS in the API (touches frozen `main.py`); pnpm or yarn (more tools to install); a hand-written service worker instead of `vite-plugin-pwa`.
+- **Files:** `frontend/` (config, `src/app/`, `public/icon.svg`), `Makefile`.
+- **Affects:** PR 1.4 (CI runs `make lint` and `make web-build`; Vercel serves `frontend/dist`).
+
+- **Note (PR 1.3.2):** `zod` added to `frontend/package.json` (DESIGN §5 lists it). On Windows, a bare `npx vitest run` from a Git Bash `/c/...` path can fail with "failed to find the current suite"; use `npm test` (or `make`), which works.
+- **Review of PR #4 (1.3):** fixed two Should-fix items: the client now accepts the `sources` event and ignores unknown event names; a stream that ends without `final` or `error` fails with `BAD_STREAM` instead of leaving the chat stuck. **Deferred nits:** `hi-Latn` is never sent as `lang` (until Hinglish detection); the "not verified" note shows for every non-verified status (revisit when `not_found` and `clarify` are real, PR 5.2); pin the Node version when CI is added (PR 1.4); the SSE parser ignores `:` comments and `id:`/`retry:` fields (fine for this API); the diagrams commit rode along in this PR.

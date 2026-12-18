@@ -1,0 +1,63 @@
+event: meta
+data: {"request_id":"req_d81ab309d6d9477a","conversation_id":"c_b9b542c26cc7","cohort_used":{"program":null,"mode":null,"joined":null}}
+
+event: token
+data: {"text":"This "}
+
+event: token
+data: {"text":"is "}
+
+event: token
+data: {"text":"a "}
+
+event: token
+data: {"text":"test "}
+
+event: token
+data: {"text":"answer "}
+
+event: token
+data: {"text":"from "}
+
+event: token
+data: {"text":"the "}
+
+event: token
+data: {"text":"fake "}
+
+event: token
+data: {"text":"provider. "}
+
+event: token
+data: {"text":"Retrieval "}
+
+event: token
+data: {"text":"is "}
+
+event: token
+data: {"text":"not "}
+
+event: token
+data: {"text":"connected "}
+
+event: token
+data: {"text":"yet, "}
+
+event: token
+data: {"text":"so "}
+
+event: token
+data: {"text":"nothing "}
+
+event: token
+data: {"text":"here "}
+
+event: token
+data: {"text":"is "}
+
+event: token
+data: {"text":"verified."}
+
+event: final
+data: {"answer_id":"ans_de7fad0010f4","status":"answered","verified":false,"citations":[],"cohort_used":{"program":null,"mode":null,"joined":null},"clarify":null,"office":null,"erp_link":null}
+

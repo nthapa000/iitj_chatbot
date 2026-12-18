@@ -1,0 +1,1682 @@
+{
+  "set": "Full project",
+  "diagrams": [
+    {
+      "file": "01-big-picture",
+      "title": "AskIITJ in one picture",
+      "subtitle": "Three loops: keep documents fresh, answer questions, measure quality. Dashed = not built yet",
+      "nodes": [
+        {
+          "id": "site",
+          "label": "IIT Jodhpur website",
+          "sub": "official pages and PDFs",
+          "kind": "external",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "ingest",
+          "label": "Ingestion pipeline",
+          "sub": "crawl, parse, clean, chunk, index",
+          "kind": "job",
+          "row": 0,
+          "col": 1,
+          "planned": true
+        },
+        {
+          "id": "stores",
+          "label": "Four stores",
+          "sub": "Postgres, Qdrant, Redis, Blob",
+          "kind": "store",
+          "row": 0,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "student",
+          "label": "Student",
+          "kind": "user",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "web",
+          "label": "Web app",
+          "sub": "React PWA, shell and stream reader",
+          "kind": "service",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "api",
+          "label": "Chat API",
+          "sub": "FastAPI, stub stream only",
+          "kind": "service",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "pipeline",
+          "label": "Answer pipeline",
+          "sub": "understand, search, rerank, write, verify",
+          "kind": "service",
+          "row": 1,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "gateway",
+          "label": "LLM gateway",
+          "sub": "one door for every model call",
+          "kind": "service",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "eval",
+          "label": "Evaluation",
+          "sub": "golden questions, gates, baselines",
+          "kind": "service",
+          "row": 2,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "models",
+          "label": "Hosted model APIs",
+          "sub": "chat, embeddings, rerank",
+          "kind": "external",
+          "row": 2,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "Observability (traces, alerts) watches all loops. Planned, PR 8.1.",
+          "kind": "note",
+          "row": 2,
+          "col": 0,
+          "w": 2
+        }
+      ],
+      "groups": [
+        {
+          "label": "Keep documents fresh",
+          "members": [
+            "ingest"
+          ],
+          "color": "orange"
+        },
+        {
+          "label": "Answer questions",
+          "members": [
+            "api",
+            "pipeline",
+            "gateway"
+          ],
+          "color": "blue"
+        },
+        {
+          "label": "Quality loop",
+          "members": [
+            "eval"
+          ],
+          "color": "green"
+        }
+      ],
+      "edges": [
+        {
+          "from": "site",
+          "to": "ingest",
+          "label": "fetches"
+        },
+        {
+          "from": "ingest",
+          "to": "stores",
+          "label": "writes index"
+        },
+        {
+          "from": "student",
+          "to": "web",
+          "label": "asks"
+        },
+        {
+          "from": "web",
+          "to": "api",
+          "label": "question + cohort"
+        },
+        {
+          "from": "api",
+          "to": "pipeline"
+        },
+        {
+          "from": "pipeline",
+          "to": "stores",
+          "label": "reads",
+          "dashed": true
+        },
+        {
+          "from": "pipeline",
+          "to": "gateway"
+        },
+        {
+          "from": "gateway",
+          "to": "models"
+        },
+        {
+          "from": "eval",
+          "to": "pipeline",
+          "dashed": true
+        }
+      ]
+    },
+    {
+      "file": "02-deployment",
+      "title": "What runs where",
+      "subtitle": "Design, not built yet: Vercel plus managed services (ADR 0001)",
+      "nodes": [
+        {
+          "id": "student",
+          "label": "Student",
+          "kind": "user",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "web",
+          "label": "Web service",
+          "sub": "Vite static PWA",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "api",
+          "label": "API service",
+          "sub": "FastAPI on Fluid compute",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "sched",
+          "label": "Schedules",
+          "sub": "every 15 min, daily, weekly",
+          "kind": "job",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "worker",
+          "label": "Ingestion worker",
+          "sub": "Daemon: Docker + Tesseract OCR",
+          "kind": "job",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "site",
+          "label": "iitj.ac.in",
+          "sub": "allow-listed pages only",
+          "kind": "external",
+          "row": 0,
+          "col": 5
+        },
+        {
+          "id": "models",
+          "label": "Hosted model APIs",
+          "sub": "chat, embed, rerank",
+          "kind": "external",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "redis",
+          "label": "Upstash Redis",
+          "sub": "caches, memory, limits",
+          "kind": "store",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "pg",
+          "label": "Neon Postgres",
+          "sub": "source of truth",
+          "kind": "store",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "qdrant",
+          "label": "Qdrant Cloud",
+          "sub": "vectors and filters",
+          "kind": "store",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "blob",
+          "label": "Vercel Blob",
+          "sub": "raw files by hash",
+          "kind": "store",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "Traces and metrics go to a managed backend and Langfuse (PR 8.1).",
+          "kind": "note",
+          "row": 2,
+          "col": 1,
+          "w": 2
+        }
+      ],
+      "groups": [
+        {
+          "label": "Vercel project",
+          "members": [
+            "web",
+            "api",
+            "sched",
+            "worker"
+          ],
+          "color": "gray"
+        }
+      ],
+      "edges": [
+        {
+          "from": "student",
+          "to": "web"
+        },
+        {
+          "from": "web",
+          "to": "api"
+        },
+        {
+          "from": "sched",
+          "to": "api",
+          "label": "starts crawl plan"
+        },
+        {
+          "from": "api",
+          "to": "models"
+        },
+        {
+          "from": "api",
+          "to": "redis",
+          "both": true
+        },
+        {
+          "from": "api",
+          "to": "pg",
+          "both": true
+        },
+        {
+          "from": "api",
+          "to": "qdrant",
+          "both": true
+        },
+        {
+          "from": "worker",
+          "to": "blob"
+        },
+        {
+          "from": "worker",
+          "to": "site",
+          "label": "polite crawl"
+        },
+        {
+          "from": "worker",
+          "to": "qdrant"
+        }
+      ]
+    },
+    {
+      "file": "03-ingestion-pipeline",
+      "title": "From website to search index",
+      "subtitle": "Design, not built yet: components C0 to C6, PRs 2.1 to 2.6",
+      "nodes": [
+        {
+          "id": "c0",
+          "label": "C0 Scheduler",
+          "sub": "starts a crawl plan",
+          "kind": "job",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "c1",
+          "label": "C1 Crawler",
+          "sub": "robots, 1 request a second, hash check",
+          "kind": "job",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "c2",
+          "label": "C2 Parser",
+          "sub": "PDF, HTML, tables, OCR",
+          "kind": "job",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "c3",
+          "label": "C3 Clean and versions",
+          "sub": "boilerplate, duplicates, metadata",
+          "kind": "job",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "c4",
+          "label": "C4 Chunker",
+          "sub": "clauses, table rows, notices",
+          "kind": "job",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "blob",
+          "label": "Blob",
+          "sub": "raw files by hash",
+          "kind": "store",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "site",
+          "label": "IIT Jodhpur website",
+          "kind": "external",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "pg",
+          "label": "Postgres",
+          "sub": "versions, chunk text, jobs",
+          "kind": "store",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "c6",
+          "label": "C6 Embed and index",
+          "sub": "meaning + keyword vectors",
+          "kind": "ai",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "c5",
+          "label": "C5 Context header",
+          "sub": "who, what, which version",
+          "kind": "ai",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "qdrant",
+          "label": "Qdrant index",
+          "sub": "searched by the answer loop",
+          "kind": "store",
+          "row": 2,
+          "col": 3
+        },
+        {
+          "id": "note1",
+          "label": "Every stage is a job in Postgres. Running a stage twice changes nothing.",
+          "kind": "note",
+          "row": 2,
+          "col": 0,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "c0",
+          "to": "c1"
+        },
+        {
+          "from": "c1",
+          "to": "site",
+          "label": "fetches",
+          "both": true
+        },
+        {
+          "from": "c1",
+          "to": "blob",
+          "label": "saves file"
+        },
+        {
+          "from": "c1",
+          "to": "c2",
+          "label": "changed file"
+        },
+        {
+          "from": "c2",
+          "to": "c3"
+        },
+        {
+          "from": "c3",
+          "to": "pg",
+          "label": "new version"
+        },
+        {
+          "from": "c3",
+          "to": "c4"
+        },
+        {
+          "from": "c4",
+          "to": "c5"
+        },
+        {
+          "from": "c5",
+          "to": "c6"
+        },
+        {
+          "from": "c6",
+          "to": "pg",
+          "label": "chunk text"
+        },
+        {
+          "from": "c6",
+          "to": "qdrant",
+          "label": "vectors"
+        }
+      ]
+    },
+    {
+      "file": "04-documents-and-versions",
+      "title": "How a new file becomes a version",
+      "subtitle": "Design, not built yet: component C3, PR 2.4 (riskiest part)",
+      "nodes": [
+        {
+          "id": "file",
+          "label": "Fetched file",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "same",
+          "label": "Same file hash?",
+          "kind": "decision",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "newv",
+          "label": "New document version",
+          "sub": "old versions are never overwritten",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "guess",
+          "label": "Guess type and audience",
+          "sub": "rules first, small AI for gaps",
+          "kind": "ai",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "sure",
+          "label": "Sure enough?",
+          "kind": "decision",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "stop",
+          "label": "Nothing to do",
+          "kind": "data",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "link",
+          "label": "Link to older versions",
+          "sub": "supersedes, amends, translation of",
+          "kind": "service",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "review",
+          "label": "Treat as generic, flag",
+          "sub": "a person checks it later",
+          "kind": "data",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "Students follow the rule for their enrolment date, plus later amendments.",
+          "kind": "note",
+          "row": 2,
+          "col": 0,
+          "w": 2
+        },
+        {
+          "id": "retire",
+          "label": "Retire (kill switch)",
+          "sub": "gone from answers in under 1 minute",
+          "kind": "service",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "status",
+          "label": "Version status",
+          "sub": "current, superseded or retired",
+          "kind": "store",
+          "row": 2,
+          "col": 3
+        }
+      ],
+      "edges": [
+        {
+          "from": "file",
+          "to": "same"
+        },
+        {
+          "from": "same",
+          "to": "stop",
+          "label": "yes"
+        },
+        {
+          "from": "same",
+          "to": "newv",
+          "label": "no"
+        },
+        {
+          "from": "newv",
+          "to": "guess"
+        },
+        {
+          "from": "guess",
+          "to": "sure"
+        },
+        {
+          "from": "sure",
+          "to": "link",
+          "label": "yes"
+        },
+        {
+          "from": "sure",
+          "to": "review",
+          "label": "no"
+        },
+        {
+          "from": "link",
+          "to": "status"
+        },
+        {
+          "from": "review",
+          "to": "status"
+        },
+        {
+          "from": "retire",
+          "to": "status"
+        }
+      ]
+    },
+    {
+      "file": "05-chunking-and-indexing",
+      "title": "Chunks, vectors and the safe index swap",
+      "subtitle": "Design, not built yet: components C4 to C6, PRs 2.5 and 2.6",
+      "nodes": [
+        {
+          "id": "chunk",
+          "label": "Cut into chunks",
+          "sub": "about 300 tokens, along clauses and rows",
+          "kind": "service",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "header",
+          "label": "Add context header",
+          "sub": "template line, optional AI sentence",
+          "kind": "ai",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "embed",
+          "label": "Embed",
+          "sub": "meaning vector + keyword vector",
+          "kind": "ai",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "newidx",
+          "label": "New Qdrant collection",
+          "sub": "built in the background",
+          "kind": "store",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "check",
+          "label": "Search test not worse?",
+          "kind": "decision",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "pg",
+          "label": "Postgres chunks",
+          "sub": "text, page, section, same ids",
+          "kind": "store",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "note1",
+          "label": "Same text gives the same chunk id. A worse index never goes live.",
+          "kind": "note",
+          "row": 1,
+          "col": 1,
+          "w": 2
+        },
+        {
+          "id": "live",
+          "label": "Alias 'live'",
+          "sub": "what the answer loop searches",
+          "kind": "store",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "swap",
+          "label": "Swap alias",
+          "sub": "one fast switch",
+          "kind": "service",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "old",
+          "label": "Keep old index 7 days",
+          "sub": "swap back to roll back",
+          "kind": "data",
+          "row": 2,
+          "col": 3
+        }
+      ],
+      "edges": [
+        {
+          "from": "chunk",
+          "to": "header"
+        },
+        {
+          "from": "header",
+          "to": "embed"
+        },
+        {
+          "from": "embed",
+          "to": "newidx",
+          "label": "upsert"
+        },
+        {
+          "from": "newidx",
+          "to": "check"
+        },
+        {
+          "from": "chunk",
+          "to": "pg",
+          "label": "save text"
+        },
+        {
+          "from": "check",
+          "to": "swap",
+          "label": "yes"
+        },
+        {
+          "from": "swap",
+          "to": "live"
+        },
+        {
+          "from": "live",
+          "to": "old",
+          "label": "previous one",
+          "dashed": true
+        }
+      ]
+    },
+    {
+      "file": "06-answer-flow",
+      "title": "How one question becomes an answer",
+      "subtitle": "Design, not built yet: the stub stream exists, the real flow is PRs 4.1 to 6.3",
+      "nodes": [
+        {
+          "id": "student",
+          "label": "Student",
+          "kind": "user",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "web",
+          "label": "Web app",
+          "sub": "shows sources, then tokens",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "api",
+          "label": "C7 Gateway",
+          "sub": "sign-in, rate limit, request id",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "guard",
+          "label": "Mask personal data",
+          "sub": "and check for attacks",
+          "kind": "service",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "cache",
+          "label": "Seen before?",
+          "kind": "decision",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "verify",
+          "label": "Numbers match sources?",
+          "kind": "decision",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "gen",
+          "label": "C11 Write answer",
+          "sub": "cites passages only, max 120 words",
+          "kind": "ai",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "rerank",
+          "label": "C10 Rerank",
+          "sub": "30 passages down to 6",
+          "kind": "ai",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "search",
+          "label": "C9 Hybrid search",
+          "sub": "cohort filter, meaning + keywords",
+          "kind": "service",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "und",
+          "label": "C8 Understand question",
+          "sub": "rewrite, intent, cohort",
+          "kind": "ai",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "fail",
+          "label": "Could not verify",
+          "sub": "sources shown, no risky text",
+          "kind": "data",
+          "row": 2,
+          "col": 0
+        },
+        {
+          "id": "note1",
+          "label": "Cache hit: about 50 ms. No good passage: 'not found' plus office.",
+          "kind": "note",
+          "row": 2,
+          "col": 1,
+          "w": 2
+        },
+        {
+          "id": "qdrant",
+          "label": "Qdrant",
+          "sub": "chunks of official documents",
+          "kind": "store",
+          "row": 2,
+          "col": 3
+        },
+        {
+          "id": "mem",
+          "label": "C14 Memory",
+          "sub": "last 4 turns",
+          "kind": "store",
+          "row": 2,
+          "col": 4
+        }
+      ],
+      "groups": [
+        {
+          "label": "Answer pipeline",
+          "members": [
+            "gen",
+            "rerank",
+            "search",
+            "und"
+          ],
+          "color": "blue"
+        }
+      ],
+      "edges": [
+        {
+          "from": "student",
+          "to": "web",
+          "label": "asks"
+        },
+        {
+          "from": "web",
+          "to": "api",
+          "label": "message + cohort"
+        },
+        {
+          "from": "api",
+          "to": "guard"
+        },
+        {
+          "from": "guard",
+          "to": "cache"
+        },
+        {
+          "from": "cache",
+          "to": "und",
+          "label": "no"
+        },
+        {
+          "from": "mem",
+          "to": "und",
+          "dashed": true
+        },
+        {
+          "from": "und",
+          "to": "search"
+        },
+        {
+          "from": "search",
+          "to": "qdrant",
+          "both": true
+        },
+        {
+          "from": "search",
+          "to": "rerank",
+          "label": "top 30"
+        },
+        {
+          "from": "rerank",
+          "to": "gen",
+          "label": "best 6"
+        },
+        {
+          "from": "gen",
+          "to": "verify"
+        },
+        {
+          "from": "verify",
+          "to": "web",
+          "label": "yes: answer"
+        },
+        {
+          "from": "verify",
+          "to": "fail",
+          "label": "no"
+        }
+      ]
+    },
+    {
+      "file": "07-retrieval",
+      "title": "Finding the right passages",
+      "subtitle": "Design, not built yet: components C9 and C10, PRs 4.1 and 4.2",
+      "nodes": [
+        {
+          "id": "q",
+          "label": "Question + cohort",
+          "sub": "program, mode, enrolment date",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "rewrite",
+          "label": "Rewrite the question",
+          "sub": "stands alone, in any language",
+          "kind": "ai",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "filter",
+          "label": "Cohort filter",
+          "sub": "only rules that apply to this student",
+          "kind": "service",
+          "row": 0,
+          "col": 2,
+          "h": 2
+        },
+        {
+          "id": "dense",
+          "label": "Meaning search",
+          "sub": "top 50",
+          "kind": "service",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "sparse",
+          "label": "Keyword search",
+          "sub": "top 50",
+          "kind": "service",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "qdrant",
+          "label": "Qdrant live index",
+          "sub": "vectors + filter fields",
+          "kind": "store",
+          "row": 0,
+          "col": 4,
+          "h": 2
+        },
+        {
+          "id": "rrf",
+          "label": "Merge lists (RRF)",
+          "sub": "keeps the best 30",
+          "kind": "service",
+          "row": 2,
+          "col": 4
+        },
+        {
+          "id": "rerank",
+          "label": "Rerank",
+          "sub": "reads question and passage together",
+          "kind": "ai",
+          "row": 2,
+          "col": 3
+        },
+        {
+          "id": "score",
+          "label": "Score high enough?",
+          "kind": "decision",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "best",
+          "label": "Best 6 passages",
+          "sub": "at most 2 per document",
+          "kind": "data",
+          "row": 2,
+          "col": 1
+        },
+        {
+          "id": "nf",
+          "label": "Not found + office",
+          "sub": "logged as a content gap",
+          "kind": "data",
+          "row": 3,
+          "col": 2
+        },
+        {
+          "id": "note1",
+          "label": "Small boosts for authority and recency. A newer notice never hides a rule.",
+          "kind": "note",
+          "row": 3,
+          "col": 3,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "q",
+          "to": "rewrite"
+        },
+        {
+          "from": "rewrite",
+          "to": "filter"
+        },
+        {
+          "from": "filter",
+          "to": "dense"
+        },
+        {
+          "from": "filter",
+          "to": "sparse"
+        },
+        {
+          "from": "dense",
+          "to": "qdrant",
+          "both": true
+        },
+        {
+          "from": "sparse",
+          "to": "qdrant",
+          "both": true
+        },
+        {
+          "from": "qdrant",
+          "to": "rrf",
+          "label": "2 lists"
+        },
+        {
+          "from": "rrf",
+          "to": "rerank",
+          "label": "30"
+        },
+        {
+          "from": "rerank",
+          "to": "score"
+        },
+        {
+          "from": "score",
+          "to": "best",
+          "label": "yes"
+        },
+        {
+          "from": "score",
+          "to": "nf",
+          "label": "no"
+        }
+      ]
+    },
+    {
+      "file": "08-guardrails",
+      "title": "Checks before and after the model",
+      "subtitle": "Design, not built yet: component C12, PR 5.3 (riskiest part)",
+      "nodes": [
+        {
+          "id": "msg",
+          "label": "Student message",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "mask",
+          "label": "Mask personal data",
+          "sub": "roll numbers, phones, personal emails",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "inj",
+          "label": "Looks like an attack?",
+          "kind": "decision",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "fence",
+          "label": "Fence passages as data",
+          "sub": "model is told never to obey them",
+          "kind": "service",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "llm",
+          "label": "Model writes answer",
+          "sub": "cites passages as [1], [2]",
+          "kind": "ai",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "blocked",
+          "label": "Blocked politely",
+          "kind": "data",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "ok",
+          "label": "Verified answer + sources",
+          "sub": "marked verified",
+          "kind": "data",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "nums",
+          "label": "Numbers and dates in sources?",
+          "kind": "decision",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "cite",
+          "label": "Citations real?",
+          "kind": "decision",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "The verifier is plain code. It is never skipped, at any degradation level.",
+          "kind": "note",
+          "row": 2,
+          "col": 0,
+          "w": 2
+        },
+        {
+          "id": "fail",
+          "label": "Could not verify",
+          "sub": "sources and a fixed message",
+          "kind": "data",
+          "row": 2,
+          "col": 3
+        }
+      ],
+      "edges": [
+        {
+          "from": "msg",
+          "to": "mask"
+        },
+        {
+          "from": "mask",
+          "to": "inj"
+        },
+        {
+          "from": "inj",
+          "to": "fence",
+          "label": "no"
+        },
+        {
+          "from": "inj",
+          "to": "blocked",
+          "label": "yes"
+        },
+        {
+          "from": "fence",
+          "to": "llm"
+        },
+        {
+          "from": "llm",
+          "to": "cite"
+        },
+        {
+          "from": "cite",
+          "to": "nums",
+          "label": "yes"
+        },
+        {
+          "from": "cite",
+          "to": "fail",
+          "label": "no"
+        },
+        {
+          "from": "nums",
+          "to": "ok",
+          "label": "yes"
+        },
+        {
+          "from": "nums",
+          "to": "fail",
+          "label": "no"
+        }
+      ]
+    },
+    {
+      "file": "09-cache-and-memory",
+      "title": "Caches and conversation memory",
+      "subtitle": "Design, not built yet: components C13 and C14, PRs 5.1 and 7.1",
+      "nodes": [
+        {
+          "id": "q",
+          "label": "Question + cohort",
+          "sub": "plus index version",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "exact",
+          "label": "Exact answer cache",
+          "sub": "Redis, 24 h",
+          "kind": "store",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "sem",
+          "label": "Semantic answer cache",
+          "sub": "Qdrant, similarity 0.95 + same entities",
+          "kind": "store",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "und",
+          "label": "Understand question",
+          "kind": "ai",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "ret",
+          "label": "Retrieval cache",
+          "sub": "Redis, top 6 chunk ids",
+          "kind": "store",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "Never cached: failed checks, clarify questions, personal questions. A hit takes about 50 ms.",
+          "kind": "note",
+          "row": 1,
+          "col": 0,
+          "w": 2
+        },
+        {
+          "id": "mem",
+          "label": "Memory",
+          "sub": "last 4 turns + short summary, 2 h",
+          "kind": "store",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "search",
+          "label": "Search and rerank",
+          "kind": "service",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "change",
+          "label": "Document changes or retires",
+          "kind": "job",
+          "row": 2,
+          "col": 1
+        },
+        {
+          "id": "tags",
+          "label": "Tag lists",
+          "sub": "which cached answers cite which chunk",
+          "kind": "store",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "save",
+          "label": "Fill the caches",
+          "sub": "after a verified answer",
+          "kind": "job",
+          "row": 2,
+          "col": 3
+        },
+        {
+          "id": "write",
+          "label": "Write answer",
+          "sub": "provider caches the fixed prompt start",
+          "kind": "ai",
+          "row": 2,
+          "col": 4
+        }
+      ],
+      "edges": [
+        {
+          "from": "q",
+          "to": "exact"
+        },
+        {
+          "from": "exact",
+          "to": "sem",
+          "label": "miss"
+        },
+        {
+          "from": "sem",
+          "to": "und",
+          "label": "miss"
+        },
+        {
+          "from": "mem",
+          "to": "und",
+          "dashed": true,
+          "label": "history"
+        },
+        {
+          "from": "und",
+          "to": "ret"
+        },
+        {
+          "from": "ret",
+          "to": "search",
+          "label": "miss"
+        },
+        {
+          "from": "search",
+          "to": "write"
+        },
+        {
+          "from": "write",
+          "to": "save"
+        },
+        {
+          "from": "save",
+          "to": "tags"
+        },
+        {
+          "from": "change",
+          "to": "tags",
+          "label": "purge"
+        }
+      ]
+    },
+    {
+      "file": "10-evaluation-loop",
+      "title": "How we protect answer quality",
+      "subtitle": "Design, not built yet: component C15, PRs 3.1, 3.2, 5.4 and 9.1",
+      "nodes": [
+        {
+          "id": "fb",
+          "label": "Thumbs down or report",
+          "sub": "from a student",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "review",
+          "label": "Review script",
+          "sub": "owner checks the source PDF",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "golden",
+          "label": "Golden set",
+          "sub": "verified questions in Git",
+          "kind": "store",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "split",
+          "label": "Dev / test split",
+          "sub": "test split only for releases",
+          "kind": "service",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "runner",
+          "label": "Eval runner",
+          "sub": "fake or real model, separate judge",
+          "kind": "job",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "Real-model runs cost money, so we ask first.",
+          "kind": "note",
+          "row": 1,
+          "col": 0,
+          "w": 2
+        },
+        {
+          "id": "merge",
+          "label": "Merge or release",
+          "kind": "service",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "gate",
+          "label": "All gates pass?",
+          "kind": "decision",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "metrics",
+          "label": "Metrics",
+          "sub": "recall, faithfulness, adversarial, language",
+          "kind": "data",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "fix",
+          "label": "Fix and run again",
+          "sub": "documents, chunking, prompts, models",
+          "kind": "service",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "base",
+          "label": "Gates and baselines",
+          "sub": "frozen files in Git",
+          "kind": "store",
+          "row": 2,
+          "col": 4
+        }
+      ],
+      "edges": [
+        {
+          "from": "fb",
+          "to": "review"
+        },
+        {
+          "from": "review",
+          "to": "golden",
+          "label": "new case"
+        },
+        {
+          "from": "golden",
+          "to": "split"
+        },
+        {
+          "from": "split",
+          "to": "runner"
+        },
+        {
+          "from": "runner",
+          "to": "metrics"
+        },
+        {
+          "from": "metrics",
+          "to": "gate"
+        },
+        {
+          "from": "base",
+          "to": "gate",
+          "label": "compare"
+        },
+        {
+          "from": "gate",
+          "to": "merge",
+          "label": "yes"
+        },
+        {
+          "from": "gate",
+          "to": "fix",
+          "label": "no"
+        }
+      ]
+    },
+    {
+      "file": "11-modules-and-boundaries",
+      "title": "Backend modules and who may talk to whom",
+      "subtitle": "Solid = built so far, dashed = not built yet. Modules talk only through public.py",
+      "nodes": [
+        {
+          "id": "identity",
+          "label": "identity",
+          "sub": "sign-in, rate limits",
+          "kind": "service",
+          "row": 0,
+          "col": 0,
+          "planned": true
+        },
+        {
+          "id": "chat",
+          "label": "chat (orchestrator)",
+          "sub": "stub stream built, real answers PR 5.2",
+          "kind": "service",
+          "row": 0,
+          "col": 1,
+          "w": 2
+        },
+        {
+          "id": "cache",
+          "label": "cache",
+          "sub": "Redis and semantic caches",
+          "kind": "service",
+          "row": 0,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "note1",
+          "label": "Models are called only through llm_gateway. Each module owns its own tables and keys.",
+          "kind": "note",
+          "row": 0,
+          "col": 4,
+          "w": 2
+        },
+        {
+          "id": "und",
+          "label": "understanding",
+          "kind": "service",
+          "row": 1,
+          "col": 1,
+          "planned": true
+        },
+        {
+          "id": "memory",
+          "label": "memory",
+          "kind": "service",
+          "row": 1,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "retrieval",
+          "label": "retrieval",
+          "kind": "service",
+          "row": 1,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "generation",
+          "label": "generation",
+          "kind": "service",
+          "row": 1,
+          "col": 4,
+          "planned": true
+        },
+        {
+          "id": "guard",
+          "label": "guardrails",
+          "kind": "service",
+          "row": 1,
+          "col": 5,
+          "planned": true
+        },
+        {
+          "id": "corpus",
+          "label": "corpus",
+          "sub": "documents, versions, chunks",
+          "kind": "service",
+          "row": 2,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "ingestion",
+          "label": "ingestion",
+          "sub": "crawl to index",
+          "kind": "job",
+          "row": 2,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "gateway",
+          "label": "llm_gateway",
+          "sub": "every model call",
+          "kind": "service",
+          "row": 2,
+          "col": 4
+        },
+        {
+          "id": "shared",
+          "label": "shared",
+          "sub": "errors, logging, masking, clock, database, Redis: every module may import it",
+          "kind": "service",
+          "row": 3,
+          "col": 0,
+          "w": 6
+        }
+      ],
+      "edges": [
+        {
+          "from": "identity",
+          "to": "chat",
+          "label": "who is asking"
+        },
+        {
+          "from": "chat",
+          "to": "cache"
+        },
+        {
+          "from": "chat",
+          "to": "und"
+        },
+        {
+          "from": "chat",
+          "to": "memory"
+        },
+        {
+          "from": "chat",
+          "to": "retrieval"
+        },
+        {
+          "from": "chat",
+          "to": "generation"
+        },
+        {
+          "from": "chat",
+          "to": "guard"
+        },
+        {
+          "from": "generation",
+          "to": "gateway",
+          "label": "public.py"
+        },
+        {
+          "from": "ingestion",
+          "to": "corpus",
+          "label": "public.py"
+        },
+        {
+          "from": "ingestion",
+          "to": "gateway",
+          "label": "public.py"
+        }
+      ]
+    }
+  ]
+}
