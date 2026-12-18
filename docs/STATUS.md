@@ -13,13 +13,13 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 1.3 (Frontend shell): 1.3.1 and 1.3.2 built (Vite, React, TypeScript, router, layout, ESLint, Prettier, PWA manifest, `make web`, `make web-build`, frontend lint in `make lint`; SSE client with Zod-checked events and 10 vitest tests); 1.3.3 and 1.3.4 still to do.
+- PR 1.3 (Frontend shell): 1.3.1 to 1.3.3 built (Vite, React, TypeScript, router, layout, ESLint, Prettier, PWA manifest, `make web`, `make web-build`, frontend lint in `make lint`; SSE client with Zod-checked events and 10 vitest tests; chat page with a tested `chatReducer`, 18 vitest tests); 1.3.4 (i18n) still to do.
 - PR 1.2 is merged (#3). One check is still open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
 - Deferred from the PR 1.2 review (nits): httpx timeouts are per phase, not a total deadline; the HTTP client is never closed and tokens of failed retried attempts are not costed; outcomes `error` and `aborted` are not in the AGENTS §3c list; a zero-cost `kind="parse"` log line is extra; an empty model stream still sends `final: answered`; the gateway reads its own `get_settings()` apart from the app `Settings`; the D-017 router rule lives only in this file.
 - PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- Finish PR 1.3 (sub-tasks 1.3.2 to 1.3.4), then PR 1.4 (CI and first deploy).
+- Finish PR 1.3 (sub-task 1.3.4), then PR 1.4 (CI and first deploy).
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).

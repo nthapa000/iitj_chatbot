@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { chatReducer, initialChatState, type ChatState } from "./chatReducer";
+import type { FinalEvent } from "./events";
+
+const cohort = { program: null, mode: null, joined: null };
+const final: FinalEvent = {
+  answer_id: "ans_1",
+  status: "answered",
+  verified: false,
+  citations: [],
+  cohort_used: cohort,
+  clarify: null,
+  office: null,
+  erp_link: null,
+};
+
+// Apply several actions in order, starting from the empty state.
+function run(...actions: Parameters<typeof chatReducer>[1][]): ChatState {
+  return actions.reduce(chatReducer, initialChatState);
+}
+
+describe("chatReducer", () => {
+  it("starts empty and idle", () => {
+    expect(initialChatState).toEqual({ messages: [], conversationId: null, phase: "idle" });
+  });
+
+  it("sending adds the question and an empty streaming answer", () => {
+    const state = run({ type: "sent", id: "1", text: "hi" });
+    expect(state.phase).toBe("streaming");
+    expect(state.messages).toMatchObject([
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "", streaming: true },
+    ]);
+  });
+
+  it("meta stores the conversation id and tokens append to the answer", () => {
+    const state = run(
+      { type: "sent", id: "1", text: "hi" },
+      {
+        type: "event",
+        event: {
+          type: "meta",
+          data: { request_id: "r", conversation_id: "c_1", cohort_used: cohort },
+        },
+      },
+      { type: "event", event: { type: "token", data: { text: "Hello " } } },
+      { type: "event", event: { type: "token", data: { text: "there" } } },
+    );
+    expect(state.conversationId).toBe("c_1");
+    expect(state.messages[1].text).toBe("Hello there");
+  });
+
+  it("final ends streaming, keeps the status and the verified flag", () => {
+    const state = run(
+      { type: "sent", id: "1", text: "hi" },
+      { type: "event", event: { type: "final", data: final } },
+    );
+    expect(state.phase).toBe("idle");
+    expect(state.messages[1]).toMatchObject({
+      streaming: false,
+      status: "answered",
+      verified: false,
+    });
+  });
+
+  it("a failure keeps the partial text and marks the answer as failed", () => {
+    const state = run(
+      { type: "sent", id: "1", text: "hi" },
+      { type: "event", event: { type: "token", data: { text: "Part" } } },
+      { type: "failed", message: "Try later" },
+    );
+    expect(state.phase).toBe("error");
+    expect(state.messages[1]).toMatchObject({ text: "Part", streaming: false, error: "Try later" });
+  });
+
+  it("stopping keeps the partial text and goes back to idle", () => {
+    const state = run(
+      { type: "sent", id: "1", text: "hi" },
+      { type: "event", event: { type: "token", data: { text: "Part" } } },
+      { type: "stopped" },
+    );
+    expect(state.phase).toBe("idle");
+    expect(state.messages[1]).toMatchObject({ text: "Part", streaming: false });
+    expect(state.messages[1].error).toBeUndefined();
+  });
+
+  it("discarding a failed turn removes the question and the failed answer", () => {
+    const state = run(
+      { type: "sent", id: "1", text: "hi" },
+      { type: "failed", message: "x" },
+      { type: "discard_failed" },
+    );
+    expect(state.messages).toEqual([]);
+    expect(state.phase).toBe("idle");
+  });
+
+  it("keeps earlier turns when a later turn fails and is discarded", () => {
+    const state = run(
+      { type: "sent", id: "1", text: "first" },
+      { type: "event", event: { type: "final", data: final } },
+      { type: "sent", id: "2", text: "second" },
+      { type: "failed", message: "x" },
+      { type: "discard_failed" },
+    );
+    expect(state.messages.map((message) => message.text)).toEqual(["first", ""]);
+  });
+});
