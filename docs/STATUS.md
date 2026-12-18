@@ -9,14 +9,15 @@
 - PR 0.1.1: `/architecture-diagram` skill added (D-009); `docs/diagrams/` index created, no diagram sets yet.
 - PR 0.1.1: `/explain-task` command added (D-010).
 - PR 0.1.2: first commit `Setup` is on `origin/main`.
+- PR 1.1 (merged, #1) and the review-pr update (merged, #2).
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; neither blocks PR 1.2.
-- PR 1.1: all 5 sub-tasks built and checked; waiting for your commits, push and the PR cycle.
+- PR 1.2 (LLM gateway skeleton and stub chat stream): all 5 sub-tasks built, 109 tests pass; waiting for your commits, push and the PR cycle. One check is open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
+- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call.
 
 ## Next
-- PR 1.2 LLM gateway skeleton and stub chat stream (`/start-task 1.2`), after PR 1.1 is merged.
+- PR 1.3 Frontend shell (`/start-task 1.3`), after PR 1.2 is merged.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -147,3 +148,17 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** drop Nit entirely (owner wants nit-picks kept); tell each review session by hand (does not scale).
 - **Files:** `.claude/commands/review-pr.md`, `docs/STATUS.md`.
 - **Affects:** every later `/review-pr`. `.claude/` is frozen, so this is a `contract-change` PR (label it).
+
+### D-017 · PR 1.2 · by nthapa000
+- **Decision:** (1) `pyyaml` is a runtime dependency and is added to the DESIGN §5 allowed-library list (prompt headers now; `sources.yaml` and `gates.yaml` later); `respx` is a dev dependency. (2) Registering a router in the frozen `backend/app/main.py` is allowed as one `include_router` line in the PR that creates the route; it does not need a `contract-change` PR. PR 1.2 adds the `chat` router this way.
+- **Why:** PLAN 1.2.2 needs YAML headers and the data files in DESIGN §3b are YAML, so the library list was incomplete; without rule (2) every route PR would need a contract-change PR for one line.
+- **Alternatives:** hand-written header parser; a contract-change PR that makes `main.py` discover routers by itself.
+- **Files:** `docs/DESIGN.md` §5, `backend/pyproject.toml`, `backend/app/main.py`.
+- **Affects:** every later PR that adds a route.
+
+### D-018 · PR 1.2 · by nthapa000
+- **Decision:** Gateway design for `llm_gateway`. The OpenAI-compatible provider calls `/chat/completions` with `httpx` directly (no vendor SDK); one retry on timeouts, connection errors, HTTP 429 and 5xx, none on other 4xx, no pause between tries; temperature 0. Every text sent to a provider (chat, embeddings, rerank) is masked inside the gateway (single choke point for G6). One JSON log line per model call (prompt name and version, provider, model, tokens in and out, cached tokens, cost, latency, outcome), never the message text or key. `parse()` retries once with the validation error and then returns `outcome="invalid"` instead of raising; a dead provider still raises `UPSTREAM_UNAVAILABLE`. Embeddings and rerank exist for `fake` and `down` only; real adapters come in PR 4.2. Fallback provider, circuit breaker and budgets stay in PR 5.2.4. The stub `POST /v1/chat` sends `meta`, `token`, `final` (no `sources`), is never `verified`, has no citations, limits `message` to 1000 characters (our choice), and uses the versioned prompt `backend/prompts/chat/stub.v1.md`. A provider failure before the first token is a normal 503 error response; after that it is an `error` event.
+- **Why:** AGENTS §3c (one gateway, masking, cost log, structured output with one retry); PLAN 1.2 scope; DESIGN §8.2 and §8.4.
+- **Alternatives:** the `openai` SDK (extra dependency, hides retries); masking only in callers (easy to forget); including the fallback and breaker now (PLAN puts them in 5.2.4).
+- **Files:** `backend/app/llm_gateway/`, `backend/app/chat/`, `backend/prompts/chat/stub.v1.md`, `backend/tests/llm_gateway/`, `backend/tests/chat/`, `backend/tests/conftest.py` (the `.env` guard and the gateway-cache reset moved there so every test folder gets them).
+- **Affects:** PR 1.3 (the web app consumes this stream), PR 4.2 (embed and rerank adapters), PR 5.2 (real answers replace the stub, the stub prompt can go).

@@ -1,0 +1,222 @@
+"""The one place every model call passes through: masking, model choice, cost and call log."""
+
+import logging
+import time
+from collections.abc import AsyncIterator
+from functools import lru_cache
+
+from app.config import Settings
+from app.llm_gateway.models import ChatMessage, Completion, Tier, Usage
+from app.llm_gateway.openai_compat import OpenAICompatProvider
+from app.llm_gateway.providers import DownProvider, FakeProvider, Provider
+from app.shared.public import AppError, mask
+
+logger = logging.getLogger("askiitj.llm")
+
+
+# Build the real provider from settings; a missing base URL is a configuration error.
+def make_openai_compat() -> OpenAICompatProvider:
+    settings = get_settings()
+    if not settings.llm_base_url:
+        raise ValueError("LLM_PROVIDER=openai_compat needs LLM_BASE_URL (and LLM_API_KEY).")
+    return OpenAICompatProvider(
+        settings.llm_base_url, settings.llm_api_key.get_secret_value(), settings.llm_timeout_seconds
+    )
+
+
+PROVIDERS = {"fake": FakeProvider, "down": DownProvider, "openai_compat": make_openai_compat}
+
+
+# Settings are read once per process; tests clear this cache after changing the environment.
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+# One provider object per name; an unknown name is a configuration error, not a silent fallback.
+@lru_cache
+def get_provider(name: str) -> Provider:
+    if name not in PROVIDERS:
+        raise ValueError(f"Unknown model provider '{name}'. Use one of: {', '.join(PROVIDERS)}.")
+    return PROVIDERS[name]()
+
+
+# Model names come from settings (DESIGN section 20), never from code.
+def model_for(tier: Tier) -> str:
+    settings = get_settings()
+    return {
+        "main": settings.llm_model,
+        "small": settings.llm_model_small,
+        "judge": settings.eval_judge_model,
+    }[tier]
+
+
+# Mask personal data in every message before any provider sees it (G6).
+def mask_messages(messages: list[ChatMessage]) -> list[ChatMessage]:
+    return [ChatMessage(role=m.role, content=mask(m.content)) for m in messages]
+
+
+# Cost in USD from the token prices in settings.
+def cost_of(usage: Usage) -> float:
+    settings = get_settings()
+    cost = usage.tokens_in * settings.llm_price_in_usd_per_m + usage.tokens_out * (
+        settings.llm_price_out_usd_per_m
+    )
+    return round(cost / 1_000_000, 8)
+
+
+# Whole milliseconds since `started` (a time.monotonic() value).
+def elapsed_ms(started: float) -> int:
+    return int((time.monotonic() - started) * 1000)
+
+
+# One log line per call: prompt, model, tokens, cost, latency, outcome. Never the message text.
+def log_call(
+    *,
+    kind: str,
+    prompt: tuple[str, str],
+    provider: str,
+    model: str,
+    usage: Usage,
+    ms: int,
+    outcome: str,
+) -> None:
+    logger.info(
+        "model call",
+        extra={
+            "kind": kind,
+            "prompt_name": prompt[0],
+            "prompt_version": prompt[1],
+            "provider": provider,
+            "model": model,
+            "tokens_in": usage.tokens_in,
+            "tokens_out": usage.tokens_out,
+            "cached_tokens": usage.cached_tokens,
+            "cost_usd": cost_of(usage),
+            "latency_ms": ms,
+            "outcome": outcome,
+        },
+    )
+
+
+# Ask the chat model for a full answer.
+async def complete(
+    messages: list[ChatMessage],
+    *,
+    tier: Tier = "main",
+    prompt_name: str = "adhoc",
+    prompt_version: str = "-",
+    max_tokens: int | None = None,
+) -> Completion:
+    settings = get_settings()
+    provider = get_provider(settings.llm_provider)
+    model = model_for(tier)
+    prompt = (prompt_name, prompt_version)
+    started = time.monotonic()
+    try:
+        text, usage = await provider.complete(
+            mask_messages(messages), model, max_tokens or settings.llm_max_output_tokens
+        )
+    except AppError:
+        log_call(
+            kind="chat",
+            prompt=prompt,
+            provider=provider.name,
+            model=model,
+            usage=Usage(),
+            ms=elapsed_ms(started),
+            outcome="error",
+        )
+        raise
+    ms = elapsed_ms(started)
+    log_call(
+        kind="chat",
+        prompt=prompt,
+        provider=provider.name,
+        model=model,
+        usage=usage,
+        ms=ms,
+        outcome="ok",
+    )
+    return Completion(
+        text=text,
+        model=model,
+        provider=provider.name,
+        latency_ms=ms,
+        cost_usd=cost_of(usage),
+        **usage.model_dump(),
+    )
+
+
+# Stream the answer token by token; the call is logged once, when the stream ends.
+async def stream(
+    messages: list[ChatMessage],
+    *,
+    tier: Tier = "main",
+    prompt_name: str = "adhoc",
+    prompt_version: str = "-",
+    max_tokens: int | None = None,
+) -> AsyncIterator[str]:
+    settings = get_settings()
+    provider = get_provider(settings.llm_provider)
+    model = model_for(tier)
+    started = time.monotonic()
+    usage, outcome = Usage(), "aborted"
+    try:
+        async for piece in provider.stream(
+            mask_messages(messages), model, max_tokens or settings.llm_max_output_tokens
+        ):
+            if isinstance(piece, Usage):
+                usage = piece
+            else:
+                yield piece
+        outcome = "ok"
+    except AppError:
+        outcome = "error"
+        raise
+    finally:
+        log_call(
+            kind="chat",
+            prompt=(prompt_name, prompt_version),
+            provider=provider.name,
+            model=model,
+            usage=usage,
+            ms=elapsed_ms(started),
+            outcome=outcome,
+        )
+
+
+# Turn texts into vectors (masked first). Real embedding providers arrive in PR 4.2.
+async def embed(texts: list[str]) -> list[list[float]]:
+    settings = get_settings()
+    provider = get_provider(settings.embed_provider)
+    started = time.monotonic()
+    vectors = await provider.embed([mask(text) for text in texts], settings.embed_dim)
+    log_call(
+        kind="embed",
+        prompt=("embed", "-"),
+        provider=provider.name,
+        model=settings.embed_model,
+        usage=Usage(tokens_in=sum(len(t.split()) for t in texts)),
+        ms=elapsed_ms(started),
+        outcome="ok",
+    )
+    return vectors
+
+
+# Score passages for a query (masked first). Real rerank providers arrive in PR 4.2.
+async def rerank(query: str, passages: list[str]) -> list[float]:
+    settings = get_settings()
+    provider = get_provider(settings.rerank_provider)
+    started = time.monotonic()
+    scores = await provider.rerank(mask(query), [mask(passage) for passage in passages])
+    log_call(
+        kind="rerank",
+        prompt=("rerank", "-"),
+        provider=provider.name,
+        model=settings.rerank_model,
+        usage=Usage(),
+        ms=elapsed_ms(started),
+        outcome="ok",
+    )
+    return scores
