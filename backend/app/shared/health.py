@@ -58,7 +58,7 @@ async def run_check(name: str, check: Check) -> str:
 @router.get("/readyz")
 async def readyz(checks: dict[str, Check] = Depends(get_checks)) -> dict:
     results = await asyncio.gather(*(run_check(name, check) for name, check in checks.items()))
-    statuses = dict(zip(checks, results))
+    statuses = dict(zip(checks, results, strict=True))
 
     failing = [name for name, state in statuses.items() if state == "down"]
     if failing:

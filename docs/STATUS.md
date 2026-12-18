@@ -8,12 +8,15 @@
 - PR 0.1.1: repo setup written (rules, commands, templates, docs, ADRs, empty layout). Awaiting the first commit.
 - PR 0.1.1: `/architecture-diagram` skill added (D-009); `docs/diagrams/` index created, no diagram sets yet.
 - PR 0.1.1: `/explain-task` command added (D-010).
+- PR 0.1.2: first commit `Setup` is on `origin/main`.
+- PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 0.1: create the GitHub repo and push (0.1.2), accounts (0.1.3), crawl permission question (0.1.4).
+- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; neither blocks PR 1.2.
+- PR 1.1: all 5 sub-tasks built and checked; waiting for your commits, push and the PR cycle.
 
 ## Next
-- PR 1.1 Backend skeleton (`/start-task 1.1`).
+- PR 1.2 LLM gateway skeleton and stub chat stream (`/start-task 1.2`), after PR 1.1 is merged.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -109,3 +112,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** set the loop policy inside `main.py` (uvicorn creates its loop before importing the app, so it is too late); add `uvloop` or `winloop` (new library, contract change); run the API in Docker.
 - **Files:** `Makefile`, `backend/app/shared/health.py`, `backend/migrations/env.py`.
 - **Affects:** anyone running the API on Windows outside `make api`; they must pass the same `--loop` flag.
+
+### D-013 · PR 1.1 · by nthapa000
+- **Decision:** import-linter has one `forbidden` contract per module: all other modules and `ingestion` may import `app.<module>` only through `app.<module>.public` (`ignored_imports` names the public door, `allow_indirect_imports = true`). `app.main` and `app.config` are the composition root and are not restricted. Every module folder got an empty `__init__.py` so the contracts can load. Masking uses one roll number rule (letter, 2-digit year, 2 to 4 letters, 3 to 4 digits) taken from the owner's examples `m25csa019`, `b26cm1010`, `p26cs0007`; `mask()` masks every email unless it is passed in `allowed_emails` (the office allow-list arrives with `contacts.yaml` in PR 2.1).
+- **Why:** import-linter has no built-in "only through public.py" rule; per-module forbidden contracts with one allowed door express it directly and were checked to fail on an illegal import. Safer to over-mask until the allow-list exists.
+- **Alternatives:** one custom AST test instead of import-linter (PLAN names import-linter); `layers` or `independence` contracts (forbid the legal public imports too).
+- **Files:** `backend/pyproject.toml`, `backend/app/*/__init__.py`, `backend/app/shared/public.py`, `backend/app/shared/masking.py`.
+- **Affects:** every later PR: a new module needs its own contract if it is not already listed; other roll number shapes (for example year first) are added as extra patterns with a test.

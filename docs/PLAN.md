@@ -112,11 +112,11 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 1.1.1 | uv project, FastAPI app factory, settings from env, `GET /healthz` | `feat(api): add fastapi app with settings and health check` | `make test m=shared`; `curl localhost:8000/healthz` | [ ] |
-| 1.1.2 | Error envelope (DESIGN §8.4), request id middleware, JSON logs | `feat(shared): add error envelope, request id and json logs` | tests for 404, 422, 500 envelopes and request id echo | [ ] |
-| 1.1.3 | docker compose (Postgres 16, Qdrant, Redis 7) and Makefile (up, down, logs, api, test, lint, fmt, migrate) | `build: add local stack and makefile` | `make up && make test` | [ ] |
-| 1.1.4 | Async SQLAlchemy session, Alembic baseline, `GET /readyz` with timeouts per dependency | `feat(api): add database session, migrations and readiness check` | stop Redis: `/readyz` is 503 and names Redis | [ ] |
-| 1.1.5 | ruff, import-linter (modules only through `public.py`), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking` with tests | `chore: add lint, import rules and pre-commit hooks` | `make lint`; `pre-commit run --all-files` | [ ] |
+| 1.1.1 | uv project, FastAPI app factory, settings from env, `GET /healthz` | `feat(api): add fastapi app with settings and health check` | `make test m=shared`; `curl localhost:8000/healthz` | [x] |
+| 1.1.2 | Error envelope (DESIGN §8.4), request id middleware, JSON logs | `feat(shared): add error envelope, request id and json logs` | tests for 404, 422, 500 envelopes and request id echo | [x] |
+| 1.1.3 | docker compose (Postgres 16, Qdrant, Redis 7) and Makefile (up, down, logs, api, test, lint, fmt, migrate) | `build: add local stack and makefile` | `make up && make test` | [x] |
+| 1.1.4 | Async SQLAlchemy session, Alembic baseline, `GET /readyz` with timeouts per dependency | `feat(api): add database session, migrations and readiness check` | stop Redis: `/readyz` is 503 and names Redis | [x] |
+| 1.1.5 | ruff, import-linter (modules only through `public.py`), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking` with tests | `chore: add lint, import rules and pre-commit hooks` | `make lint`; `pre-commit run --all-files` | [x] |
 - **Tests:** `backend/tests/shared/`. **Eval:** none. **Docs:** README "Run locally", STATUS.
 - **Done when:** a fresh clone with `cp .env.example .env` passes `make up && make test && make lint`.
 
