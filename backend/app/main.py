@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 
 from app.shared.errors import register_error_handlers
+from app.shared.health import router as health_router
 from app.shared.logging import configure_logging
 from app.shared.request_id import RequestIdMiddleware
 
@@ -12,8 +13,9 @@ def create_app() -> FastAPI:
     app = FastAPI(title="AskIITJ API")
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)
+    app.include_router(health_router)
 
-    # Liveness: the process is up. Dependency checks belong to /readyz (PR 1.1.4).
+    # Liveness: the process is up. Dependency checks are in /readyz (shared.health).
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}

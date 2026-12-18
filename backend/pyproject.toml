@@ -10,6 +10,10 @@ dependencies = [
     "pydantic-settings",
     "httpx",
     "python-json-logger",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "psycopg[binary]>=3.3.10",
+    "alembic>=1.20.1",
+    "redis>=8.2.1",
 ]
 
 [dependency-groups]

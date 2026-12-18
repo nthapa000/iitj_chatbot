@@ -102,3 +102,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** a `contract-change` PR for each file; adding settings field by field in later PRs.
 - **Files:** `backend/pyproject.toml`, `backend/app/config.py`, `backend/app/main.py`, `backend/app/shared/`.
 - **Affects:** every later PR; any change after PR 1.1 to these files is a `contract-change` PR.
+
+### D-012 · PR 1.1 · by nthapa000
+- **Decision:** `make api` starts uvicorn with `--loop asyncio:SelectorEventLoop`. `/readyz` timeouts are module constants in `shared/health.py` (Postgres 3 s, Qdrant 2 s, Redis 0.2 s, DESIGN §13). Alembic uses a sync engine in `migrations/env.py` and hand-written migrations.
+- **Why:** psycopg's async mode cannot run on Windows' default Proactor loop, so `/readyz` reported Postgres as down on the owner's machine while the fake-check tests passed. The selector loop is also the Linux default, so production behaves the same. A sync engine is the simplest reliable setup for Alembic.
+- **Alternatives:** set the loop policy inside `main.py` (uvicorn creates its loop before importing the app, so it is too late); add `uvloop` or `winloop` (new library, contract change); run the API in Docker.
+- **Files:** `Makefile`, `backend/app/shared/health.py`, `backend/migrations/env.py`.
+- **Affects:** anyone running the API on Windows outside `make api`; they must pass the same `--loop` flag.
