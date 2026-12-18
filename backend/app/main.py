@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from app.config import Settings
 from app.shared.errors import register_error_handlers
 from app.shared.health import router as health_router
 from app.shared.logging import configure_logging
@@ -10,6 +11,8 @@ from app.shared.request_id import RequestIdMiddleware
 
 # Build a fresh app so every test and every server start gets its own instance.
 def create_app() -> FastAPI:
+    # Read the settings now so a bad configuration stops the app at start-up.
+    Settings()
     app = FastAPI(title="AskIITJ API")
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)

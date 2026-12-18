@@ -24,7 +24,7 @@ api:
 test:
 	cd backend && uv run pytest -q -x --tb=short tests/$(m)
 
-# Lint: ruff and import-linter (they arrive in PR 1.1.5).
+# Lint: ruff, format check and import-linter.
 lint:
 	cd backend && uv run ruff check . && uv run ruff format --check . && uv run lint-imports
 
@@ -32,6 +32,6 @@ lint:
 fmt:
 	cd backend && uv run ruff check --fix . && uv run ruff format .
 
-# Apply database migrations (Alembic arrives in PR 1.1.4).
+# Apply database migrations with Alembic.
 migrate:
 	cd backend && uv run alembic upgrade head

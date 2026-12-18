@@ -23,6 +23,7 @@ make lint                 # ruff, formatting check, import rules
 make down                 # stop the stack (data is kept)
 ```
 Check it works: `curl localhost:8000/healthz` (alive) and `curl localhost:8000/readyz` (Postgres, Qdrant and Redis reachable).
+On Windows, in your `.env` use `127.0.0.1` instead of `localhost` in `DATABASE_URL`, `QDRANT_URL` and `REDIS_URL`: `localhost` tries IPv6 first and each connection waits 2 s (Redis then fails its 0.2 s readiness check).
 Once, to run the checks on every commit: `cd backend && uv run pre-commit install`.
 The web app (`make web`) arrives in PR 1.3.
 

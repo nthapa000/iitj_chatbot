@@ -83,6 +83,7 @@ async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
 
 # Framework HTTP errors (404 unknown path, 405, ...) map to the nearest code.
 async def handle_http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    # Any other 4xx (for example 405) becomes VALIDATION_ERROR: DESIGN 8.4 has no closer code.
     code = HTTP_STATUS_TO_CODE.get(exc.status_code)
     if code is None:
         code = ErrorCode.VALIDATION_ERROR if exc.status_code < 500 else ErrorCode.INTERNAL

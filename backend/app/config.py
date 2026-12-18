@@ -2,10 +2,15 @@
 
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The local .env sits at the repo root, one level above backend/.
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+
+
+# The public placeholder from .env.example; it must never run outside dev.
+DEV_SECRET = "dev-only-change-me"
 
 
 # All settings in one place; defaults are the safe dev values of .env.example.
@@ -17,12 +22,12 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     degrade_level: int = 0
 
-    # Stores
-    database_url: str = "postgresql+psycopg://askiitj:askiitj@localhost:5432/askiitj"
-    qdrant_url: str = "http://localhost:6333"
+    # Stores. 127.0.0.1, not localhost: on Windows localhost tries IPv6 first and waits 2 s.
+    database_url: str = "postgresql+psycopg://askiitj:askiitj@127.0.0.1:5432/askiitj"
+    qdrant_url: str = "http://127.0.0.1:6333"
     qdrant_api_key: str = ""
     qdrant_alias: str = "live"
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://127.0.0.1:6379/0"
     blob_read_write_token: str = ""
     blob_local_dir: str = "./data/blob"
 
@@ -67,7 +72,7 @@ class Settings(BaseSettings):
     google_client_id: str = ""
     google_client_secret: str = ""
     google_allowed_domain: str = "iitj.ac.in"
-    jwt_secret: str = "dev-only-change-me"
+    jwt_secret: str = DEV_SECRET
     jwt_ttl_minutes: int = 30
     user_rate_per_min: int = 20
     user_rate_per_day: int = 300
@@ -78,7 +83,7 @@ class Settings(BaseSettings):
     crawler_contact: str = ""
     crawler_rate_per_sec: float = 1
     crawler_max_file_mb: int = 50
-    schedule_secret: str = "dev-only-change-me"
+    schedule_secret: str = DEV_SECRET
 
     # Telemetry
     otel_service_name: str = "askiitj-api"
@@ -87,3 +92,13 @@ class Settings(BaseSettings):
     langfuse_host: str = ""
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
+
+    # Refuse to start outside dev while a secret is still the public placeholder.
+    @model_validator(mode="after")
+    def reject_dev_secrets_outside_dev(self) -> "Settings":
+        if self.app_env == "dev":
+            return self
+        for name in ("jwt_secret", "schedule_secret"):
+            if getattr(self, name) == DEV_SECRET:
+                raise ValueError(f"{name.upper()} is still the dev default; set a real value")
+        return self

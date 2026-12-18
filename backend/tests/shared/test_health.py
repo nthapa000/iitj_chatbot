@@ -18,12 +18,13 @@ def test_healthz_returns_ok_without_any_dependency() -> None:
 
 # Settings come from environment variables, with the dev defaults of .env.example.
 def test_settings_read_environment_and_keep_dev_defaults(monkeypatch) -> None:
-    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("LLM_MODEL", "model-from-env")
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
 
     settings = Settings(_env_file=None)
 
-    assert settings.app_env == "test"
+    assert settings.llm_model == "model-from-env"
+    assert settings.app_env == "dev"
     assert settings.llm_provider == "fake"
     assert settings.llm_timeout_seconds == 8
 
