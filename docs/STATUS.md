@@ -191,6 +191,12 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Affects:** PR 4.2 must decide the vector store first, then set `QDRANT_REQUIRED=true` (or remove the flag).
 - **Open:** after PR 1.4, estimate the index size, write an ADR (pgvector on Neon vs a hosted vector store) and, if pgvector wins, open a `contract-change` PR (DESIGN §5, §9). Risk to check first: the index (DESIGN §3, about 1 GB) against Neon's free storage.
 
+### D-023 · PR 1.4 · by nthapa000
+- **Decision:** `/readyz` logs a warning for each failing check with the check name and the error class name only (`TimeoutError`, `OperationalError`, ...), never the message. Touches frozen `shared/health.py`.
+- **Why:** the first preview `/readyz` returned 503 with Postgres and Redis down and no way to tell a wrong URL from a timeout; the response hides the error text on purpose (it can hold a password).
+- **Alternatives:** return the error text in the response (leaks secrets); guess and re-enter the variables.
+- **Files:** `backend/app/shared/health.py`, `backend/tests/shared/test_readiness.py`.
+
 ### D-022 · PR 1.4 · by nthapa000
 - **Decision:** No new Makefile target for remote migrations. `make migrate` already uses `DATABASE_URL` from the environment, so the remote run is `read -rs DATABASE_URL; export DATABASE_URL; make migrate; unset DATABASE_URL` in Git Bash with the Neon unpooled URL (documented in DEPLOYMENT §6). Sub-task 1.4.4 therefore has no code change.
 - **Why:** simplest thing that works (AGENTS §0.8); avoids changing the frozen `Makefile`; the hidden prompt keeps the password out of history, files and chat.

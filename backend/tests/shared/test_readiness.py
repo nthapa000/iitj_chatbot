@@ -89,3 +89,25 @@ def test_get_checks_skips_qdrant_when_it_is_not_required(monkeypatch) -> None:
     monkeypatch.setenv("QDRANT_REQUIRED", "false")
 
     assert set(health.get_checks()) == {"postgres", "redis"}
+
+
+# A failing check is logged with its error type only, so an operator can tell a timeout from
+# a refused connection without the secret-bearing message ever reaching a log.
+def test_failing_check_logs_the_error_type_but_not_the_message(caplog) -> None:
+    with caplog.at_level("WARNING", logger="askiitj.health"):
+        make_client(postgres=refuses).get("/readyz")
+
+    record = next(r for r in caplog.records if r.name == "askiitj.health")
+    assert record.check == "postgres"
+    assert record.error_type == "ConnectionError"
+    assert "hunter2" not in caplog.text
+
+
+# A check that times out is logged as a timeout.
+def test_slow_check_logs_a_timeout(monkeypatch, caplog) -> None:
+    monkeypatch.setitem(health.CHECK_TIMEOUT_SECONDS, "qdrant", 0.05)
+    with caplog.at_level("WARNING", logger="askiitj.health"):
+        make_client(qdrant=hangs).get("/readyz")
+
+    record = next(r for r in caplog.records if r.name == "askiitj.health")
+    assert record.error_type == "TimeoutError"

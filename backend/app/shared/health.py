@@ -1,6 +1,7 @@
 """Readiness: can this instance reach Postgres, Qdrant and Redis right now?"""
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -13,6 +14,7 @@ from app.shared.errors import AppError, ErrorCode
 from app.shared.redis import get_redis
 
 router = APIRouter()
+logger = logging.getLogger("askiitj.health")
 
 Check = Callable[[], Awaitable[None]]
 
@@ -50,10 +52,14 @@ def get_checks() -> dict[str, Check]:
 
 
 # Run one check within its timeout and return "ok" or "down" (never the error text).
+# The log gets the error type only: the message can contain a password or a host.
 async def run_check(name: str, check: Check) -> str:
     try:
         await asyncio.wait_for(check(), CHECK_TIMEOUT_SECONDS[name])
-    except Exception:
+    except Exception as error:
+        logger.warning(
+            "readiness check failed", extra={"check": name, "error_type": type(error).__name__}
+        )
         return "down"
     return "ok"
 
