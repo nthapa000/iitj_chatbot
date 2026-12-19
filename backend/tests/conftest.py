@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -36,10 +35,9 @@ def fresh_gateway(monkeypatch):
 
 
 # Async psycopg cannot use the default Windows event loop, so async tests use the selector loop.
+# On Linux that is the default loop anyway; pytest-asyncio wants a mapping on every platform.
 def pytest_asyncio_loop_factories(config, item):
-    if sys.platform == "win32":
-        return {"selector": asyncio.SelectorEventLoop}
-    return None
+    return {"selector": asyncio.SelectorEventLoop}
 
 
 # ---- Real Postgres for corpus and ingestion tests (D-025) ----
