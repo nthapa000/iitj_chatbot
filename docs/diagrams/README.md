@@ -12,3 +12,5 @@ Each folder holds:
 |---|---|---|---|
 | [full-project](full-project/README.md) | whole system: three loops, deployment, ingestion, versions, answering, retrieval, guardrails, caches, evaluation, modules | 11 | 2026-12-19 |
 | [crawler](crawler/README.md) | the crawler (C0 and C1): timer to saved files, one URL's journey, its rules and what it keeps | 3 | 2026-12-19 |
+| [files-to-chunks](files-to-chunks/README.md) | HTML, PDF (text and scanned), DOCX and XLSX to document tree, checks, clean and label, chunks and context headers, with a worked example | 7 | 2026-12-19 |
+| [ocr-route](ocr-route/README.md) | how PDFs get read: a bulk GPU run over every stored PDF, then the MinerU API for every new PDF, PyMuPDF as checker | 3 | 2026-12-19 |

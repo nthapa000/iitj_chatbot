@@ -1,0 +1,942 @@
+{
+  "set": "From files to chunks (C2 Parser to C5 Context header)",
+  "diagrams": [
+    {
+      "file": "01-files-to-chunks-big-picture",
+      "title": "From any saved file to search-ready chunks",
+      "subtitle": "Raw files are built (PR 2.2); dashed parts are planned in PR 2.3 to 2.6",
+      "nodes": [
+        {
+          "id": "raw",
+          "label": "Raw files",
+          "sub": "saved by the crawler (C1): html, pdf, docx, xlsx",
+          "kind": "store",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "type",
+          "label": "Which file type?",
+          "kind": "decision",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "html",
+          "label": "HTML parser",
+          "sub": "main text, headings, lists, tables",
+          "kind": "service",
+          "row": 0,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "pdf",
+          "label": "PDF parser",
+          "sub": "text layer read directly, scans through layout OCR",
+          "kind": "service",
+          "row": 1,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "office",
+          "label": "DOCX and XLSX files",
+          "sub": "stored only: no parser in the plan yet",
+          "kind": "data",
+          "row": 2,
+          "col": 1
+        },
+        {
+          "id": "tree",
+          "label": "Document tree",
+          "sub": "one shape for every format: blocks, page, box",
+          "kind": "data",
+          "row": 1,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "clean",
+          "label": "Clean and label (C3)",
+          "sub": "boilerplate, duplicates, metadata, versions",
+          "kind": "job",
+          "row": 1,
+          "col": 4,
+          "planned": true
+        },
+        {
+          "id": "chunk",
+          "label": "Chunker (C4)",
+          "sub": "clauses, table rows, notices",
+          "kind": "job",
+          "row": 1,
+          "col": 5,
+          "planned": true
+        },
+        {
+          "id": "header",
+          "label": "Context header (C5)",
+          "sub": "who, what, which version",
+          "kind": "ai",
+          "row": 2,
+          "col": 5,
+          "planned": true
+        },
+        {
+          "id": "embed",
+          "label": "Embed and index (C6)",
+          "sub": "meaning and keyword vectors",
+          "kind": "ai",
+          "row": 2,
+          "col": 4,
+          "planned": true
+        },
+        {
+          "id": "stores",
+          "label": "Postgres and Qdrant",
+          "sub": "chunk text in Postgres, vectors in Qdrant",
+          "kind": "store",
+          "row": 2,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "note1",
+          "label": "Every format becomes the same tree, so later stages ignore file type.",
+          "kind": "note",
+          "row": 0,
+          "col": 4,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "raw",
+          "to": "type",
+          "label": "parse job"
+        },
+        {
+          "from": "type",
+          "to": "html",
+          "label": "html"
+        },
+        {
+          "from": "type",
+          "to": "pdf",
+          "label": "pdf"
+        },
+        {
+          "from": "type",
+          "to": "office",
+          "label": "docx, xlsx"
+        },
+        {
+          "from": "html",
+          "to": "tree",
+          "sides": [
+            "right",
+            "top"
+          ]
+        },
+        {
+          "from": "pdf",
+          "to": "tree"
+        },
+        {
+          "from": "tree",
+          "to": "clean"
+        },
+        {
+          "from": "clean",
+          "to": "chunk"
+        },
+        {
+          "from": "chunk",
+          "to": "header"
+        },
+        {
+          "from": "header",
+          "to": "embed"
+        },
+        {
+          "from": "embed",
+          "to": "stores"
+        }
+      ]
+    },
+    {
+      "file": "02-html-pages",
+      "title": "HTML pages: from a web page to a tree",
+      "subtitle": "Saving pages and following links run today (PR 2.2); dashed parts are planned in PR 2.3.1",
+      "nodes": [
+        {
+          "id": "page",
+          "label": "Saved web page",
+          "sub": "raw HTML from the object store",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "main",
+          "label": "Find the main text",
+          "sub": "trafilatura drops menus, header and footer",
+          "kind": "service",
+          "row": 0,
+          "col": 1,
+          "planned": true
+        },
+        {
+          "id": "struct",
+          "label": "Read the structure",
+          "sub": "selectolax or beautifulsoup4: h1 to h6, p, li, table",
+          "kind": "service",
+          "row": 0,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "lang",
+          "label": "Mark the language",
+          "sub": "en, hi or Hinglish for each block",
+          "kind": "service",
+          "row": 0,
+          "col": 3,
+          "planned": true
+        },
+        {
+          "id": "tree",
+          "label": "Document tree",
+          "sub": "heading, paragraph, list and table blocks",
+          "kind": "data",
+          "row": 0,
+          "col": 4,
+          "planned": true
+        },
+        {
+          "id": "links",
+          "label": "Crawler link finder",
+          "sub": "PDF and page links join the crawl queue",
+          "kind": "job",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "tables",
+          "label": "Table blocks",
+          "sub": "header cells kept with every row",
+          "kind": "data",
+          "row": 1,
+          "col": 2,
+          "planned": true
+        },
+        {
+          "id": "note1",
+          "label": "Page pictures are not read yet (D-037). Repeated site lines go in C3.",
+          "kind": "note",
+          "row": 1,
+          "col": 3,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "page",
+          "to": "main"
+        },
+        {
+          "from": "main",
+          "to": "struct",
+          "label": "article only"
+        },
+        {
+          "from": "struct",
+          "to": "lang"
+        },
+        {
+          "from": "lang",
+          "to": "tree"
+        },
+        {
+          "from": "page",
+          "to": "links",
+          "label": "links inside",
+          "dashed": true
+        },
+        {
+          "from": "struct",
+          "to": "tables",
+          "label": "<table>"
+        }
+      ]
+    },
+    {
+      "file": "03-pdf-two-roads",
+      "title": "PDFs: two roads, one tree",
+      "subtitle": "Design, not built yet: PR 2.3; an ADR in PR 2.3.4 confirms the OCR model",
+      "nodes": [
+        {
+          "id": "pdf",
+          "label": "Saved PDF",
+          "sub": "96% of pages so far have real text",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "textq",
+          "label": "Has a text layer?",
+          "kind": "decision",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "pymu",
+          "label": "PyMuPDF reads text",
+          "sub": "font size gives headings; clause numbers, page, box",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "hidden",
+          "label": "Strip hidden text",
+          "sub": "white or tiny fonts, a prompt-injection trick",
+          "kind": "service",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "tables",
+          "label": "PyMuPDF finds tables",
+          "sub": "header rows kept, carried onto the next page",
+          "kind": "service",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "when",
+          "label": "First run or new?",
+          "kind": "decision",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "gpu",
+          "label": "Bulk OCR on college GPU",
+          "sub": "once, every stored PDF, open layout model",
+          "kind": "job",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "mineru",
+          "label": "MinerU API",
+          "sub": "new and changed PDFs after launch",
+          "kind": "external",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "import",
+          "label": "Import OCR output",
+          "sub": "blocks, HTML tables, page, box; kept by fingerprint",
+          "kind": "service",
+          "row": 1,
+          "col": 3,
+          "h": 2
+        },
+        {
+          "id": "tree",
+          "label": "Document tree",
+          "sub": "same shape as the HTML road",
+          "kind": "data",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "note1",
+          "label": "MinerU down or over quota: the file waits for the next GPU batch.",
+          "kind": "note",
+          "row": 2,
+          "col": 4,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "pdf",
+          "to": "textq"
+        },
+        {
+          "from": "textq",
+          "to": "pymu",
+          "label": "yes"
+        },
+        {
+          "from": "pymu",
+          "to": "hidden"
+        },
+        {
+          "from": "hidden",
+          "to": "tables"
+        },
+        {
+          "from": "tables",
+          "to": "tree"
+        },
+        {
+          "from": "textq",
+          "to": "when",
+          "label": "no, a scan"
+        },
+        {
+          "from": "when",
+          "to": "gpu",
+          "label": "first run"
+        },
+        {
+          "from": "when",
+          "to": "mineru",
+          "label": "new file",
+          "sides": [
+            "bottom",
+            "left"
+          ]
+        },
+        {
+          "from": "gpu",
+          "to": "import"
+        },
+        {
+          "from": "mineru",
+          "to": "import"
+        },
+        {
+          "from": "import",
+          "to": "tree"
+        }
+      ]
+    },
+    {
+      "file": "04-checks-before-trust",
+      "title": "Checks before a parsed file is trusted",
+      "subtitle": "Design, not built yet: PR 2.3.8 to 2.3.10",
+      "nodes": [
+        {
+          "id": "tree",
+          "label": "Parsed document tree",
+          "sub": "from the HTML or PDF road",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "cross",
+          "label": "Compare numbers and dates",
+          "sub": "OCR result against the PDF text layer, when one exists",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "score",
+          "label": "Score parse quality",
+          "sub": "no text, garbled text, ragged tables, odd layout",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "ok",
+          "label": "Agree and 0.8+?",
+          "kind": "decision",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "review",
+          "label": "Needs review",
+          "sub": "not indexed; waits for a fix or the GPU batch",
+          "kind": "data",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "fonts",
+          "label": "Fix legacy Hindi fonts",
+          "sub": "Kruti Dev gibberish becomes Unicode Hindi",
+          "kind": "service",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "tidy",
+          "label": "Tidy the text",
+          "sub": "hyphens, broken lines, '30thOctober'",
+          "kind": "service",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "lang",
+          "label": "Language per block",
+          "sub": "en, hi or hi-Latn (Hinglish)",
+          "kind": "service",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "out",
+          "label": "Trusted tree",
+          "sub": "goes on to clean and label (C3)",
+          "kind": "data",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "note1",
+          "label": "make parse-report: method, quality and flags per file; worst 10 read by hand.",
+          "kind": "note",
+          "row": 1,
+          "col": 4,
+          "w": 1
+        }
+      ],
+      "edges": [
+        {
+          "from": "tree",
+          "to": "cross"
+        },
+        {
+          "from": "cross",
+          "to": "score"
+        },
+        {
+          "from": "score",
+          "to": "ok"
+        },
+        {
+          "from": "ok",
+          "to": "review",
+          "label": "no"
+        },
+        {
+          "from": "ok",
+          "to": "fonts",
+          "label": "yes"
+        },
+        {
+          "from": "fonts",
+          "to": "tidy"
+        },
+        {
+          "from": "tidy",
+          "to": "lang"
+        },
+        {
+          "from": "lang",
+          "to": "out"
+        }
+      ]
+    },
+    {
+      "file": "05-clean-and-label",
+      "title": "Clean and label: what the text is and who it is for",
+      "subtitle": "Design, not built yet: PR 2.4 (C3, one of the riskiest parts)",
+      "nodes": [
+        {
+          "id": "tree",
+          "label": "Trusted tree",
+          "sub": "text blocks with page and box",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "boiler",
+          "label": "Remove boilerplate",
+          "sub": "lines seen on over 30% of a site's pages",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "dup",
+          "label": "Seen this text?",
+          "kind": "decision",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "link",
+          "label": "Link, do not copy",
+          "sub": "same fingerprint or 0.9 MinHash match; en and hi pairs",
+          "kind": "service",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "rules",
+          "label": "Metadata rules",
+          "sub": "type, authority, date, who it applies to, office",
+          "kind": "service",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "gaps",
+          "label": "Anything missing?",
+          "kind": "decision",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "llm",
+          "label": "Small AI guess",
+          "sub": "used only at 0.85+ confidence, else generic and flagged",
+          "kind": "ai",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "pii",
+          "label": "Mask and exclude",
+          "sub": "mask personal phones and emails; drop recruitment, vendor tenders",
+          "kind": "service",
+          "row": 2,
+          "col": 1
+        },
+        {
+          "id": "graph",
+          "label": "Version graph",
+          "sub": "supersedes, amends, translation of",
+          "kind": "service",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "ver",
+          "label": "Document version",
+          "sub": "Postgres: clean text plus labels",
+          "kind": "store",
+          "row": 2,
+          "col": 3
+        }
+      ],
+      "edges": [
+        {
+          "from": "tree",
+          "to": "boiler"
+        },
+        {
+          "from": "boiler",
+          "to": "dup"
+        },
+        {
+          "from": "dup",
+          "to": "link",
+          "label": "yes"
+        },
+        {
+          "from": "dup",
+          "to": "rules",
+          "label": "no"
+        },
+        {
+          "from": "rules",
+          "to": "gaps"
+        },
+        {
+          "from": "gaps",
+          "to": "llm",
+          "label": "yes"
+        },
+        {
+          "from": "gaps",
+          "to": "pii",
+          "label": "no"
+        },
+        {
+          "from": "llm",
+          "to": "pii"
+        },
+        {
+          "from": "pii",
+          "to": "graph"
+        },
+        {
+          "from": "graph",
+          "to": "ver"
+        }
+      ]
+    },
+    {
+      "file": "06-chunks-and-headers",
+      "title": "Cut along the document's own seams, then add context",
+      "subtitle": "Design, not built yet: chunks and headers in PR 2.5, embedding and index in PR 2.6",
+      "nodes": [
+        {
+          "id": "ver",
+          "label": "Clean labelled version",
+          "sub": "tree plus labels from C3",
+          "kind": "data",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "kind",
+          "label": "What kind of block?",
+          "kind": "decision",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "clause",
+          "label": "Clause chunks",
+          "sub": "about 300 tokens; split over 450, merge under 80",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "table",
+          "label": "Table-row chunks",
+          "sub": "each row repeats the header; plus the whole table",
+          "kind": "service",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "notice",
+          "label": "Notice chunks",
+          "sub": "title, date and first paragraph",
+          "kind": "service",
+          "row": 2,
+          "col": 2
+        },
+        {
+          "id": "parent",
+          "label": "Parents and stable ids",
+          "sub": "parent up to 1,200 tokens; same text, same id",
+          "kind": "service",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "header",
+          "label": "Context header",
+          "sub": "template line; AI sentence only if text points elsewhere",
+          "kind": "ai",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "chunks",
+          "label": "Chunks table",
+          "sub": "Postgres: text, page, box, section path",
+          "kind": "store",
+          "row": 1,
+          "col": 5
+        },
+        {
+          "id": "embed",
+          "label": "Embed and index (C6)",
+          "sub": "meaning and keyword vectors into Qdrant",
+          "kind": "ai",
+          "row": 2,
+          "col": 5
+        },
+        {
+          "id": "note1",
+          "label": "Example: a fee row reads 'Admission Fee (One Time) 3,800' with its column names.",
+          "kind": "note",
+          "row": 0,
+          "col": 4,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "ver",
+          "to": "kind"
+        },
+        {
+          "from": "kind",
+          "to": "clause",
+          "label": "clause",
+          "sides": [
+            "top",
+            "left"
+          ]
+        },
+        {
+          "from": "kind",
+          "to": "table",
+          "label": "table"
+        },
+        {
+          "from": "kind",
+          "to": "notice",
+          "label": "notice",
+          "sides": [
+            "bottom",
+            "left"
+          ]
+        },
+        {
+          "from": "clause",
+          "to": "parent",
+          "sides": [
+            "right",
+            "top"
+          ]
+        },
+        {
+          "from": "table",
+          "to": "parent"
+        },
+        {
+          "from": "notice",
+          "to": "parent",
+          "sides": [
+            "right",
+            "bottom"
+          ]
+        },
+        {
+          "from": "parent",
+          "to": "header"
+        },
+        {
+          "from": "header",
+          "to": "chunks"
+        },
+        {
+          "from": "chunks",
+          "to": "embed"
+        }
+      ]
+    },
+    {
+      "file": "07-worked-example",
+      "title": "One example: clause 6.3 from PDF to chunk",
+      "subtitle": "Design, not built yet: example values from DATASET §7",
+      "nodes": [
+        {
+          "id": "pdf",
+          "label": "PG Regulations PDF",
+          "sub": "41 pages, text layer, quality 0.97",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "blocks",
+          "label": "Blocks in the tree",
+          "sub": "heading '6 Evaluation', heading '6.3 Attendance', paragraph",
+          "kind": "data",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "labels",
+          "label": "Labels from C3",
+          "sub": "regulation, authority 1, MTech MSc PhD, regular, from 202207",
+          "kind": "data",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "chunk",
+          "label": "One clause chunk",
+          "sub": "286 tokens, page 14, box, section 6 then 6.3",
+          "kind": "data",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "header",
+          "label": "Context header",
+          "sub": "PG Regulations, enrolled from July 2022, regular mode, Section 6.3",
+          "kind": "data",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "id",
+          "label": "Chunk id",
+          "sub": "UUID v5 of version, position and text hash",
+          "kind": "data",
+          "row": 1,
+          "col": 0
+        },
+        {
+          "id": "qd",
+          "label": "Qdrant point",
+          "sub": "meaning and keyword vectors; cohort fields for filters",
+          "kind": "store",
+          "row": 2,
+          "col": 0
+        },
+        {
+          "id": "pg",
+          "label": "Postgres chunk row",
+          "sub": "text, header, page, box, previous, next, parent",
+          "kind": "store",
+          "row": 2,
+          "col": 1
+        },
+        {
+          "id": "viewer",
+          "label": "Source viewer",
+          "sub": "opens page 14 and highlights the box",
+          "kind": "service",
+          "row": 2,
+          "col": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "pdf",
+          "to": "blocks",
+          "label": "parse"
+        },
+        {
+          "from": "blocks",
+          "to": "labels",
+          "label": "clean"
+        },
+        {
+          "from": "labels",
+          "to": "chunk",
+          "label": "chunk"
+        },
+        {
+          "from": "chunk",
+          "to": "header"
+        },
+        {
+          "from": "header",
+          "to": "id"
+        },
+        {
+          "from": "id",
+          "to": "qd",
+          "label": "vectors"
+        },
+        {
+          "from": "id",
+          "to": "pg",
+          "label": "text"
+        },
+        {
+          "from": "pg",
+          "to": "viewer",
+          "label": "page and box"
+        }
+      ]
+    }
+  ]
+}

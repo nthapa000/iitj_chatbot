@@ -24,7 +24,7 @@
 | P3 Evaluation foundation | golden set v0 and retrieval metrics with a baseline | 3.1, 3.2 | a report you can explain case by case | golden sets, recall, MRR, nDCG, splits |
 | P4 Retrieval | hybrid search, cohort filters, rerank, vendors chosen by data | 4.1, 4.2 | recall@10 >= 90% on dev | BM25, RRF, filters, cross-encoders, ablations |
 | P5 Answering | cited, verified answers with honest fallbacks | 5.1 to 5.4 | real answers with citations and a "verified" tick | prompting, structured output, fallbacks, faithfulness, LLM judges |
-| P6 Product | sign-in, chat UI, history, feedback, source viewer | 6.1 to 6.4 | the app a student would use | OIDC, JWT, rate limits, streaming UI |
+| P6 Product | sign-in, chat UI, history, feedback, source viewer, list lookup | 6.1 to 6.5 | the app a student would use | OIDC, JWT, rate limits, streaming UI |
 | P7 Cache and performance | four caches, latency budget, load test, degradation | 7.1, 7.2 | load test report | caching and invalidation, p95, Little's law |
 | P8 Observability and operations | traces, metrics, alerts, SLOs, runbooks, privacy | 8.1 to 8.3 | dashboards and a runbook drill | OpenTelemetry, SLOs, incident handling, DPDP basics |
 | P9 Release | CI eval gate, canary, learning loop, launch readiness | 9.1, 9.2 | a gated release with rollback | release engineering for AI systems |
@@ -43,6 +43,8 @@ flowchart LR
   P61 --> P63[6.3]
   P62 --> P63
   P62 --> P64[6.4]
+  P24 --> P65[6.5]
+  P61 --> P65
   P53 --> P71[7.1] --> P72[7.2]
   P52 --> P81[8.1] --> P82[8.2]
   P62 --> P83[8.3]
@@ -194,7 +196,7 @@ Every requirement and component, and the PRs that build it.
 | 2.2.2 | Conditional GET and sha256 check; new version and parse job; URL decoder (upload month, slug, id) | `feat(crawler): detect changes with etag and content hash` | 304, same-hash and new-hash paths | [ ] |
 | 2.2.3 | Frontier and link extraction: seeds, sitemaps, allow-list links, login-marker skip, retire after 404 twice | `feat(crawler): add frontier, link extraction and retire on 404` | recorded HTML fixtures | [ ] |
 | 2.2.4 | Crawl plans (notices 15 min, pages daily, full weekly), protected `POST /internal/schedules/{plan}`, Vercel Schedules config | `feat(scheduler): enqueue crawl plans on a schedule` | `make crawl plan=notices` locally | [ ] |
-| 2.2.5 | First small real crawl from your machine (one source, about 50 URLs) | `docs(crawler): record first crawl report` | `docs/evidence/first-crawl.md`: counts, types, failures | [ ] |
+| 2.2.5 | First real crawl from your machine: all public information, politely, however long it takes (owner decision D-036, replaces the old limit of about 50 URLs) | `docs(crawler): record first crawl report` | `docs/evidence/first-crawl.md`: counts, types, failures | [ ] |
 - **Tests:** never hit the live site in tests; use recorded fixtures.
 - **Done when:** a changed file creates a new version and a parse job; an unchanged one costs one 304.
 
@@ -202,17 +204,23 @@ Every requirement and component, and the PRs that build it.
 - **Branch:** `p2/2.3-parser`
 - **Goal:** every file becomes one common document tree with structure, page and bbox.
 - **Covers:** C2, FR6 (page and bbox), NFR10 (Hindi). **Depends on:** 2.2.
-- **Learn first:** deck p27 (legacy Hindi fonts), p37, p24.
+- **Learn first:** deck p27 (legacy Hindi fonts), p37, p24; STATUS D-037 (OCR and tables, first-crawl evidence, MinerU test).
+- **PDF route (owner direction, D-037):** the first **bulk** run reads every stored PDF, text layer or scanned, once on the college GPU server with an open-source layout model. After launch, **every new or changed** PDF and Office file from the scheduled crawls goes to the hosted **MinerU API**. PyMuPDF (2.3.2, 2.3.3) stays as the free number cross-check and the fallback when the API is down. HTML keeps its own parser (2.3.1) unless a later decision moves it. The ADR in 2.3.4 confirms the model before any of this is built; it replaces the old Tesseract sub-task if accepted.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
 | 2.3.1 | Document tree (heading, para, table, list; level, text, page, bbox, lang) and HTML parser | `feat(parser): add document tree and html parser` | fixture pages give the expected trees | [ ] |
 | 2.3.2 | Text-layer PDFs with PyMuPDF: font-based headings, clause numbers, page, bbox; strip hidden text (white or tiny fonts) | `feat(parser): parse text pdfs with layout and strip hidden text` | clause 6.3 found with page and bbox; hidden-text fixture removed | [ ] |
-| 2.3.3 | Tables with header rows kept; a heavier layout parser only for cases the report proves need it | `feat(parser): extract tables with headers` | fee table fixture gives rows with header names | [ ] |
-| 2.3.4 | Scanned PDFs: render, Tesseract hin+eng, confidence; under 0.8 goes to `needs_review` and is not activated | `feat(parser): ocr scanned pages with quality score` | scanned and low-quality fixtures | [ ] |
-| 2.3.5 | Normalise: Kruti Dev detection and conversion, hyphenation, broken lines, language per block | `feat(parser): fix legacy hindi fonts and normalise text` | gibberish sample becomes Unicode Hindi | [ ] |
-| 2.3.6 | Parse report: method, quality, blocks, tables per document | `feat(parser): add parse quality report` | `make parse-report`; worst 10 reviewed and logged | [ ] |
-- **Done when:** every crawled file has a tree, a method and a quality score; low-quality files are flagged, not indexed.
+| 2.3.3 | Tables in text-layer PDFs with PyMuPDF `find_tables()`: header rows kept, the header carried to the next page when a table continues, merged cells handled | `feat(parser): extract tables with headers` | fee table fixture gives rows with header names; a two-page table keeps its header on page 2 | [ ] |
+| 2.3.4 | OCR comparison on about 15 PDFs (the 7 scans, fee and calendar tables, one Hindi, the bank notice): MinerU (open model on the GPU and hosted API), Chandra OCR 2, PaddleOCR-VL, Qwen3-VL-8B, Docling with RapidOCR on CPU; score numbers, dates and table cells against your own reading; check licences; then the ADR and a `contract-change` PR (DESIGN §5, §12, §20; `.env.example` gets `MINERU_API_TOKEN`) | `docs(adr): choose the layout ocr model for pdfs` | `docs/evidence/ocr-comparison.md`; ADR Accepted | [ ] |
+| 2.3.5 | Import layout-OCR output (MinerU `content_list.json`: blocks, HTML tables, page, bbox) into the document tree; raw output stored once in the object store by sha256, model and version, so re-chunking never re-runs OCR | `feat(parser): import layout ocr output into the document tree` | recorded bank-notice output gives the 6-row table with page and bbox; importing twice gives the same tree | [ ] |
+| 2.3.6 | Bulk OCR on the college GPU server (cn01, two A30 24 GB): an offline script runs the chosen model over every stored PDF, then the import of 2.3.5 | `feat(parser): add bulk gpu ocr script` | every stored PDF has a tree; run report (pages, time, failures) in evidence | [ ] |
+| 2.3.7 | MinerU API client for every new and changed PDF and Office file: upload the stored bytes (not the URL), poll, download; token from `MINERU_API_TOKEN`, timeout, daily page budget, one place in code; API down, over quota or token expired (tokens last 90 days) puts the file in `needs_review` for the next GPU batch | `feat(parser): parse new pdfs with the mineru api` | respx tests with the recorded bank-notice response; `down` and expired-token paths go to `needs_review` | [ ] |
+| 2.3.8 | Checks: numbers and dates from OCR compared with the PyMuPDF text layer where one exists; a disagreement or quality under 0.8 goes to `needs_review` and is not activated; the D-037 signals per page (no text layer, garbled text, table sanity, confusing layout) | `feat(parser): cross-check ocr numbers and score quality` | disagreeing fixture flagged; clean fixture passes | [ ] |
+| 2.3.9 | Normalise: Kruti Dev detection and conversion, hyphenation, broken lines, superscripts ("30thOctober"), language per block | `feat(parser): fix legacy hindi fonts and normalise text` | gibberish sample becomes Unicode Hindi | [ ] |
+| 2.3.10 | Parse report: method, model and version, quality, blocks, tables and flags per document | `feat(parser): add parse quality report` | `make parse-report`; worst 10 reviewed and logged | [ ] |
+- **Tests:** never call MinerU or any OCR service in tests; recorded responses in `backend/tests/fixtures/`.
+- **Done when:** every crawled file has a tree, a method and a quality score; low-quality files are flagged, not indexed; new PDFs are parsed through the MinerU API with a working fallback.
 
 ### PR 2.4 · Clean, metadata and versions · L (riskiest)
 - **Branch:** `p2/2.4-clean-metadata`
@@ -224,10 +232,10 @@ Every requirement and component, and the PRs that build it.
 |---|---|---|---|---|
 | 2.4.1 | Boilerplate removal by line fingerprints (on more than 30% of a site's pages) | `feat(clean): remove boilerplate by line fingerprint` | footer and login marker gone, body kept | [ ] |
 | 2.4.2 | Exact dedup and MinHash near-dup (0.9); en/hi translation links | `feat(clean): add exact and near-duplicate detection` | re-uploaded circular is linked, not duplicated | [ ] |
-| 2.4.3 | Metadata rules: doc_type, authority, published (with URL month), `applies_to` from titles, office | `feat(clean): extract metadata with rules` | table-driven tests over real titles | [ ] |
+| 2.4.3 | Metadata rules: doc_type, authority, published (with URL month), `applies_to` from titles, office; closing or valid-until date for notices, so an expired deadline is never shown as open (needs a DESIGN §9 field through a `contract-change` PR, D-038) | `feat(clean): extract metadata with rules` | table-driven tests over real titles; the bank notice closes on 10 Nov 2026 | [ ] |
 | 2.4.4 | Small-LLM fallback for gaps (`metadata.v1.md`, MetadataGuess; below 0.85 = generic + review flag) | `feat(clean): fill metadata gaps with a small llm` | fake and `down` provider paths | [ ] |
 | 2.4.5 | Version graph (supersedes, amends, translation_of), "in supersession of" detector, status transitions, cohort resolution | `feat(corpus): add version graph and cohort resolution` | deck p40: joined July 2021 gives July 2020 regs + 2024-25 amendment; July 2025 gives 2022 PG regs + amendment | [ ] |
-| 2.4.6 | PII scrubber, exclusions (name lists, tenders, recruitment), office email allow-list | `feat(clean): mask personal data and drop excluded documents` | phone masked, office email kept, tender excluded | [ ] |
+| 2.4.6 | PII scrubber with office contacts kept (office emails and landlines from an allow-list); exclusions by topic (D-038): equipment, works and vendor tenders and recruitment are excluded; student-service tenders (mess, canteen, hostel, transport) and institute finance notices are kept as low-authority `notice`; merit, selection and result lists keep the notice and link but drop the names (DATASET §6 and AGENTS §3 rule 7 wording through a `contract-change` PR) | `feat(clean): mask personal data and drop excluded documents` | personal phone masked, office email kept, equipment tender excluded, mess tender kept, list notice kept without names | [ ] |
 - **Eval:** metadata accuracy on 50 hand-labelled documents, recorded in `docs/evidence/metadata-accuracy.md`.
 - **Done when:** each version has doc_type, authority, `applies_to` (or generic + flag), links and clean text.
 
@@ -259,7 +267,7 @@ Every requirement and component, and the PRs that build it.
 | 2.6.4 | Delta upserts and deletes; `index_version` on chunks | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [ ] |
 | 2.6.5 | Blue-green rebuild: build, check, swap alias `live`, keep the old one 7 days; `make reindex` | `feat(indexing): add blue-green rebuild with alias swap` | swap and swap back locally | [ ] |
 | 2.6.6 | Kill switch: `make retire doc=`, `make pin doc=`, audit row, gone from `live` in under 1 minute | `feat(corpus): add retire and pin commands` | retire, then search finds nothing from it | [ ] |
-| 2.6.7 | Worker image (Python + Tesseract hin+eng) on the runtime ADR 0003 picks; first full crawl; measured inventory | `build(ingestion): add worker image and production runtime` | DATASET §3 "Measured" column filled; ADR 0003 Accepted | [ ] |
+| 2.6.7 | Worker image on the runtime ADR 0003 picks (Python; OCR runs on the college GPU or the MinerU API, so no OCR engine in the image unless the 2.3.4 ADR keeps one); `MINERU_API_TOKEN` added to Vercel by the owner; first full crawl; measured inventory | `build(ingestion): add worker image and production runtime` | DATASET §3 "Measured" column filled; ADR 0003 Accepted | [ ] |
 - **Done when:** P2 demo: production ingests on schedule, a changed notice is searchable within the hour, and `make trace` style search works from a CLI.
 
 ---
@@ -448,6 +456,19 @@ Every requirement and component, and the PRs that build it.
 | 6.4.1 | PDF.js viewer at the page with a bbox highlight; HTML sources open the official page | `feat(web): open citations at the highlighted passage` | manual + e2e | [ ] |
 | 6.4.2 | Check 50 random citations: page exists, quote inside the bbox | `test(web): check citation highlights` | script report | [ ] |
 - **Done when:** P6 demo: a student signs in, asks in Hindi, follows up, opens the source page.
+
+### PR 6.5 · List lookup by exact number · M (riskiest)
+- **Branch:** `p6/6.5-list-lookup`
+- **Goal:** anyone, guests and outside applicants included, can check whether their own roll or application number is on a published list (shortlist, selection, result) and get the official link.
+- **Covers:** new feature (STATUS D-038). **Depends on:** 2.3, 2.4, 6.1.
+
+| # | Sub-task | Commit | Verify | Done |
+|---|---|---|---|---|
+| 6.5.1 | `contract-change` PR and ADR: a list-rows table (list document, identifier, status, page; no names), DATASET §6, DESIGN §9 and §17 updated | `docs(adr): add exact-match list lookup` | ADR Accepted | [ ] |
+| 6.5.2 | List rows from parsed list tables: identifier and status columns only; a list with low parse confidence is marked unverified | `feat(corpus): store published list rows without names` | fixture list gives rows; no names stored | [ ] |
+| 6.5.3 | Lookup in code, not the model: one full identifier taken from the question (spaces, case and dashes normalised), exact match only; no partial, prefix, range, fuzzy or name search, no listing; a fixed answer with list name, date, page and official link; "not found on this list", never "rejected"; an unverified list says "please check the official list" | `feat(chat): answer list lookups by exact match` | table tests for the D-038 examples | [ ] |
+| 6.5.4 | Guards: a strict lookup limit per user and per IP (from config), identifiers masked in logs and traces, rows removed when the list leaves the site | `feat(chat): limit and mask list lookups` | over-limit lookup gets 429; identifier masked in the log | [ ] |
+- Also run `/security-review` before merging.
 
 ---
 
