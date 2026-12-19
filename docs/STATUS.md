@@ -209,3 +209,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Why:** simplest thing that works (AGENTS §0.8); avoids changing the frozen `Makefile`; the hidden prompt keeps the password out of history, files and chat.
 - **Alternatives:** a `migrate-remote` target that reads the URL (more code, same effect); running migrations from CI (needs a secret in GitHub; later).
 - **Files:** `docs/DEPLOYMENT.md`.
+
+### D-025 · PR 2.1 · by nthapa000
+- **Decision:** Corpus and ingestion tests use a real Postgres: a separate database `askiitj_test` on the local container (`make up`; override with `TEST_DATABASE_URL`). `tests/conftest.py` creates it if missing, resets the schema and runs `alembic upgrade head` once per run; a missing Postgres fails with "run `make up`", never a skip. Every other module's tests still need no stores. CI gets a Postgres service for the `backend-tests` job (2.1.2).
+- **Why:** `FOR UPDATE SKIP LOCKED` and migrations cannot be faked (AGENTS §3a); PLAN 2.1.1 and 2.1.2 verify them against a real database.
+- **Alternatives:** skip these tests when Postgres is down (hides failures, breaks §3a rule 4); an in-memory SQLite (no `SKIP LOCKED`, different SQL).
+- **Table choices (migration `0002`):** foreign keys inside the corpus module (`documents.source_id`, `document_versions.doc_id`, `chunks.version_id`, both ends of `version_links`); `unique (doc_id, sha256)` on `document_versions` so the same file is one version (G3, G4); `retire_overrides` gets an identity key `override_id` because DESIGN lists none; check constraints for the enumerated values of DESIGN §7. The SQLAlchemy `Table` objects planned for `app/corpus/tables.py` are added only when code needs them (first use: `sources` in 2.1.5), so later PRs do not inherit unused definitions.
+- **Files:** `backend/migrations/versions/0002_corpus_tables.py`, `backend/tests/conftest.py`, `backend/tests/corpus/test_corpus_tables.py`.
