@@ -98,14 +98,22 @@ class PoliteFetcher:
     # GET with the per-host rate limit and backoff on 429 and 5xx.
     async def _get(self, url: str, headers: dict[str, str], *, enforce_limits: bool) -> FetchResult:
         headers = {**headers, "User-Agent": self._user_agent}
+        problem = ""
         for attempt in range(MAX_RETRIES + 1):
             await self._wait_for_turn(urlparse(url).netloc)
-            response, body = await self._download(url, headers, enforce_limits)
-            if response.status_code not in RETRY_STATUSES:
-                return _to_result(url, response, body)
+            retry_after = ""
+            try:
+                response, body = await self._download(url, headers, enforce_limits)
+            except httpx.TransportError as error:
+                problem = f"{type(error).__name__}: {error}"
+            else:
+                if response.status_code not in RETRY_STATUSES:
+                    return _to_result(url, response, body)
+                problem = f"answered {response.status_code}"
+                retry_after = response.headers.get("retry-after", "")
             if attempt < MAX_RETRIES:
-                await self._sleep(_retry_delay(response, attempt))
-        raise FetchFailedError(f"{url} answered {response.status_code} after {MAX_RETRIES} retries")
+                await self._sleep(_retry_delay(retry_after, attempt))
+        raise FetchFailedError(f"{url} failed after {MAX_RETRIES} retries ({problem})")
 
     # Sleep until at least one interval has passed since the last request to this host.
     async def _wait_for_turn(self, host: str) -> None:
@@ -143,9 +151,8 @@ class PoliteFetcher:
             raise FetchRefusedError(f"{url} has an unsupported content type: {kind or 'none'}")
 
 
-# Seconds to wait before a retry: the Retry-After header if given, else exponential backoff.
-def _retry_delay(response: httpx.Response, attempt: int) -> float:
-    retry_after = response.headers.get("retry-after", "")
+# Seconds to wait before a retry: the Retry-After value if given, else exponential backoff.
+def _retry_delay(retry_after: str, attempt: int) -> float:
     if retry_after.isdigit():
         return float(retry_after)
     return BACKOFF_BASE_SECONDS * 2**attempt

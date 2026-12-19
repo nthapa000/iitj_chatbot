@@ -161,6 +161,27 @@ async def test_conditional_headers_are_sent_and_304_returns_no_body(client):
 
 
 @respx.mock
+async def test_network_error_is_retried_then_succeeds(client):
+    respx.get(ROBOTS).respond(404)
+    respx.get(PAGE).mock(
+        side_effect=[httpx.ConnectError("getaddrinfo failed"), httpx.Response(200, headers=HTML)]
+    )
+    sleeps: list[float] = []
+    result = await make_fetcher(client, sleeps).fetch(PAGE)
+    assert result.status == 200
+    assert 2.0 in sleeps
+
+
+@respx.mock
+async def test_persistent_network_error_fails_the_url_not_the_crawl(client):
+    respx.get(ROBOTS).respond(404)
+    page = respx.get(PAGE).mock(side_effect=httpx.ConnectError("getaddrinfo failed"))
+    with pytest.raises(FetchFailedError, match="getaddrinfo"):
+        await make_fetcher(client, []).fetch(PAGE)
+    assert page.call_count == 4  # first try plus three retries
+
+
+@respx.mock
 async def test_404_is_returned_not_raised(client):
     respx.get(ROBOTS).respond(404)
     respx.get(PAGE).respond(404, headers=HTML, content=b"gone")
