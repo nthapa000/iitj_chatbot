@@ -235,3 +235,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Why:** owner's choice (local now, Blob in 2.6); G3 (raw files immutable) and G4 (same bytes, same key).
 - **Alternatives:** write both stores now (the Blob one could only be tested with mocks); a `Protocol` with one implementation (extra code for nothing yet).
 - **Files:** `backend/ingestion/objectstore.py`, `backend/tests/ingestion/test_objectstore.py`.
+
+### D-029 · PR 2.1 · by nthapa000
+- **Decision:** Worker loop (`ingestion/jobs/worker.py`). `run_worker(engine, handlers, stop)` claims a job, runs the handler of its stage, then marks it done or failed; a stage with no handler fails the job ("no handler for stage ...") and the worker keeps going. `HANDLERS` is empty until PR 2.2 to 2.6 add the stages. The error text stored on a failed job is masked (`shared.masking`) and cut to 500 characters. A heartbeat task touches `updated_at` every 30 s while a job runs. Stopping: SIGINT and SIGTERM set a flag; the job in hand is finished, no new job is claimed. `main()` builds its own engine from `DatabaseSettings` because `shared.public` does not export the engine (a frozen signature). New frozen-file change: `Makefile` gets `make worker`. `ingestion/public.py` exports `enqueue` and `run_worker` (DESIGN §6).
+- **Why:** PLAN 2.1.4 and DESIGN §9.1; masking before storage is AGENTS §3 rule 7.
+- **Checked by hand (Windows):** the real `main()` exits cleanly within about a second when SIGINT is raised inside the process. A SIGTERM sent from outside cannot be tested on Windows (`kill` and `os.kill` end the process at once); the code path is the same signal handler and runs on Linux in the Daemon (PR 2.6), where it should be checked once.
+- **Alternatives:** `loop.add_signal_handler` (not available on Windows); exporting `get_engine` from `shared.public` (contract change for no gain yet).
+- **Files:** `backend/ingestion/jobs/worker.py`, `backend/ingestion/public.py`, `backend/tests/ingestion/test_worker.py`, `Makefile`.
