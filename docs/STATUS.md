@@ -180,6 +180,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Why:** PLAN 1.4.1 and 1.4.2; DEPLOYMENT §3 and §12 (Services is beta; fallback is two projects with CORS).
 - **Alternatives:** one sequential CI job (hides which part failed); two Vercel projects with CORS (kept as the fallback).
 - **Files:** `.github/workflows/ci.yml`, `frontend/.nvmrc`, `vercel.json`.
+- **Fix after the first CI run:** the `secrets` job failed with 403 "Resource not accessible by integration" (gitleaks-action lists the PR's commits); added `pull-requests: read` to the workflow permissions (still read only).
 - **Open check:** `vercel dev` could not run on this Windows machine: the CLI fails with `EPERM ... symlink` while installing builders (symlinks need Windows Developer Mode or an admin shell). The CLI did detect both services (`web` Vite, `api` FastAPI). The routing is verified for the first time on the preview deploy (1.4.4).
 
 ### D-021 · PR 1.4 · by nthapa000
