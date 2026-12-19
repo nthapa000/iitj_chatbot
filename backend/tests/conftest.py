@@ -1,6 +1,8 @@
 """Shared test setup: no test may depend on the developer's own .env file."""
 
+import asyncio
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,13 @@ def fresh_gateway(monkeypatch):
     yield
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()
+
+
+# Async psycopg cannot use the default Windows event loop, so async tests use the selector loop.
+def pytest_asyncio_loop_factories(config, item):
+    if sys.platform == "win32":
+        return {"selector": asyncio.SelectorEventLoop}
+    return None
 
 
 # ---- Real Postgres for corpus and ingestion tests (D-025) ----

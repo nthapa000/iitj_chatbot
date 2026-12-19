@@ -97,7 +97,7 @@ Every requirement and component, and the PRs that build it.
 | 0.1.1 | Write AGENTS.md, CLAUDE.md, `.claude/`, `.github/` templates, docs, ADRs, empty layout | `chore: add project plan, agent rules and templates` | `python -m json.tool .claude/settings.json`; `head -1 CLAUDE.md` is `@AGENTS.md` | [x] |
 | 0.1.2 | Create the GitHub repo, push `main`, protect `main` (PR required; CI required after PR 1.4) | no commit | `gh repo view` | [x] |
 | 0.1.3 | Accounts ready: Vercel, Qdrant Cloud, one LLM provider (Groq or OpenAI). Keys stay in a password manager, never in files | no commit | you can sign in to each | [ ] |
-| 0.1.4 | Ask the institute's web team about crawling (DESIGN §21 Q1); meanwhile crawl politely for development only | no commit | reply logged in STATUS.md | [ ] |
+| 0.1.4 | Ask the institute's web team about crawling (DESIGN §21 Q1); meanwhile crawl politely for development only | no commit | reply logged in STATUS.md (owner decided no permission is needed, D-027) | [x] |
 - **Done when:** the first commit is on GitHub and `/sync` works.
 
 ---

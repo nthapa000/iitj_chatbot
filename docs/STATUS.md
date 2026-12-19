@@ -16,13 +16,13 @@
 - PR 1.4 (CI and first Vercel deploy): 1.4.1 (CI green), 1.4.2 (`vercel.json`, routing verified on the preview) and 1.4.4 (Neon migrated to `0001`, preview `/readyz` 200 with Postgres and Redis ok) done; 1.4.3 done (Neon and Upstash connected; `APP_ENV`, `JWT_SECRET`, `SCHEDULE_SECRET`, `DATABASE_URL`, `REDIS_URL`, `QDRANT_REQUIRED` set for Preview and Production; Qdrant deferred, D-021, vector store to be decided before PR 4.2); 1.4.5 done (first production deploy and rollback drill, see Deploys). PR 1.4 is merged (#5); PR 1.3 is merged (#4). **Housekeeping still open:** revoke the "Protection Bypass for Automation" secret that `vercel curl` created; add the CI jobs as required status checks on the `main` ruleset; production is public with the fake provider, so do not share the URL until rate limits and the LLM budget are on (AGENTS §9.7).
 - PR 1.2 is merged (#3). One check is still open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
 - Deferred from the PR 1.2 review (nits): httpx timeouts are per phase, not a total deadline; the HTTP client is never closed and tokens of failed retried attempts are not costed; outcomes `error` and `aborted` are not in the AGENTS §3c list; a zero-cost `kind="parse"` log line is extra; an empty model stream still sends `final: answered`; the gateway reads its own `get_settings()` apart from the app `Settings`; the D-017 router rule lives only in this file.
-- PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
+- PR 0.1: accounts (0.1.3) is still open (0.1.4, the crawl permission, is closed by D-027); 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
 - PR 2.1 (sources and the job queue), after the PR 1.4 housekeeping. Decide the vector store (pgvector or hosted) before PR 4.2.
 
 ## Blockers and open questions
-- DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
+- DESIGN §21 Q1 crawl permission: decided by the owner, no permission needed (D-027); DESIGN and AGENTS §9 rule 8 still say open until a `contract-change` PR updates them. Polite crawling rules stay.
 - DESIGN §21 Q2 annotated cache rows: confirm the reading before PR 7.1.
 
 ## Deploys
@@ -216,3 +216,22 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** skip these tests when Postgres is down (hides failures, breaks §3a rule 4); an in-memory SQLite (no `SKIP LOCKED`, different SQL).
 - **Table choices (migration `0002`):** foreign keys inside the corpus module (`documents.source_id`, `document_versions.doc_id`, `chunks.version_id`, both ends of `version_links`); `unique (doc_id, sha256)` on `document_versions` so the same file is one version (G3, G4); `retire_overrides` gets an identity key `override_id` because DESIGN lists none; check constraints for the enumerated values of DESIGN §7. The SQLAlchemy `Table` objects planned for `app/corpus/tables.py` are added only when code needs them (first use: `sources` in 2.1.5), so later PRs do not inherit unused definitions.
 - **Files:** `backend/migrations/versions/0002_corpus_tables.py`, `backend/tests/conftest.py`, `backend/tests/corpus/test_corpus_tables.py`.
+
+### D-026 · PR 2.1 · by nthapa000
+- **Decision:** Job queue rules (migration `0003`, `ingestion/jobs/queue.py`). `jobs.status` uses all five DESIGN values: `ready`, `running`, `done`, `failed` (= a failed attempt waiting for its retry), `dead`. One pending job per `(stage, coalesce(version_id, url))`: a partial unique index over `ready`, `running` and `failed` makes `enqueue` idempotent (G4), while `done` and `dead` jobs never block a new one. `claim` is one `UPDATE ... WHERE job_id = (select ... FOR UPDATE SKIP LOCKED limit 1)`. `fail` retries after `30 s * 2^(attempts - 1)` and marks the job `dead` after 3 attempts (`MAX_ATTEMPTS`, `BACKOFF_BASE_SECONDS` in the module). All times use the database `now()`. Re-claiming a job left `running` by a crashed worker is not built yet (PR 2.6, when the worker runs in production).
+- **Why:** PLAN 2.1.2, DESIGN §9.1 and G4. Verified by 16 tests including 3 workers over 50 jobs, each done exactly once, 5 runs in a row.
+- **Alternatives:** a `dedup_key` column (one more column, same effect); advisory locks (more code than `SKIP LOCKED`).
+- **Frozen file:** `.github/workflows/ci.yml` gets a Postgres 16 service for `backend-tests` (same user, password and port as the local container, so the tests' default URL works).
+- **Files:** `backend/migrations/versions/0003_jobs.py`, `backend/ingestion/jobs/tables.py`, `backend/ingestion/jobs/queue.py`, `backend/tests/ingestion/`, `backend/tests/conftest.py` (Windows loop hook `pytest_asyncio_loop_factories`), `.github/workflows/ci.yml`.
+
+### D-027 · PR 2.1 · by nthapa000
+- **Decision:** The owner decided that no written permission from the institute's web team is needed to crawl the public `iitj.ac.in` pages (closes PLAN 0.1.4 and DESIGN §21 Q1 as far as this build goes). The polite-crawl rules stay as they are because they are engineering rules and not a permission: allow-list only, robots.txt respected, 1 request per second, our own user agent with a contact (AGENTS §3 rule 1).
+- **Why:** owner's call, 2026-12-19, in the PR 2.1 session.
+- **Follow-up (not done here, frozen files):** DESIGN §4 row 12 and §21 Q1, and AGENTS §9 rule 8 ("a public launch waits for Q1 and Q3") still describe the permission as open. They change only in a `contract-change` PR; until then Q3 (domain) is the remaining launch wait.
+- **Files:** `docs/STATUS.md`, `docs/PLAN.md` (0.1.4 ticked).
+
+### D-028 · PR 2.1 · by nthapa000
+- **Decision:** `ingestion/objectstore.py` has only `LocalObjectStore` (folder from `BLOB_LOCAL_DIR`) with `put`, `get` and `exists`. The Vercel Blob store is built in PR 2.6, when the worker first runs in production and a Blob token exists to test against (no Python SDK is on the allowed list, so it will use `httpx`; a `Protocol` is added then, when there are two stores). Keys follow DESIGN §9.4, `raw/{sha256}.{ext}`, not the shorter `raw/{sha256}` in PLAN 2.1.3. A key must match `raw/<64 hex>.<ext>` and the extension `[a-z0-9]{1,8}`, so no path can leave the folder. A file already stored is never rewritten; new files are written to a temporary name and renamed.
+- **Why:** owner's choice (local now, Blob in 2.6); G3 (raw files immutable) and G4 (same bytes, same key).
+- **Alternatives:** write both stores now (the Blob one could only be tested with mocks); a `Protocol` with one implementation (extra code for nothing yet).
+- **Files:** `backend/ingestion/objectstore.py`, `backend/tests/ingestion/test_objectstore.py`.
