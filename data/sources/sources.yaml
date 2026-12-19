@@ -1,0 +1,46 @@
+# The allow-list of official sources (DATASET section 2). Only iitj.ac.in and the NIRF copy.
+# Every seed is a page path under base_url. Seeds marked "read" were fetched once on 2026-12-19
+# (status 200, correct title); the crawler (PR 2.2) follows links from them.
+# Not listed yet: department sites (cse., ee., mme. do not exist as subdomains; their real paths
+# are found by the crawler) and the nirfindia.org copy (address not checked).
+
+- source_id: academics
+  base_url: https://iitj.ac.in/office-of-academics/en/
+  office: academics
+  crawl_plan: pages
+  seeds: [academics, Academic-Regulations, Fee-Structure]   # read
+  authority_default: 1
+  enabled: true
+
+- source_id: academics-notices
+  base_url: https://iitj.ac.in/office-of-academics/en/
+  office: academics
+  crawl_plan: notices
+  seeds: [view-all-announcements]   # read
+  authority_default: 2
+  enabled: true
+
+- source_id: students
+  base_url: https://iitj.ac.in/office-of-students/en/
+  office: students
+  crawl_plan: pages
+  seeds: [office-of-students]   # read
+  authority_default: 2
+  enabled: true
+
+- source_id: executive-education
+  base_url: https://iitj.ac.in/office-of-executive-education/en/
+  office: executive-education
+  crawl_plan: pages
+  seeds: [office-of-executive-education]   # read
+  authority_default: 2
+  enabled: true
+
+# NIRF data and annual reports: statistics only, never rules, so authority 4.
+- source_id: repository
+  base_url: https://iitj.ac.in/institute-repository/en/
+  office: repository
+  crawl_plan: pages
+  seeds: [institute-repository, nirf]   # institute-repository read; nirf linked from the home page
+  authority_default: 4
+  enabled: true

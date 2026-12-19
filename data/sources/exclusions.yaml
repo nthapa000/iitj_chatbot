@@ -1,0 +1,21 @@
+# Documents we never index (DATASET section 6). Regular expressions, matched case-insensitively
+# by the crawler and the cleaner (PR 2.2 and PR 2.4). Paths below were seen on the home page.
+# The /PageImages/Gallery/ folder is NOT excluded: it holds the PDFs with the real rules.
+
+url_patterns:
+  - pattern: '(?i)/office-of-stores-purchase/'
+    reason: tenders, purchase and vendor documents
+  - pattern: '(?i)/office-of-establishment-nf/'
+    reason: recruitment advertisements
+  - pattern: '(?i)/PageImages/RTI/'
+    reason: RTI replies can name applicants
+
+title_patterns:
+  - pattern: '(?i)\b(merit|allotment|result|selection)\s+list\b'
+    reason: lists with student or candidate names
+  - pattern: '(?i)\b(tender|quotation|vendor|purchase order)\b'
+    reason: purchase documents
+  - pattern: '(?i)\b(recruitment|walk-in|advertisement for)\b'
+    reason: recruitment advertisements
+  - pattern: '(?i)\bpress clipping'
+    reason: media coverage, not an official source
