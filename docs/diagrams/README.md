@@ -11,3 +11,4 @@ Each folder holds:
 | Folder | What it shows | Pictures | Updated |
 |---|---|---|---|
 | [full-project](full-project/README.md) | whole system: three loops, deployment, ingestion, versions, answering, retrieval, guardrails, caches, evaluation, modules | 11 | 2026-12-19 |
+| [crawler](crawler/README.md) | the crawler (C0 and C1): timer to saved files, one URL's journey, its rules and what it keeps | 3 | 2026-12-19 |

@@ -1,0 +1,529 @@
+{
+  "set": "Crawler (C0 Scheduler and C1 Crawl)",
+  "diagrams": [
+    {
+      "file": "01-crawler-big-picture",
+      "title": "The crawler in one picture",
+      "subtitle": "Built in PR 2.2: from a timer to saved files; the parser comes next (PR 2.3)",
+      "nodes": [
+        {
+          "id": "timer",
+          "label": "Vercel Schedules",
+          "sub": "notices every 15 min, pages daily, full weekly",
+          "kind": "external",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "route",
+          "label": "Schedule route",
+          "sub": "protected, only queues jobs",
+          "kind": "service",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "queue",
+          "label": "Job queue",
+          "sub": "one crawl job per source, in Postgres",
+          "kind": "store",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "worker",
+          "label": "Worker",
+          "sub": "takes one job, 30 minute limit",
+          "kind": "job",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "crawler",
+          "label": "Crawler",
+          "sub": "walks pages, checks what changed",
+          "kind": "job",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "dev",
+          "label": "Developer",
+          "sub": "runs make crawl",
+          "kind": "user",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "versions",
+          "label": "Documents and versions",
+          "sub": "Postgres: a new fingerprint is a new version",
+          "kind": "store",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "files",
+          "label": "Raw files",
+          "sub": "saved by fingerprint, never overwritten",
+          "kind": "store",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "site",
+          "label": "IIT Jodhpur website",
+          "sub": "iitj.ac.in, public pages only",
+          "kind": "external",
+          "row": 0,
+          "col": 5
+        },
+        {
+          "id": "parser",
+          "label": "Parser",
+          "sub": "reads each new version (PR 2.3)",
+          "kind": "job",
+          "row": 2,
+          "col": 3,
+          "planned": true
+        }
+      ],
+      "groups": [
+        {
+          "label": "Scheduler (C0)",
+          "members": [
+            "timer",
+            "route"
+          ],
+          "color": "gray"
+        },
+        {
+          "label": "Crawl stage (C1)",
+          "members": [
+            "worker",
+            "crawler"
+          ],
+          "color": "orange"
+        }
+      ],
+      "edges": [
+        {
+          "from": "timer",
+          "to": "route",
+          "label": "calls"
+        },
+        {
+          "from": "route",
+          "to": "queue",
+          "label": "queues jobs"
+        },
+        {
+          "from": "dev",
+          "to": "queue",
+          "label": "queues jobs",
+          "dashed": true
+        },
+        {
+          "from": "queue",
+          "to": "worker",
+          "label": "next job"
+        },
+        {
+          "from": "worker",
+          "to": "crawler",
+          "label": "crawl this source"
+        },
+        {
+          "from": "crawler",
+          "to": "site",
+          "label": "asks politely",
+          "both": true
+        },
+        {
+          "from": "crawler",
+          "to": "files",
+          "label": "saves new files"
+        },
+        {
+          "from": "crawler",
+          "to": "versions",
+          "label": "records versions"
+        },
+        {
+          "from": "versions",
+          "to": "parser",
+          "label": "parse job per new version",
+          "dashed": true
+        }
+      ]
+    },
+    {
+      "file": "02-one-url-journey",
+      "title": "What happens to one web address",
+      "subtitle": "Every URL in the to-do list goes through these checks, in this order",
+      "nodes": [
+        {
+          "id": "url",
+          "label": "URL from the to-do list",
+          "sub": "a seed, a sitemap entry or a link",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "allowed",
+          "label": "Allowed?",
+          "sub": "allow-list, exclusions, robots.txt",
+          "kind": "decision",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "wait",
+          "label": "Wait for our turn",
+          "sub": "1 request per second",
+          "kind": "service",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "ask",
+          "label": "Ask the site",
+          "sub": "send saved ETag and date",
+          "kind": "external",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "status",
+          "label": "What came back?",
+          "kind": "decision",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "stop304",
+          "label": "304: unchanged, stop",
+          "sub": "costs one request, nothing saved",
+          "kind": "data",
+          "row": 0,
+          "col": 5
+        },
+        {
+          "id": "miss",
+          "label": "404 or Error page",
+          "sub": "count a miss; the second retires it",
+          "kind": "data",
+          "row": 1,
+          "col": 5
+        },
+        {
+          "id": "print",
+          "label": "Fingerprint the bytes",
+          "sub": "sha256 of the file",
+          "kind": "service",
+          "row": 1,
+          "col": 4
+        },
+        {
+          "id": "isnew",
+          "label": "New content?",
+          "kind": "decision",
+          "row": 1,
+          "col": 3
+        },
+        {
+          "id": "save",
+          "label": "Save and queue parse",
+          "sub": "raw file, new version, parse job",
+          "kind": "store",
+          "row": 1,
+          "col": 2
+        },
+        {
+          "id": "follow",
+          "label": "Add its links to the list",
+          "sub": "only pages and files we may crawl",
+          "kind": "service",
+          "row": 1,
+          "col": 1
+        },
+        {
+          "id": "same",
+          "label": "Same as before, stop",
+          "sub": "only the saved ETag is refreshed",
+          "kind": "data",
+          "row": 2,
+          "col": 3
+        },
+        {
+          "id": "note",
+          "label": "Refused URLs",
+          "sub": "Not allowed, too big, wrong type or login page: skipped, reported, crawl goes on.",
+          "kind": "note",
+          "row": 2,
+          "col": 4,
+          "w": 2
+        }
+      ],
+      "edges": [
+        {
+          "from": "url",
+          "to": "allowed"
+        },
+        {
+          "from": "allowed",
+          "to": "wait",
+          "label": "yes"
+        },
+        {
+          "from": "wait",
+          "to": "ask"
+        },
+        {
+          "from": "ask",
+          "to": "status"
+        },
+        {
+          "from": "status",
+          "to": "stop304",
+          "label": "304"
+        },
+        {
+          "from": "status",
+          "to": "print",
+          "label": "200"
+        },
+        {
+          "from": "status",
+          "to": "miss",
+          "label": "404",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "print",
+          "to": "isnew"
+        },
+        {
+          "from": "isnew",
+          "to": "save",
+          "label": "yes"
+        },
+        {
+          "from": "isnew",
+          "to": "same",
+          "label": "no"
+        },
+        {
+          "from": "save",
+          "to": "follow"
+        }
+      ]
+    },
+    {
+      "file": "03-crawler-rules-and-data",
+      "title": "The crawler's rules and what it keeps",
+      "subtitle": "Six rules apply before every request; four things are written afterwards",
+      "nodes": [
+        {
+          "id": "allow",
+          "label": "Allow-list",
+          "sub": "https on iitj.ac.in or nirfindia.org only",
+          "kind": "data",
+          "row": 0,
+          "col": 0
+        },
+        {
+          "id": "excl",
+          "label": "Exclusions",
+          "sub": "tenders, recruitment, RTI never fetched",
+          "kind": "data",
+          "row": 0,
+          "col": 1
+        },
+        {
+          "id": "robots",
+          "label": "robots.txt",
+          "sub": "obeyed; an HTML error page means no rules",
+          "kind": "data",
+          "row": 0,
+          "col": 2
+        },
+        {
+          "id": "speed",
+          "label": "1 request per second",
+          "sub": "per host, always",
+          "kind": "data",
+          "row": 0,
+          "col": 3
+        },
+        {
+          "id": "retry",
+          "label": "Retry with backoff",
+          "sub": "429, 5xx, network error: 3 tries",
+          "kind": "data",
+          "row": 0,
+          "col": 4
+        },
+        {
+          "id": "limits",
+          "label": "Size and type limits",
+          "sub": "50 MB; HTML, PDF, DOCX, XLSX",
+          "kind": "data",
+          "row": 0,
+          "col": 5
+        },
+        {
+          "id": "crawler",
+          "label": "Crawler",
+          "sub": "user agent AskIITJ-bot, no personal contact",
+          "kind": "job",
+          "row": 1,
+          "col": 2,
+          "w": 2
+        },
+        {
+          "id": "files",
+          "label": "Raw files",
+          "sub": "saved under their fingerprint name",
+          "kind": "store",
+          "row": 3,
+          "col": 1
+        },
+        {
+          "id": "docs",
+          "label": "Documents",
+          "sub": "one row per URL: title, office, source",
+          "kind": "store",
+          "row": 3,
+          "col": 2
+        },
+        {
+          "id": "vers",
+          "label": "Versions",
+          "sub": "one row per fingerprint; old rows stay",
+          "kind": "store",
+          "row": 3,
+          "col": 3
+        },
+        {
+          "id": "jobs",
+          "label": "Jobs",
+          "sub": "a parse job for each new version",
+          "kind": "store",
+          "row": 3,
+          "col": 4
+        }
+      ],
+      "groups": [
+        {
+          "label": "Rules before every request",
+          "members": [
+            "allow",
+            "excl",
+            "robots",
+            "speed",
+            "retry",
+            "limits"
+          ],
+          "color": "red"
+        },
+        {
+          "label": "Written after a new version",
+          "members": [
+            "files",
+            "docs",
+            "vers",
+            "jobs"
+          ],
+          "color": "green"
+        }
+      ],
+      "edges": [
+        {
+          "from": "allow",
+          "to": "crawler",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "excl",
+          "to": "crawler",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "robots",
+          "to": "crawler",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "speed",
+          "to": "crawler",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "retry",
+          "to": "crawler",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "limits",
+          "to": "crawler",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "crawler",
+          "to": "files",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "crawler",
+          "to": "docs",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "crawler",
+          "to": "vers",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        },
+        {
+          "from": "crawler",
+          "to": "jobs",
+          "sides": [
+            "bottom",
+            "top"
+          ]
+        }
+      ]
+    }
+  ]
+}
