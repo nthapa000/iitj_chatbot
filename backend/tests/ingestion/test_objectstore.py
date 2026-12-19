@@ -1,0 +1,75 @@
+"""Tests for the local object store (PR 2.1.3): raw files are kept by sha256 and never rewritten."""
+
+import hashlib
+
+import pytest
+
+from ingestion.objectstore import LocalObjectStore
+
+PDF_BYTES = b"%PDF-1.7 a small fake regulation"
+
+
+# Same bytes give the same key, and the key is made of the sha256 of the content.
+def test_same_bytes_give_the_same_key(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+
+    first = store.put(PDF_BYTES, "pdf")
+    second = store.put(PDF_BYTES, "pdf")
+
+    assert first == second
+    assert first == f"raw/{hashlib.sha256(PDF_BYTES).hexdigest()}.pdf"
+
+
+# Different bytes give a different key.
+def test_different_bytes_give_a_different_key(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+
+    assert store.put(PDF_BYTES, "pdf") != store.put(PDF_BYTES + b"!", "pdf")
+
+
+# What was put in comes back unchanged.
+def test_get_returns_the_stored_bytes(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+    key = store.put(PDF_BYTES, "pdf")
+
+    assert store.get(key) == PDF_BYTES
+    assert store.exists(key)
+
+
+# Files are immutable: a second put leaves the stored file untouched.
+def test_a_second_put_does_not_rewrite_the_file(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+    key = store.put(PDF_BYTES, "pdf")
+    stored_file = tmp_path / key
+    before = stored_file.stat().st_mtime_ns
+
+    store.put(PDF_BYTES, "pdf")
+
+    assert stored_file.stat().st_mtime_ns == before
+
+
+# The extension is normalised, so ".PDF" and "pdf" are the same key.
+def test_the_extension_is_normalised(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+
+    assert store.put(PDF_BYTES, ".PDF") == store.put(PDF_BYTES, "pdf")
+
+
+# A strange extension or key is refused, so no path can escape the store folder.
+def test_unsafe_extensions_and_keys_are_refused(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+
+    with pytest.raises(ValueError):
+        store.put(PDF_BYTES, "../x")
+    with pytest.raises(ValueError):
+        store.get("raw/../../secret.txt")
+
+
+# Asking for a key that was never stored is a clear error.
+def test_get_of_a_missing_key_raises_file_not_found(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+    key = f"raw/{'0' * 64}.pdf"
+
+    assert not store.exists(key)
+    with pytest.raises(FileNotFoundError):
+        store.get(key)

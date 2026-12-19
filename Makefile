@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources
 
 # Start local Postgres, Qdrant and Redis and wait until they are healthy.
 up:
@@ -49,3 +49,11 @@ fmt:
 # Apply database migrations with Alembic.
 migrate:
 	cd backend && uv run alembic upgrade head
+
+# Run the ingestion worker locally; it stops cleanly on Ctrl+C or SIGTERM.
+worker:
+	cd backend && uv run python -m ingestion.jobs.worker
+
+# Check data/sources/*.yaml and copy the sources into the database (safe to run twice).
+sources:
+	cd backend && PYTHONPATH=. uv run python scripts/load_sources.py

@@ -1,6 +1,15 @@
 """Shared test setup: no test may depend on the developer's own .env file."""
 
+import asyncio
+import os
+from pathlib import Path
+
 import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
 
 from app.config import DatabaseSettings, Settings
 from app.llm_gateway import gateway
@@ -23,3 +32,72 @@ def fresh_gateway(monkeypatch):
     yield
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()
+
+
+# Async psycopg cannot use the default Windows event loop, so async tests use the selector loop.
+# On Linux that is the default loop anyway; pytest-asyncio wants a mapping on every platform.
+def pytest_asyncio_loop_factories(config, item):
+    return {"selector": asyncio.SelectorEventLoop}
+
+
+# ---- Real Postgres for corpus and ingestion tests (D-025) ----
+# SKIP LOCKED and migrations cannot be faked, so these tests use a separate database,
+# askiitj_test, on the local container. Start it with `make up`.
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://askiitj:askiitj@127.0.0.1:5432/askiitj_test"
+
+
+# These tests drop and truncate tables, so they may only run on a database named *_test.
+def refuse_non_test_database(database_name: str | None) -> None:
+    if not (database_name or "").endswith("_test"):
+        pytest.fail(
+            f"TEST_DATABASE_URL points at database {database_name!r}; the tests drop its tables, "
+            "so its name must end with _test.",
+            pytrace=False,
+        )
+
+
+# Create the test database if it is missing and return its URL; fail clearly if Postgres is down.
+@pytest.fixture(scope="session")
+def database_url() -> str:
+    url = make_url(os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL))
+    refuse_non_test_database(url.database)
+    admin_engine = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin_engine.connect() as connection:
+            query = text("select 1 from pg_database where datname = :name")
+            if connection.execute(query, {"name": url.database}).scalar() is None:
+                # A database name cannot be a bound parameter; it comes from our own setting.
+                connection.execute(text(f'create database "{url.database}"'))
+    except OperationalError:
+        pytest.fail("Postgres is not reachable for the corpus and ingestion tests. Run `make up`.")
+    finally:
+        admin_engine.dispose()
+    return url.render_as_string(hide_password=False)
+
+
+# Return a function that runs "upgrade" or "downgrade" to a revision on the test database.
+@pytest.fixture(scope="session")
+def migrate(database_url: str):
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
+
+    def run(action: str, revision: str) -> None:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("DATABASE_URL", database_url)
+            getattr(command, action)(config, revision)
+
+    return run
+
+
+# An empty schema migrated to the newest revision, once per test run.
+@pytest.fixture(scope="session")
+def migrated_database_url(database_url: str, migrate) -> str:
+    engine = create_engine(database_url, isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        connection.execute(text("drop schema public cascade"))
+        connection.execute(text("create schema public"))
+    engine.dispose()
+    migrate("upgrade", "head")
+    return database_url

@@ -1,0 +1,36 @@
+# Office contacts for the NOT_FOUND card (DATASET section 2). Only addresses published on the
+# office's own contact page; phone numbers are left out on purpose. Read on 2026-12-19.
+# verified: false means the owner has not yet compared the address with the page.
+# An address stays null until it is known; nothing here is guessed.
+
+- office: academics
+  name: Office of Academics Affairs
+  topics: [regulations, fees, academic calendar, registration, grades]
+  emails:
+    - label: UG matters
+      address: office_academics_ug@iitj.ac.in
+    - label: PG matters
+      address: office_academics_pg@iitj.ac.in
+  source_url: https://iitj.ac.in/office-of-academics/en/contact
+  verified: false
+  note: The page prints these with a stray space ("iitj.ac. in"); the domain is iitj.ac.in.
+
+- office: students
+  name: Office of Students
+  topics: [hostels, scholarships, student life, conduct, grievances]
+  emails:
+    - label: general
+      address: office_students@iitj.ac.in
+  source_url: https://iitj.ac.in/office-of-students/en/contact
+  verified: false
+  note: The page writes the address as office_students[at]iitj[dot]ac[dot]in.
+
+- office: executive-education
+  name: Office of Executive Education
+  topics: [online programmes, executive programmes, PG diplomas, executive calendar]
+  emails:
+    - label: general
+      address: office_eep@iitj.ac.in
+  source_url: https://iitj.ac.in/office-of-executive-education/en/contact
+  verified: false
+  note: The page writes the address as office_eep[at]iitj[dot]ac[dot]in.

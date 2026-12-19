@@ -97,7 +97,7 @@ Every requirement and component, and the PRs that build it.
 | 0.1.1 | Write AGENTS.md, CLAUDE.md, `.claude/`, `.github/` templates, docs, ADRs, empty layout | `chore: add project plan, agent rules and templates` | `python -m json.tool .claude/settings.json`; `head -1 CLAUDE.md` is `@AGENTS.md` | [x] |
 | 0.1.2 | Create the GitHub repo, push `main`, protect `main` (PR required; CI required after PR 1.4) | no commit | `gh repo view` | [x] |
 | 0.1.3 | Accounts ready: Vercel, Qdrant Cloud, one LLM provider (Groq or OpenAI). Keys stay in a password manager, never in files | no commit | you can sign in to each | [ ] |
-| 0.1.4 | Ask the institute's web team about crawling (DESIGN §21 Q1); meanwhile crawl politely for development only | no commit | reply logged in STATUS.md | [ ] |
+| 0.1.4 | Ask the institute's web team about crawling (DESIGN §21 Q1); meanwhile crawl politely for development only | no commit | reply logged in STATUS.md (owner decided no permission is needed, D-027) | [x] |
 - **Done when:** the first commit is on GitHub and `/sync` works.
 
 ---
@@ -176,11 +176,11 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 2.1.1 | Migrations: sources, documents, document_versions, version_links, chunks, retire_overrides (DESIGN §9.1) | `feat(corpus): add corpus tables` | migration up and down; columns match DESIGN | [ ] |
-| 2.1.2 | Jobs table and queue: enqueue (dedup key), claim with `FOR UPDATE SKIP LOCKED`, complete, fail with backoff, dead after 3 | `feat(ingestion): add postgres job queue with skip locked` | 3 workers, 50 jobs, each done exactly once, 5 runs in a row | [ ] |
-| 2.1.3 | ObjectStore: local folder and Vercel Blob, key `raw/{sha256}` | `feat(ingestion): add object store for raw files` | same bytes give the same key | [ ] |
-| 2.1.4 | Worker loop: poll, dispatch by stage, graceful SIGTERM, heartbeat | `feat(ingestion): add worker loop with graceful shutdown` | SIGTERM finishes the current job, then exits | [ ] |
-| 2.1.5 | `data/sources/sources.yaml`, `contacts.yaml`, exclusion patterns; `make sources` | `feat(corpus): add source allow-list and contacts` | running it twice changes nothing | [ ] |
+| 2.1.1 | Migrations: sources, documents, document_versions, version_links, chunks, retire_overrides (DESIGN §9.1) | `feat(corpus): add corpus tables` | migration up and down; columns match DESIGN | [x] |
+| 2.1.2 | Jobs table and queue: enqueue (dedup key), claim with `FOR UPDATE SKIP LOCKED`, complete, fail with backoff, dead after 3 | `feat(ingestion): add postgres job queue with skip locked` | 3 workers, 50 jobs, each done exactly once, 5 runs in a row | [x] |
+| 2.1.3 | ObjectStore: local folder (Vercel Blob in PR 2.6, D-028), key `raw/{sha256}.{ext}` | `feat(ingestion): add object store for raw files` | same bytes give the same key | [x] |
+| 2.1.4 | Worker loop: poll, dispatch by stage, graceful SIGTERM, heartbeat | `feat(ingestion): add worker loop with graceful shutdown` | SIGTERM finishes the current job, then exits | [x] |
+| 2.1.5 | `data/sources/sources.yaml`, `contacts.yaml`, exclusion patterns; `make sources` | `feat(corpus): add source allow-list and contacts` | running it twice changes nothing | [x] |
 
 ### PR 2.2 · Crawler and scheduler · L
 - **Branch:** `p2/2.2-crawler`
