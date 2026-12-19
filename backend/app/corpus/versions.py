@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.corpus.sources import SourceEntry
 
+NOT_FOUND_LIMIT = 2  # DATASET section 11: a page that returns 404 twice is retired
+
 
 @dataclass
 class FetchedFile:
@@ -34,6 +36,15 @@ class CrawlState:
     sha256: str
     etag: str | None
     last_modified: str | None
+    raw_uri: str | None
+
+
+@dataclass
+class NotFoundResult:
+    """How many 404s in a row a URL has had, and whether that retired its document."""
+
+    count: int
+    retired: bool
 
 
 @dataclass
@@ -61,7 +72,8 @@ async def get_crawl_state(engine: AsyncEngine, url: str) -> CrawlState | None:
         """
         select v.doc_id, v.version_id, v.sha256,
                v.stage_status -> 'crawl' ->> 'etag' as etag,
-               v.stage_status -> 'crawl' ->> 'last_modified' as last_modified
+               v.stage_status -> 'crawl' ->> 'last_modified' as last_modified,
+               v.raw_uri
         from documents d join document_versions v on v.doc_id = d.doc_id
         where d.canonical_url = :url
         order by v.created_at desc, v.version_id desc
@@ -122,3 +134,40 @@ async def record_fetch(engine: AsyncEngine, source: SourceEntry, file: FetchedFi
             },
         )
     return RecordResult(doc_id, version_id, inserted.scalar_one())
+
+
+# Count a 404 on the newest version; the second in a row retires every version (no deletes).
+async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
+    find_newest = text(
+        """
+        select v.doc_id, v.version_id,
+               coalesce((v.stage_status -> 'crawl' ->> 'not_found')::int, 0) as seen
+        from documents d join document_versions v on v.doc_id = d.doc_id
+        where d.canonical_url = :url
+        order by v.created_at desc, v.version_id desc
+        limit 1
+        """
+    )
+    save_count = text(
+        """
+        update document_versions
+        set stage_status = stage_status || jsonb_build_object(
+            'crawl', coalesce(stage_status -> 'crawl', '{}'::jsonb)
+                     || jsonb_build_object('not_found', cast(:count as integer)))
+        where version_id = :version_id
+        """
+    )
+    async with engine.begin() as connection:
+        row = (await connection.execute(find_newest, {"url": url})).one_or_none()
+        if row is None:
+            return NotFoundResult(0, False)
+        doc_id, version_id, seen = row
+        count = seen + 1
+        await connection.execute(save_count, {"count": count, "version_id": version_id})
+        retired = count >= NOT_FOUND_LIMIT
+        if retired:
+            await connection.execute(
+                text("update document_versions set status = 'retired' where doc_id = :doc_id"),
+                {"doc_id": doc_id},
+            )
+    return NotFoundResult(count, retired)

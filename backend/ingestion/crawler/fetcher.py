@@ -14,6 +14,8 @@ from ingestion.crawler.robots import parse_robots
 
 ALLOWED_CONTENT_TYPES = (
     "text/html",
+    "text/xml",
+    "application/xml",
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

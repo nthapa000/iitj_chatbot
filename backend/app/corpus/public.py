@@ -10,7 +10,7 @@ from app.corpus.sources import (
     load_sources,
     upsert_sources,
 )
-from app.corpus.versions import FetchedFile, get_crawl_state, record_fetch
+from app.corpus.versions import FetchedFile, get_crawl_state, record_fetch, record_not_found
 
 __all__ = [
     "ContactOffice",
@@ -23,5 +23,6 @@ __all__ = [
     "load_exclusions",
     "load_sources",
     "record_fetch",
+    "record_not_found",
     "upsert_sources",
 ]

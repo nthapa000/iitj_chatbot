@@ -6,8 +6,20 @@ from enum import StrEnum
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.corpus.public import FetchedFile, SourceEntry, get_crawl_state, record_fetch
-from ingestion.crawler.fetcher import FetchFailedError, PoliteFetcher
+from app.corpus.public import (
+    FetchedFile,
+    SourceEntry,
+    get_crawl_state,
+    record_fetch,
+    record_not_found,
+)
+from ingestion.crawler.fetcher import (
+    FetchFailedError,
+    FetchRefusedError,
+    FetchResult,
+    PoliteFetcher,
+)
+from ingestion.crawler.pages import PageProblem, page_problem
 from ingestion.crawler.url_info import decode_url
 from ingestion.jobs import queue
 from ingestion.objectstore import LocalObjectStore
@@ -29,6 +41,7 @@ class CrawlOutcome(StrEnum):
     UNCHANGED_HASH = "unchanged_hash"
     NEW_VERSION = "new_version"
     NOT_FOUND = "not_found"
+    SKIPPED_LOGIN = "skipped_login"
 
 
 @dataclass
@@ -39,6 +52,7 @@ class CrawlResult:
     outcome: CrawlOutcome
     version_id: str | None = None
     raw_uri: str | None = None
+    retired: bool = False
 
 
 # Fetch one URL; store and version it only if the content changed; queue a parse job if new.
@@ -55,24 +69,43 @@ async def crawl_url(
         etag=state.etag if state else None,
         last_modified=state.last_modified if state else None,
     )
-    if result.status == 304:
-        return CrawlResult(url, CrawlOutcome.UNCHANGED_304, state.version_id if state else None)
+    if result.status == 304 and state:
+        return CrawlResult(url, CrawlOutcome.UNCHANGED_304, state.version_id, state.raw_uri)
     if result.status == NOT_FOUND_STATUS:
-        return CrawlResult(url, CrawlOutcome.NOT_FOUND)
+        return await _not_found(engine, url)
     if result.status != 200:
         raise FetchFailedError(f"{url} answered {result.status}")
+    return await _store_new_content(engine, store, source, result)
 
+
+# Count a missing page; the second one in a row retires its document.
+async def _not_found(engine: AsyncEngine, url: str) -> CrawlResult:
+    missing = await record_not_found(engine, url)
+    return CrawlResult(url, CrawlOutcome.NOT_FOUND, retired=missing.retired)
+
+
+# Check, store and record a downloaded file; a new hash also queues the parse job.
+async def _store_new_content(
+    engine: AsyncEngine, store: LocalObjectStore, source: SourceEntry, result: FetchResult
+) -> CrawlResult:
     kind = result.content_type.split(";")[0].strip().lower()
-    extension = EXTENSIONS[kind]
-    raw_uri = store.put(result.body, extension)
-    info = decode_url(url)
+    if kind not in EXTENSIONS:
+        raise FetchRefusedError(f"{result.url} has an unsupported content type: {kind}")
+    if kind == "text/html":
+        problem = page_problem(result.body.decode("utf-8", errors="replace"))
+        if problem is PageProblem.SOFT_404:
+            return await _not_found(engine, result.url)
+        if problem is PageProblem.LOGIN:
+            return CrawlResult(result.url, CrawlOutcome.SKIPPED_LOGIN)
+    raw_uri = store.put(result.body, EXTENSIONS[kind])
+    info = decode_url(result.url)
     recorded = await record_fetch(
         engine,
         source,
         FetchedFile(
-            url=url,
+            url=result.url,
             title=info.slug.replace("_", " "),
-            doc_type="office_page" if extension == "html" else "notice",
+            doc_type="office_page" if kind == "text/html" else "notice",
             sha256=hashlib.sha256(result.body).hexdigest(),
             raw_uri=raw_uri,
             published=info.uploaded,
@@ -81,6 +114,6 @@ async def crawl_url(
         ),
     )
     if not recorded.is_new:
-        return CrawlResult(url, CrawlOutcome.UNCHANGED_HASH, recorded.version_id, raw_uri)
+        return CrawlResult(result.url, CrawlOutcome.UNCHANGED_HASH, recorded.version_id, raw_uri)
     await queue.enqueue(engine, "parse", version_id=recorded.version_id)
-    return CrawlResult(url, CrawlOutcome.NEW_VERSION, recorded.version_id, raw_uri)
+    return CrawlResult(result.url, CrawlOutcome.NEW_VERSION, recorded.version_id, raw_uri)
