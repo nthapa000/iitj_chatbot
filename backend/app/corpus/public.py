@@ -10,14 +10,18 @@ from app.corpus.sources import (
     load_sources,
     upsert_sources,
 )
+from app.corpus.versions import FetchedFile, get_crawl_state, record_fetch
 
 __all__ = [
     "ContactOffice",
     "Exclusions",
+    "FetchedFile",
     "SourceEntry",
     "check_allowed_url",
+    "get_crawl_state",
     "load_contacts",
     "load_exclusions",
     "load_sources",
+    "record_fetch",
     "upsert_sources",
 ]
