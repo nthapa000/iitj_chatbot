@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl
 
 # Start local Postgres, Qdrant and Redis and wait until they are healthy.
 up:
@@ -57,3 +57,7 @@ worker:
 # Check data/sources/*.yaml and copy the sources into the database (safe to run twice).
 sources:
 	cd backend && PYTHONPATH=. uv run python scripts/load_sources.py
+
+# Queue a crawl plan: make crawl plan=notices (or pages, full). `make worker` runs the jobs.
+crawl:
+	cd backend && PYTHONPATH=. uv run python scripts/crawl.py --plan $(plan)
