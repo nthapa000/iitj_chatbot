@@ -161,7 +161,7 @@ Every requirement and component, and the PRs that build it.
 | 1.4.2 | Vercel project with Services (web + api); `vercel dev` locally | `build(deploy): add vercel services config` | `vercel dev` serves both (could not run on Windows, D-020; verified on the preview deploy instead) | [x] |
 | 1.4.3 | Marketplace Neon and Upstash, env vars with `vercel env add` (you run it); Qdrant Cloud deferred (D-021) | `docs(deploy): record environments and variables` | `vercel env ls` shows the names in DEPLOYMENT §4b | [x] |
 | 1.4.4 | `make migrate` against a remote database (no new target, D-022); preview deploy; `/deploy-check pre preview` | `docs(deploy): document remote migrations` | preview `/readyz` is 200 | [x] |
-| 1.4.5 | First production deploy (you run it); `/deploy-check post prod`; one rollback drill | `docs(deploy): record first production deploy` | smoke test passes; rolled back and forward once | [ ] |
+| 1.4.5 | First production deploy (you run it); `/deploy-check post prod`; one rollback drill | `docs(deploy): record first production deploy` | smoke test passes; rolled back and forward once | [x] |
 - **Done when:** P1 demo: a production URL streams a fake answer; you can explain preview vs production and roll back.
 
 ---
