@@ -75,3 +75,17 @@ def test_readyz_lists_every_failing_dependency() -> None:
     response = make_client(postgres=refuses, redis=refuses).get("/readyz")
 
     assert response.json()["error"]["details"]["failing"] == ["postgres", "redis"]
+
+
+# By default Qdrant is a required dependency (local dev and later PRs).
+def test_get_checks_includes_qdrant_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("QDRANT_REQUIRED", raising=False)
+
+    assert set(health.get_checks()) == {"postgres", "qdrant", "redis"}
+
+
+# Before retrieval exists (PR 4.2) a deploy may run without Qdrant: the check is skipped.
+def test_get_checks_skips_qdrant_when_it_is_not_required(monkeypatch) -> None:
+    monkeypatch.setenv("QDRANT_REQUIRED", "false")
+
+    assert set(health.get_checks()) == {"postgres", "redis"}

@@ -41,9 +41,12 @@ async def check_redis() -> None:
     await get_redis().ping()
 
 
-# The checks the endpoint runs; tests replace this dependency with fakes.
+# The checks the endpoint runs (Qdrant only if required); tests replace this dependency with fakes.
 def get_checks() -> dict[str, Check]:
-    return {"postgres": check_postgres, "qdrant": check_qdrant, "redis": check_redis}
+    checks: dict[str, Check] = {"postgres": check_postgres, "redis": check_redis}
+    if Settings().qdrant_required:
+        checks["qdrant"] = check_qdrant
+    return checks
 
 
 # Run one check within its timeout and return "ok" or "down" (never the error text).
