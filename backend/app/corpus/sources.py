@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -52,6 +53,17 @@ class SourceEntry(BaseModel):
     @classmethod
     def base_url_is_allowed(cls, url: str) -> str:
         return check_allowed_url(url)
+
+    # A seed is a path under base_url; a full URL or a ".." would leave the allow-list.
+    @field_validator("seeds")
+    @classmethod
+    def seeds_stay_under_base_url(cls, seeds: list[str]) -> list[str]:
+        for seed in seeds:
+            parsed = urlparse(seed)
+            climbs_out = ".." in parsed.path.split("/")
+            if parsed.scheme or parsed.netloc or climbs_out or seed.startswith("//"):
+                raise ValueError(f"seed must be a path under base_url, not {seed!r}")
+        return seeds
 
 
 class OfficeEmail(BaseModel):
@@ -140,6 +152,8 @@ def validate_items[ModelT: BaseModel](model: type[ModelT], data: object, path: P
 # Load and check sources.yaml; ids must be unique.
 def load_sources(path: Path) -> list[SourceEntry]:
     entries = [validate_items(SourceEntry, item, path) for item in read_yaml(path) or []]
+    if not entries:
+        raise ValueError(f"{Path(path).name}: no sources listed")
     ids = [entry.source_id for entry in entries]
     duplicates = sorted({source_id for source_id in ids if ids.count(source_id) > 1})
     if duplicates:
@@ -158,6 +172,7 @@ def load_exclusions(path: Path) -> Exclusions:
 
 
 # Copy the sources into the table; a reload changes only what the file owns (idempotent).
+# A source no longer in the file is disabled, not deleted, so the crawler stops visiting it.
 async def upsert_sources(engine: AsyncEngine, entries: list[SourceEntry]) -> None:
     if not entries:
         return
@@ -167,5 +182,11 @@ async def upsert_sources(engine: AsyncEngine, entries: list[SourceEntry]) -> Non
         index_elements=["source_id"],
         set_={column: statement.excluded[column] for column in FILE_OWNED_COLUMNS},
     )
+    disable_removed = (
+        update(sources_table)
+        .where(sources_table.c.source_id.not_in([entry.source_id for entry in entries]))
+        .values(enabled=False)
+    )
     async with engine.begin() as connection:
         await connection.execute(statement)
+        await connection.execute(disable_removed)

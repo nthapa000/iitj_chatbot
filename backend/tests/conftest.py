@@ -48,10 +48,21 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://askiitj:askiitj@127.0.0.1:5432/askiitj_test"
 
 
+# These tests drop and truncate tables, so they may only run on a database named *_test.
+def refuse_non_test_database(database_name: str | None) -> None:
+    if not (database_name or "").endswith("_test"):
+        pytest.fail(
+            f"TEST_DATABASE_URL points at database {database_name!r}; the tests drop its tables, "
+            "so its name must end with _test.",
+            pytrace=False,
+        )
+
+
 # Create the test database if it is missing and return its URL; fail clearly if Postgres is down.
 @pytest.fixture(scope="session")
 def database_url() -> str:
     url = make_url(os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DATABASE_URL))
+    refuse_non_test_database(url.database)
     admin_engine = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
         with admin_engine.connect() as connection:

@@ -188,3 +188,39 @@ async def test_reloading_keeps_crawler_state_and_applies_file_changes(engine, tm
     assert row.seeds == ["academics", "Fee-Structure"]
     assert row.robots_ok is True
     assert row.last_crawl_at is not None
+
+
+# ---- fixes from the review of PR 7 ----
+
+
+# A seed is a path under base_url: a full URL or a path that climbs out would leave the allow-list.
+@pytest.mark.parametrize(
+    "seed", ["https://example.com/x", "//example.com/x", "../secret", "a/../../b", "http:evil"]
+)
+def test_a_seed_that_leaves_the_source_is_refused(tmp_path, seed) -> None:
+    path = write_yaml(tmp_path, "s.yaml", SOURCE_YAML.replace("[academics]", f"['{seed}']"))
+
+    with pytest.raises(ValueError, match="seed"):
+        load_sources(path)
+
+
+# An empty sources file is almost certainly a mistake, and would disable every source.
+def test_an_empty_sources_file_is_refused(tmp_path) -> None:
+    path = write_yaml(tmp_path, "s.yaml", "[]\n")
+
+    with pytest.raises(ValueError, match="no sources"):
+        load_sources(path)
+
+
+# A source removed from the file is disabled, so the crawler stops visiting it; the row stays.
+async def test_a_source_removed_from_the_file_is_disabled_not_deleted(engine, tmp_path) -> None:
+    second = SOURCE_YAML.replace("academics\n", "students\n").replace("[academics]", "[students]")
+    both = load_sources(write_yaml(tmp_path, "both.yaml", SOURCE_YAML + second))
+    only_first = load_sources(write_yaml(tmp_path, "one.yaml", SOURCE_YAML))
+
+    await upsert_sources(engine, both)
+    await upsert_sources(engine, only_first)
+
+    async with engine.connect() as connection:
+        rows = await connection.execute(text("select source_id, enabled from sources order by 1"))
+        assert [tuple(row) for row in rows] == [("academics", True), ("students", False)]
