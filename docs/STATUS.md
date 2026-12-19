@@ -13,13 +13,13 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 1.4 (CI and first Vercel deploy): 1.4.1 (CI green), 1.4.2 (`vercel.json`, routing verified on the preview) and 1.4.4 (Neon migrated to `0001`, preview `/readyz` 200 with Postgres and Redis ok) done; 1.4.3 done (Neon and Upstash connected; `APP_ENV`, `JWT_SECRET`, `SCHEDULE_SECRET`, `DATABASE_URL`, `REDIS_URL`, `QDRANT_REQUIRED` set for Preview and Production; Qdrant deferred, D-021, vector store to be decided before PR 4.2); 1.4.5 (first production deploy after the PR is reviewed and merged) follows. PR 1.3 is merged (#4).
+- PR 1.4 (CI and first Vercel deploy): 1.4.1 (CI green), 1.4.2 (`vercel.json`, routing verified on the preview) and 1.4.4 (Neon migrated to `0001`, preview `/readyz` 200 with Postgres and Redis ok) done; 1.4.3 done (Neon and Upstash connected; `APP_ENV`, `JWT_SECRET`, `SCHEDULE_SECRET`, `DATABASE_URL`, `REDIS_URL`, `QDRANT_REQUIRED` set for Preview and Production; Qdrant deferred, D-021, vector store to be decided before PR 4.2); 1.4.5 done (first production deploy and rollback drill, see Deploys). PR 1.4 is merged (#5); PR 1.3 is merged (#4). **Housekeeping still open:** revoke the "Protection Bypass for Automation" secret that `vercel curl` created; add the CI jobs as required status checks on the `main` ruleset; production is public with the fake provider, so do not share the URL until rate limits and the LLM budget are on (AGENTS §9.7).
 - PR 1.2 is merged (#3). One check is still open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
 - Deferred from the PR 1.2 review (nits): httpx timeouts are per phase, not a total deadline; the HTTP client is never closed and tokens of failed retried attempts are not costed; outcomes `error` and `aborted` are not in the AGENTS §3c list; a zero-cost `kind="parse"` log line is extra; an empty model stream still sends `final: answered`; the gateway reads its own `get_settings()` apart from the app `Settings`; the D-017 router rule lives only in this file.
 - PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- Finish PR 1.4 (1.4.3 to 1.4.5), then PR 2.1.
+- PR 2.1 (sources and the job queue), after the PR 1.4 housekeeping. Decide the vector store (pgvector or hosted) before PR 4.2.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -28,6 +28,7 @@
 ## Deploys
 | Date | Env | URL | Git sha | Smoke test |
 |---|---|---|---|---|
+| 2026-12-19 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-73cyxrkgh`) | 873bab0 | PASS: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `POST /v1/chat` streams `meta`, `token`, `final` (stub, fake provider, `verified: false`), bad body returns the error envelope, no warnings or errors in the last 15 min of logs. Citation, `not_found` and rate-limit checks are not applicable yet (PR 5.2, PR 6.1). Rollback drill done the same day: `vercel rollback` to `iitj-chatbot-gxff2cejw` (the previous production deployment), then forward to `iitj-chatbot-73cyxrkgh`; `/healthz` and `/readyz` were 200 again afterwards. |
 
 ## Decisions
 Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files, Affects.
