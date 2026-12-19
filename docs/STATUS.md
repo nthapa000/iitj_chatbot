@@ -188,3 +188,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** Postgres with pgvector on Neon or another free hosted vector store (needs a DESIGN §5, §9 contract change and an ADR; to be decided before PR 4.2); a free host running the Qdrant image (sleeps, may lose data).
 - **Files:** `backend/app/config.py`, `backend/app/shared/health.py`, `.env.example`, `backend/tests/shared/test_readiness.py`.
 - **Affects:** PR 4.2 must decide the vector store first, then set `QDRANT_REQUIRED=true` (or remove the flag).
+- **Open:** after PR 1.4, estimate the index size, write an ADR (pgvector on Neon vs a hosted vector store) and, if pgvector wins, open a `contract-change` PR (DESIGN §5, §9). Risk to check first: the index (DESIGN §3, about 1 GB) against Neon's free storage.
+
+### D-022 · PR 1.4 · by nthapa000
+- **Decision:** No new Makefile target for remote migrations. `make migrate` already uses `DATABASE_URL` from the environment, so the remote run is `read -rs DATABASE_URL; export DATABASE_URL; make migrate; unset DATABASE_URL` in Git Bash with the Neon unpooled URL (documented in DEPLOYMENT §6). Sub-task 1.4.4 therefore has no code change.
+- **Why:** simplest thing that works (AGENTS §0.8); avoids changing the frozen `Makefile`; the hidden prompt keeps the password out of history, files and chat.
+- **Alternatives:** a `migrate-remote` target that reads the URL (more code, same effect); running migrations from CI (needs a secret in GitHub; later).
+- **Files:** `docs/DEPLOYMENT.md`.

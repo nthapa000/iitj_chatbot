@@ -160,7 +160,7 @@ Every requirement and component, and the PRs that build it.
 | 1.4.1 | GitHub Actions: lint, backend tests (fake providers), gitleaks, frontend build | `ci: add lint, test, secret scan and build workflow` | green check on the PR | [ ] |
 | 1.4.2 | Vercel project with Services (web + api); `vercel dev` locally | `build(deploy): add vercel services config` | `vercel dev` serves both | [ ] |
 | 1.4.3 | Marketplace Neon and Upstash, env vars with `vercel env add` (you run it); Qdrant Cloud deferred (D-021) | `docs(deploy): record environments and variables` | `vercel env ls` shows the names in DEPLOYMENT §4b | [x] |
-| 1.4.4 | `make migrate` against a remote database; preview deploy; `/deploy-check pre preview` | `chore(deploy): add migrate target for remote databases` | preview `/readyz` is 200 | [ ] |
+| 1.4.4 | `make migrate` against a remote database (no new target, D-022); preview deploy; `/deploy-check pre preview` | `docs(deploy): document remote migrations` | preview `/readyz` is 200 | [ ] |
 | 1.4.5 | First production deploy (you run it); `/deploy-check post prod`; one rollback drill | `docs(deploy): record first production deploy` | smoke test passes; rolled back and forward once | [ ] |
 - **Done when:** P1 demo: a production URL streams a fake answer; you can explain preview vs production and roll back.
 

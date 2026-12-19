@@ -100,7 +100,14 @@ branch -> commits -> /pre-push -> push -> PR
 - Production deploys happen when `main` changes. If you prefer to promote by hand, turn off automatic production deploys and use `vercel promote <deployment-url>`.
 
 ## 6. Database migrations
-- Run them **before** the code that needs them goes live: `make migrate` with the target `DATABASE_URL` (PR 1.4 adds a target that reads it from your environment).
+- Run them **before** the code that needs them goes live: `make migrate` with the target `DATABASE_URL`. `make migrate` already reads `DATABASE_URL` from the environment (it wins over `.env`), so no separate remote target exists (D-022). Run it from **Git Bash** so the password never goes into the shell history or a file:
+  ```bash
+  read -rs -p "Neon unpooled URL: " DATABASE_URL && echo   # paste, press Enter; nothing is shown
+  export DATABASE_URL                                      # must start postgresql+psycopg://
+  make migrate                                             # alembic upgrade head against Neon
+  unset DATABASE_URL                                       # so later commands use your local .env again
+  ```
+  Use the **unpooled** (direct) Neon URL for migrations, the pooled one for the app. `make migrate` prints nothing (Alembic logging is not configured), so no error means success. To confirm, run `cd backend && uv run alembic current` with the same `DATABASE_URL` set: it prints `0001 (head)`. Running `make migrate` twice does nothing the second time.
 - **Expand, then contract:** first add tables or nullable columns and deploy; remove or rename old ones in a later PR. Then any deployment you roll back to still works with the database.
 - Never edit an applied migration; write a new one.
 - Neon can create a database branch per preview deployment; enable it in the integration so previews never touch production data.
