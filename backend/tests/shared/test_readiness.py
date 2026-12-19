@@ -111,3 +111,9 @@ def test_slow_check_logs_a_timeout(monkeypatch, caplog) -> None:
 
     record = next(r for r in caplog.records if r.name == "askiitj.health")
     assert record.error_type == "TimeoutError"
+
+
+# A first connection to a remote store (TLS, sleeping database, distance) takes seconds,
+# so readiness must wait longer than the request-path timeouts (D-024).
+def test_readiness_timeouts_allow_a_slow_first_connection() -> None:
+    assert all(seconds >= 5 for seconds in health.CHECK_TIMEOUT_SECONDS.values())

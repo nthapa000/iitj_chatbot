@@ -18,8 +18,10 @@ logger = logging.getLogger("askiitj.health")
 
 Check = Callable[[], Awaitable[None]]
 
-# Seconds each dependency may take before it counts as down (DESIGN section 13).
-CHECK_TIMEOUT_SECONDS = {"postgres": 3.0, "qdrant": 2.0, "redis": 0.2}
+# Seconds each dependency may take before it counts as down. Readiness has its own, longer
+# limits: a first connection to a remote store takes seconds. The request-path timeouts of
+# DESIGN section 13 (Redis 200 ms, Postgres 3 s, Qdrant 2 s) apply to chat calls, not here (D-024).
+CHECK_TIMEOUT_SECONDS = {"postgres": 10.0, "qdrant": 10.0, "redis": 10.0}
 
 
 # Postgres is ready when a trivial query succeeds.

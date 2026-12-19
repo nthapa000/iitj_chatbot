@@ -191,6 +191,12 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Affects:** PR 4.2 must decide the vector store first, then set `QDRANT_REQUIRED=true` (or remove the flag).
 - **Open:** after PR 1.4, estimate the index size, write an ADR (pgvector on Neon vs a hosted vector store) and, if pgvector wins, open a `contract-change` PR (DESIGN §5, §9). Risk to check first: the index (DESIGN §3, about 1 GB) against Neon's free storage.
 
+### D-024 · PR 1.4 · by nthapa000
+- **Decision:** `/readyz` uses its own timeouts: 10 s for Postgres, Qdrant and Redis (was Postgres 3 s, Qdrant 2 s, Redis 200 ms). The DESIGN §13 values stay as the request-path timeouts for later PRs. Touches frozen `shared/health.py`; DESIGN §13 is not changed.
+- **Why:** the preview `/readyz` returned 503 with `TimeoutError` for Postgres and Redis (logs from D-023). A local probe with the same URLs showed both stores work but a first connection took 0.75 s (Redis) and 2.75 s (Postgres), above the old limits; from Vercel's US region it is slower.
+- **Alternatives:** move the Vercel function region next to Neon and Upstash (kept as a follow-up if requests are slow); loosen the §13 values themselves (they are for chat calls, tuned in PR 7.2).
+- **Files:** `backend/app/shared/health.py`, `backend/tests/shared/test_readiness.py`.
+
 ### D-023 · PR 1.4 · by nthapa000
 - **Decision:** `/readyz` logs a warning for each failing check with the check name and the error class name only (`TimeoutError`, `OperationalError`, ...), never the message. Touches frozen `shared/health.py`.
 - **Why:** the first preview `/readyz` returned 503 with Postgres and Redis down and no way to tell a wrong URL from a timeout; the response hides the error text on purpose (it can hold a password).
