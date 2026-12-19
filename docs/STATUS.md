@@ -13,13 +13,13 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 1.3 (Frontend shell): all 4 sub-tasks built (Vite app shell, SSE client, chat page, i18n en/hi with key-parity test, language switch, cohort chip placeholder); 21 vitest tests pass; waiting for your commit, push and the PR cycle. The Hindi text in `frontend/src/features/i18n/locales/hi.ts` was written by me: please read it.
+- PR 1.4 (CI and first Vercel deploy): 1.4.1 (CI workflow) and 1.4.2 (`vercel.json`) written; 1.4.3 done (Neon and Upstash connected; `APP_ENV`, `JWT_SECRET`, `SCHEDULE_SECRET`, `DATABASE_URL`, `REDIS_URL`, `QDRANT_REQUIRED` set for Preview and Production; Qdrant deferred, D-021, vector store to be decided before PR 4.2); 1.4.4 (remote `make migrate`, preview deploy) and 1.4.5 follow. PR 1.3 is merged (#4).
 - PR 1.2 is merged (#3). One check is still open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
 - Deferred from the PR 1.2 review (nits): httpx timeouts are per phase, not a total deadline; the HTTP client is never closed and tokens of failed retried attempts are not costed; outcomes `error` and `aborted` are not in the AGENTS §3c list; a zero-cost `kind="parse"` log line is extra; an empty model stream still sends `final: answered`; the gateway reads its own `get_settings()` apart from the app `Settings`; the D-017 router rule lives only in this file.
 - PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- PR 1.4 (CI and first deploy), after PR 1.3 is merged.
+- Finish PR 1.4 (1.4.3 to 1.4.5), then PR 2.1.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -181,3 +181,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** one sequential CI job (hides which part failed); two Vercel projects with CORS (kept as the fallback).
 - **Files:** `.github/workflows/ci.yml`, `frontend/.nvmrc`, `vercel.json`.
 - **Open check:** `vercel dev` could not run on this Windows machine: the CLI fails with `EPERM ... symlink` while installing builders (symlinks need Windows Developer Mode or an admin shell). The CLI did detect both services (`web` Vite, `api` FastAPI). The routing is verified for the first time on the preview deploy (1.4.4).
+
+### D-021 · PR 1.4 · by nthapa000
+- **Decision:** Qdrant is not set up for the first deploy. Qdrant Cloud's free tier needs a payment card and the owner will not add one. A new setting `QDRANT_REQUIRED` (default `true`) lets `/readyz` skip the Qdrant check; on Vercel it is set to `false` until retrieval exists. Touches frozen files `config.py`, `shared/health.py` and `.env.example` (one variable added, no rename; same pattern as D-011).
+- **Why:** nothing uses Qdrant before PR 4.2, and a required check would make `/readyz` return 503 on every deploy, failing `/deploy-check`.
+- **Alternatives:** Postgres with pgvector on Neon or another free hosted vector store (needs a DESIGN §5, §9 contract change and an ADR; to be decided before PR 4.2); a free host running the Qdrant image (sleeps, may lose data).
+- **Files:** `backend/app/config.py`, `backend/app/shared/health.py`, `.env.example`, `backend/tests/shared/test_readiness.py`.
+- **Affects:** PR 4.2 must decide the vector store first, then set `QDRANT_REQUIRED=true` (or remove the flag).
