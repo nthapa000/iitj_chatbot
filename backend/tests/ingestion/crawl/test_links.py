@@ -70,6 +70,15 @@ def test_page_with_the_login_marker_is_a_login_redirect():
     assert page_problem(html) is PageProblem.LOGIN
 
 
+# Every real page carries the marker in two hidden spans (found in the first crawl), so the
+# marker alone must not mean "login redirect": only a page with almost no other text does.
+def test_normal_page_with_the_hidden_marker_spans_is_not_a_login_redirect():
+    marker = "###147852369$$$_RedirectToLoginPage_%%%963258741!!!"
+    body = "<p>" + "Attendance rules for every programme. " * 20 + "</p>"
+    html = f'<html><title>Regs</title><span class="d-none">{marker}</span>{body}</html>'
+    assert page_problem(html) is None
+
+
 def test_ordinary_page_has_no_problem():
     html = (FIXTURES / "regulations_excerpt.html").read_text(encoding="utf-8")
     assert page_problem(html) is None

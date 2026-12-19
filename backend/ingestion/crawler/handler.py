@@ -17,7 +17,12 @@ from app.corpus.public import (
 )
 from ingestion.crawler.client import build_client
 from ingestion.crawler.fetcher import PoliteFetcher
-from ingestion.crawler.frontier import DEFAULT_MAX_URLS, CrawlReport, crawl_source
+from ingestion.crawler.frontier import (
+    DEFAULT_MAX_DEPTH,
+    DEFAULT_MAX_URLS,
+    CrawlReport,
+    crawl_source,
+)
 from ingestion.crawler.plans import Plan
 from ingestion.jobs import queue
 from ingestion.objectstore import LocalObjectStore
@@ -44,6 +49,7 @@ async def crawl_one_source(
     max_bytes: int,
     use_sitemap: bool = False,
     max_urls: int = DEFAULT_MAX_URLS,
+    max_depth: int = DEFAULT_MAX_DEPTH,
 ) -> CrawlReport:
     async with build_client() as client:
         fetcher = PoliteFetcher(
@@ -59,6 +65,7 @@ async def crawl_one_source(
             source,
             exclusions,
             max_urls=max_urls,
+            max_depth=max_depth,
             use_sitemap=use_sitemap,
         )
     await mark_crawled(engine, source.source_id)
