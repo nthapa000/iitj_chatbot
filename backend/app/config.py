@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://127.0.0.1:6333"
     qdrant_api_key: SecretStr = SecretStr("")
     qdrant_alias: str = "live"
+    # False lets a deploy run before retrieval exists (PR 4.2): /readyz then skips Qdrant.
+    qdrant_required: bool = True
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     blob_read_write_token: SecretStr = SecretStr("")
     blob_local_dir: str = "./data/blob"

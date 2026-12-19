@@ -61,6 +61,33 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
 9. For local runs with real providers, put keys in your own `.env` (never committed, never read by agents).
 10. Google sign-in (PR 6.1): create an OAuth client in Google Cloud, add the production and preview callback URLs, store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `vercel env add`.
 
+## 4b. First deploy: exactly which variables (PR 1.4.3)
+The first deploy serves the fake stub chat, so it needs only the stores and two real secrets. Every other variable in §14 keeps its safe default (`fake` providers). Add these to **Preview** and **Production** (names only here; you type the values):
+
+| Name | Value | Why |
+|---|---|---|
+| `APP_ENV` | `preview` / `production` | label in logs; the dev-secret guard also reads Vercel's own `VERCEL_ENV` |
+| `JWT_SECRET` | a new random string | the API **refuses to start** on Vercel while it is `dev-only-change-me` (D-015) |
+| `SCHEDULE_SECRET` | a different random string | same guard |
+| `DATABASE_URL` | Neon URL, **starting `postgresql+psycopg://`** | the app uses the URL as given and needs the psycopg 3 driver name |
+| `REDIS_URL` | Upstash URL (`rediss://...`) | `/readyz` pings it |
+| `QDRANT_REQUIRED` | `false` | no vector store yet (D-021); `/readyz` skips Qdrant. Set to `true` before PR 4.2 |
+| `QDRANT_URL`, `QDRANT_API_KEY` | not set for now | Qdrant Cloud's free tier needs a card; the vector store is decided before PR 4.2 |
+
+Do **not** set `VITE_API_URL` (empty means "same origin", which is what `vercel.json` gives), `LLM_PROVIDER` or any `LLM_*` key yet (rate limits and the daily budget come in PR 5.2.4; AGENTS §9.7).
+
+Steps (you run them; I never see values):
+1. Generate two secrets in Git Bash: `openssl rand -hex 32` (run it twice; copy each into the prompt below).
+2. Marketplace integrations. **Neon** injects `DATABASE_URL` as `postgresql://...`, which is the wrong scheme for us. When you connect it, choose a custom environment variable prefix (for example `NEON`) so its variables do not collide, then add our own `DATABASE_URL` yourself: the Neon connection string with `postgresql://` changed to `postgresql+psycopg://` (keep `?sslmode=require`). **Upstash** should inject `REDIS_URL`; if the name differs, add `REDIS_URL` yourself with the `rediss://` value.
+3. Add the variables, once per environment:
+   ```bash
+   vercel env add JWT_SECRET production
+   vercel env add JWT_SECRET preview
+   # repeat for each name in the table; when asked for a Git branch on preview, press Enter (all branches)
+   vercel env ls        # names only: check every row of the table is there for both environments
+   ```
+4. Never paste a value into chat, Git, a PR or a log. If one leaks, rotate it in the provider and `vercel env rm` / `vercel env add` it again.
+
 ## 5. Everyday flow
 ```
 branch -> commits -> /pre-push -> push -> PR
@@ -73,7 +100,14 @@ branch -> commits -> /pre-push -> push -> PR
 - Production deploys happen when `main` changes. If you prefer to promote by hand, turn off automatic production deploys and use `vercel promote <deployment-url>`.
 
 ## 6. Database migrations
-- Run them **before** the code that needs them goes live: `make migrate` with the target `DATABASE_URL` (PR 1.4 adds a target that reads it from your environment).
+- Run them **before** the code that needs them goes live: `make migrate` with the target `DATABASE_URL`. `make migrate` already reads `DATABASE_URL` from the environment (it wins over `.env`), so no separate remote target exists (D-022). Run it from **Git Bash** so the password never goes into the shell history or a file:
+  ```bash
+  read -rs -p "Neon unpooled URL: " DATABASE_URL && echo   # paste, press Enter; nothing is shown
+  export DATABASE_URL                                      # must start postgresql+psycopg://
+  make migrate                                             # alembic upgrade head against Neon
+  unset DATABASE_URL                                       # so later commands use your local .env again
+  ```
+  Use the **unpooled** (direct) Neon URL for migrations, the pooled one for the app. `make migrate` prints nothing (Alembic logging is not configured), so no error means success. To confirm, run `cd backend && uv run alembic current` with the same `DATABASE_URL` set: it prints `0001 (head)`. Running `make migrate` twice does nothing the second time.
 - **Expand, then contract:** first add tables or nullable columns and deploy; remove or rename old ones in a later PR. Then any deployment you roll back to still works with the database.
 - Never edit an applied migration; write a new one.
 - Neon can create a database branch per preview deployment; enable it in the integration so previews never touch production data.

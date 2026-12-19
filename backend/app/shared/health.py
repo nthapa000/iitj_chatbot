@@ -1,6 +1,7 @@
 """Readiness: can this instance reach Postgres, Qdrant and Redis right now?"""
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -13,11 +14,14 @@ from app.shared.errors import AppError, ErrorCode
 from app.shared.redis import get_redis
 
 router = APIRouter()
+logger = logging.getLogger("askiitj.health")
 
 Check = Callable[[], Awaitable[None]]
 
-# Seconds each dependency may take before it counts as down (DESIGN section 13).
-CHECK_TIMEOUT_SECONDS = {"postgres": 3.0, "qdrant": 2.0, "redis": 0.2}
+# Seconds each dependency may take before it counts as down. Readiness has its own, longer
+# limits: a first connection to a remote store takes seconds. The request-path timeouts of
+# DESIGN section 13 (Redis 200 ms, Postgres 3 s, Qdrant 2 s) apply to chat calls, not here (D-024).
+CHECK_TIMEOUT_SECONDS = {"postgres": 10.0, "qdrant": 10.0, "redis": 10.0}
 
 
 # Postgres is ready when a trivial query succeeds.
@@ -41,16 +45,23 @@ async def check_redis() -> None:
     await get_redis().ping()
 
 
-# The checks the endpoint runs; tests replace this dependency with fakes.
+# The checks the endpoint runs (Qdrant only if required); tests replace this dependency with fakes.
 def get_checks() -> dict[str, Check]:
-    return {"postgres": check_postgres, "qdrant": check_qdrant, "redis": check_redis}
+    checks: dict[str, Check] = {"postgres": check_postgres, "redis": check_redis}
+    if Settings().qdrant_required:
+        checks["qdrant"] = check_qdrant
+    return checks
 
 
 # Run one check within its timeout and return "ok" or "down" (never the error text).
+# The log gets the error type only: the message can contain a password or a host.
 async def run_check(name: str, check: Check) -> str:
     try:
         await asyncio.wait_for(check(), CHECK_TIMEOUT_SECONDS[name])
-    except Exception:
+    except Exception as error:
+        logger.warning(
+            "readiness check failed", extra={"check": name, "error_type": type(error).__name__}
+        )
         return "down"
     return "ok"
 

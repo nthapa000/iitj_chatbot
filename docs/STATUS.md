@@ -13,13 +13,13 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 1.3 (Frontend shell): all 4 sub-tasks built (Vite app shell, SSE client, chat page, i18n en/hi with key-parity test, language switch, cohort chip placeholder); 21 vitest tests pass; waiting for your commit, push and the PR cycle. The Hindi text in `frontend/src/features/i18n/locales/hi.ts` was written by me: please read it.
+- PR 1.4 (CI and first Vercel deploy): 1.4.1 (CI green), 1.4.2 (`vercel.json`, routing verified on the preview) and 1.4.4 (Neon migrated to `0001`, preview `/readyz` 200 with Postgres and Redis ok) done; 1.4.3 done (Neon and Upstash connected; `APP_ENV`, `JWT_SECRET`, `SCHEDULE_SECRET`, `DATABASE_URL`, `REDIS_URL`, `QDRANT_REQUIRED` set for Preview and Production; Qdrant deferred, D-021, vector store to be decided before PR 4.2); 1.4.5 (first production deploy after the PR is reviewed and merged) follows. PR 1.3 is merged (#4).
 - PR 1.2 is merged (#3). One check is still open: the manual real-model call (1.2.3) needs an API key (PR 0.1.3).
 - Deferred from the PR 1.2 review (nits): httpx timeouts are per phase, not a total deadline; the HTTP client is never closed and tokens of failed retried attempts are not costed; outcomes `error` and `aborted` are not in the AGENTS §3c list; a zero-cost `kind="parse"` log line is extra; an empty model stream still sends `final: answered`; the gateway reads its own `get_settings()` apart from the app `Settings`; the D-017 router rule lives only in this file.
 - PR 0.1: accounts (0.1.3) and the crawl permission question (0.1.4) are still open; 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- PR 1.4 (CI and first deploy), after PR 1.3 is merged.
+- Finish PR 1.4 (1.4.3 to 1.4.5), then PR 2.1.
 
 ## Blockers and open questions
 - DESIGN §21 Q1 crawl permission: **NEEDS DECISION** before any public launch (not a blocker for development).
@@ -174,3 +174,37 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 
 - **Note (PR 1.3.2):** `zod` added to `frontend/package.json` (DESIGN §5 lists it). On Windows, a bare `npx vitest run` from a Git Bash `/c/...` path can fail with "failed to find the current suite"; use `npm test` (or `make`), which works.
 - **Review of PR #4 (1.3):** fixed two Should-fix items: the client now accepts the `sources` event and ignores unknown event names; a stream that ends without `final` or `error` fails with `BAD_STREAM` instead of leaving the chat stuck. **Deferred nits:** `hi-Latn` is never sent as `lang` (until Hinglish detection); the "not verified" note shows for every non-verified status (revisit when `not_found` and `clarify` are real, PR 5.2); pin the Node version when CI is added (PR 1.4); the SSE parser ignores `:` comments and `id:`/`retry:` fields (fine for this API); the diagrams commit rode along in this PR.
+
+### D-020 · PR 1.4 · by nthapa000
+- **Decision:** First versions of two frozen files. `.github/workflows/ci.yml`: four parallel jobs (`lint`, `backend-tests`, `frontend`, `secrets`) on every PR and push to `main`, using the same `make` targets as local work, fake providers, no secrets and no Docker; Node pinned by `frontend/.nvmrc` (24). `vercel.json`: Vercel Services with `web` (root `frontend`, Vite, SPA catch-all to `/index.html`) and `api` (root `backend`, entrypoint `app.main:app`); top-level rewrites send `/v1/*`, `/healthz` and `/readyz` to `api` and everything else to `web`, so the browser uses one origin and needs no CORS (`VITE_API_URL` stays empty).
+- **Why:** PLAN 1.4.1 and 1.4.2; DEPLOYMENT §3 and §12 (Services is beta; fallback is two projects with CORS).
+- **Alternatives:** one sequential CI job (hides which part failed); two Vercel projects with CORS (kept as the fallback).
+- **Files:** `.github/workflows/ci.yml`, `frontend/.nvmrc`, `vercel.json`.
+- **Fix after the first CI run:** the `secrets` job failed with 403 "Resource not accessible by integration" (gitleaks-action lists the PR's commits); added `pull-requests: read` to the workflow permissions (still read only).
+- **Open check:** `vercel dev` could not run on this Windows machine: the CLI fails with `EPERM ... symlink` while installing builders (symlinks need Windows Developer Mode or an admin shell). The CLI did detect both services (`web` Vite, `api` FastAPI). The routing was verified on the preview deploy (1.4.4): `/` serves the web app, `/healthz` and `/readyz` reach the api (`/readyz` 200 with Postgres and Redis ok after D-024), an unknown `/v1/...` path returns the error envelope.
+
+### D-021 · PR 1.4 · by nthapa000
+- **Decision:** Qdrant is not set up for the first deploy. Qdrant Cloud's free tier needs a payment card and the owner will not add one. A new setting `QDRANT_REQUIRED` (default `true`) lets `/readyz` skip the Qdrant check; on Vercel it is set to `false` until retrieval exists. Touches frozen files `config.py`, `shared/health.py` and `.env.example` (one variable added, no rename; same pattern as D-011).
+- **Why:** nothing uses Qdrant before PR 4.2, and a required check would make `/readyz` return 503 on every deploy, failing `/deploy-check`.
+- **Alternatives:** Postgres with pgvector on Neon or another free hosted vector store (needs a DESIGN §5, §9 contract change and an ADR; to be decided before PR 4.2); a free host running the Qdrant image (sleeps, may lose data).
+- **Files:** `backend/app/config.py`, `backend/app/shared/health.py`, `.env.example`, `backend/tests/shared/test_readiness.py`.
+- **Affects:** PR 4.2 must decide the vector store first, then set `QDRANT_REQUIRED=true` (or remove the flag).
+- **Open:** after PR 1.4, estimate the index size, write an ADR (pgvector on Neon vs a hosted vector store) and, if pgvector wins, open a `contract-change` PR (DESIGN §5, §9). Risk to check first: the index (DESIGN §3, about 1 GB) against Neon's free storage.
+
+### D-024 · PR 1.4 · by nthapa000
+- **Decision:** `/readyz` uses its own timeouts: 10 s for Postgres, Qdrant and Redis (was Postgres 3 s, Qdrant 2 s, Redis 200 ms). The DESIGN §13 values stay as the request-path timeouts for later PRs. Touches frozen `shared/health.py`; DESIGN §13 is not changed.
+- **Why:** the preview `/readyz` returned 503 with `TimeoutError` for Postgres and Redis (logs from D-023). A local probe with the same URLs showed both stores work but a first connection took 0.75 s (Redis) and 2.75 s (Postgres), above the old limits; from Vercel's US region it is slower.
+- **Alternatives:** move the Vercel function region next to Neon and Upstash (kept as a follow-up if requests are slow); loosen the §13 values themselves (they are for chat calls, tuned in PR 7.2).
+- **Files:** `backend/app/shared/health.py`, `backend/tests/shared/test_readiness.py`.
+
+### D-023 · PR 1.4 · by nthapa000
+- **Decision:** `/readyz` logs a warning for each failing check with the check name and the error class name only (`TimeoutError`, `OperationalError`, ...), never the message. Touches frozen `shared/health.py`.
+- **Why:** the first preview `/readyz` returned 503 with Postgres and Redis down and no way to tell a wrong URL from a timeout; the response hides the error text on purpose (it can hold a password).
+- **Alternatives:** return the error text in the response (leaks secrets); guess and re-enter the variables.
+- **Files:** `backend/app/shared/health.py`, `backend/tests/shared/test_readiness.py`.
+
+### D-022 · PR 1.4 · by nthapa000
+- **Decision:** No new Makefile target for remote migrations. `make migrate` already uses `DATABASE_URL` from the environment, so the remote run is `read -rs DATABASE_URL; export DATABASE_URL; make migrate; unset DATABASE_URL` in Git Bash with the Neon unpooled URL (documented in DEPLOYMENT §6). Sub-task 1.4.4 therefore has no code change.
+- **Why:** simplest thing that works (AGENTS §0.8); avoids changing the frozen `Makefile`; the hidden prompt keeps the password out of history, files and chat.
+- **Alternatives:** a `migrate-remote` target that reads the URL (more code, same effect); running migrations from CI (needs a secret in GitHub; later).
+- **Files:** `docs/DEPLOYMENT.md`.

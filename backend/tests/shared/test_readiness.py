@@ -75,3 +75,45 @@ def test_readyz_lists_every_failing_dependency() -> None:
     response = make_client(postgres=refuses, redis=refuses).get("/readyz")
 
     assert response.json()["error"]["details"]["failing"] == ["postgres", "redis"]
+
+
+# By default Qdrant is a required dependency (local dev and later PRs).
+def test_get_checks_includes_qdrant_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("QDRANT_REQUIRED", raising=False)
+
+    assert set(health.get_checks()) == {"postgres", "qdrant", "redis"}
+
+
+# Before retrieval exists (PR 4.2) a deploy may run without Qdrant: the check is skipped.
+def test_get_checks_skips_qdrant_when_it_is_not_required(monkeypatch) -> None:
+    monkeypatch.setenv("QDRANT_REQUIRED", "false")
+
+    assert set(health.get_checks()) == {"postgres", "redis"}
+
+
+# A failing check is logged with its error type only, so an operator can tell a timeout from
+# a refused connection without the secret-bearing message ever reaching a log.
+def test_failing_check_logs_the_error_type_but_not_the_message(caplog) -> None:
+    with caplog.at_level("WARNING", logger="askiitj.health"):
+        make_client(postgres=refuses).get("/readyz")
+
+    record = next(r for r in caplog.records if r.name == "askiitj.health")
+    assert record.check == "postgres"
+    assert record.error_type == "ConnectionError"
+    assert "hunter2" not in caplog.text
+
+
+# A check that times out is logged as a timeout.
+def test_slow_check_logs_a_timeout(monkeypatch, caplog) -> None:
+    monkeypatch.setitem(health.CHECK_TIMEOUT_SECONDS, "qdrant", 0.05)
+    with caplog.at_level("WARNING", logger="askiitj.health"):
+        make_client(qdrant=hangs).get("/readyz")
+
+    record = next(r for r in caplog.records if r.name == "askiitj.health")
+    assert record.error_type == "TimeoutError"
+
+
+# A first connection to a remote store (TLS, sleeping database, distance) takes seconds,
+# so readiness must wait longer than the request-path timeouts (D-024).
+def test_readiness_timeouts_allow_a_slow_first_connection() -> None:
+    assert all(seconds >= 5 for seconds in health.CHECK_TIMEOUT_SECONDS.values())
