@@ -391,3 +391,11 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Why:** an answer from the old guides would send students to the wrong client.
 - **Revisit:** if the owner adds the new instructions as a manual document, or the site publishes them, index that and drop this fallback.
 - **Files:** none.
+
+### D-043 · PR 2.2 · by nthapa000
+- **Decision (owner, 2026-12-22, from the PR 2.2 review):** the scheduled `full` plan stays capped at the crawler defaults (200 URLs per source, depth 2) until PR 2.6.7, when the worker runs in production. Until then a full crawl is a manual run of `scripts/crawl.py` with larger limits (`--max-urls 20000 --max-depth 5`), as in the first crawl. Coverage is checked with the link-closure scan and a gap fill by URL list, as in D-041.
+- **Why:** the handler passes no larger limits, and a job times out after `HANDLER_TIMEOUT_SECONDS` (1800), which allows about 1,800 URLs at 1 request a second. A full crawl of about 15,000 URLs takes about 14 hours, too long for a scheduled job. Giving `full` its own caps and a resumable job needs a worker change and probably `config.py` (frozen), so it belongs with PR 2.6.
+- **Alternatives:** give `full` larger caps and a longer timeout now (needs a `contract-change` PR and plan mode first; not chosen).
+- **Affects:** the weekly `crawl-full` schedule in `vercel.json` only re-checks the first 200 URLs per source; changed or retired pages deeper in the site are not seen by the schedule until 2.6.7.
+- **Files:** none.
+- **Also fixed in this review round:** a non-ASCII `Authorization` header on `POST /internal/schedules/{plan}` now answers 401 with the error envelope instead of a 500 (`ingestion/scheduler/routes.py`, test added).
