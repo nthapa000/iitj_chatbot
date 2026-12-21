@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from sqlalchemy import update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -190,3 +190,26 @@ async def upsert_sources(engine: AsyncEngine, entries: list[SourceEntry]) -> Non
     async with engine.begin() as connection:
         await connection.execute(statement)
         await connection.execute(disable_removed)
+
+
+# Read the enabled sources back from the database (the crawl plans and the crawler use these).
+async def enabled_sources(engine: AsyncEngine) -> list[SourceEntry]:
+    query = (
+        select(*(sources_table.c[name] for name in SourceEntry.model_fields))
+        .where(sources_table.c.enabled.is_(True))
+        .order_by(sources_table.c.source_id)
+    )
+    async with engine.connect() as connection:
+        rows = (await connection.execute(query)).mappings().all()
+    return [SourceEntry(**row) for row in rows]
+
+
+# Record that a source was crawled: the time, and that robots.txt was checked on the way.
+async def mark_crawled(engine: AsyncEngine, source_id: str) -> None:
+    statement = (
+        update(sources_table)
+        .where(sources_table.c.source_id == source_id)
+        .values(last_crawl_at=func.now(), robots_ok=True)
+    )
+    async with engine.begin() as connection:
+        await connection.execute(statement)

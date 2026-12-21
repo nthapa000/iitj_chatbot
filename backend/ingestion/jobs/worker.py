@@ -10,8 +10,9 @@ from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from app.config import DatabaseSettings
+from app.config import DatabaseSettings, Settings
 from app.shared.public import mask
+from ingestion.crawler.handler import crawl_handler_from_settings
 from ingestion.jobs import queue
 
 Handler = Callable[[queue.Job], Awaitable[None]]
@@ -23,8 +24,8 @@ HEARTBEAT_SECONDS = 30.0
 # Longest error text stored on a failed job.
 MAX_ERROR_CHARS = 500
 
-# Stage name to handler. Empty for now: PR 2.2 to 2.6 add crawl, parse, clean, chunk and index.
-HANDLERS: dict[str, Handler] = {}
+# Longest a handler may run; a stuck job then fails and is retried instead of blocking the worker.
+HANDLER_TIMEOUT_SECONDS = 1800.0
 
 
 # Keep touching a running job until the worker cancels this task.
@@ -36,7 +37,11 @@ async def keep_alive(engine: AsyncEngine, job_id: int, every_seconds: float) -> 
 
 # Run one claimed job with its handler and record done or failed (error text is masked).
 async def process(
-    engine: AsyncEngine, job: queue.Job, handlers: dict[str, Handler], heartbeat_seconds: float
+    engine: AsyncEngine,
+    job: queue.Job,
+    handlers: dict[str, Handler],
+    heartbeat_seconds: float,
+    handler_timeout_seconds: float,
 ) -> None:
     handler = handlers.get(job.stage)
     if handler is None:
@@ -44,7 +49,8 @@ async def process(
         return
     heartbeat = asyncio.create_task(keep_alive(engine, job.job_id, heartbeat_seconds))
     try:
-        await handler(job)
+        async with asyncio.timeout(handler_timeout_seconds):
+            await handler(job)
     except Exception as error:
         message = mask(f"{type(error).__name__}: {error}")[:MAX_ERROR_CHARS]
         await queue.fail(engine, job.job_id, message)
@@ -70,13 +76,14 @@ async def run_worker(
     *,
     poll_seconds: float = POLL_SECONDS,
     heartbeat_seconds: float = HEARTBEAT_SECONDS,
+    handler_timeout_seconds: float = HANDLER_TIMEOUT_SECONDS,
 ) -> None:
     while not stop.is_set():
         job = await queue.claim(engine)
         if job is None:
             await sleep_unless_stopped(stop, poll_seconds)
             continue
-        await process(engine, job, handlers, heartbeat_seconds)
+        await process(engine, job, handlers, heartbeat_seconds, handler_timeout_seconds)
 
 
 # Start the worker against DATABASE_URL and turn SIGTERM and Ctrl+C into a stop request.
@@ -89,7 +96,9 @@ async def main() -> None:
     for signal_number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signal_number, lambda *_: loop.call_soon_threadsafe(stop.set))
     try:
-        await run_worker(engine, HANDLERS, stop)
+        # The crawl stage is registered here; PR 2.3 to 2.6 add parse, clean, chunk and index.
+        handlers = {"crawl": crawl_handler_from_settings(engine, Settings())}
+        await run_worker(engine, handlers, stop)
     finally:
         await engine.dispose()
 

@@ -1,0 +1,93 @@
+{
+  "set": "OCR route for PDFs (C2 Parser): bulk on the college GPU, updates through the MinerU API",
+  "diagrams": [
+    {
+      "file": "01-ocr-route-big-picture",
+      "title": "How a PDF gets read: bulk once, then MinerU",
+      "subtitle": "Crawler and raw files are built (PR 2.2); the rest is planned for PR 2.3 (D-037)",
+      "nodes": [
+        { "id": "crawler", "label": "Crawler", "sub": "C1, saves every new file", "kind": "job", "row": 0, "col": 0 },
+        { "id": "files", "label": "Raw files", "sub": "PDF bytes saved by fingerprint", "kind": "store", "row": 0, "col": 1 },
+        { "id": "when", "label": "Bulk or new?", "kind": "decision", "row": 0, "col": 2 },
+        { "id": "gpu", "label": "College GPU server", "sub": "layout OCR model over every stored PDF, once", "kind": "external", "row": 0, "col": 3, "planned": true },
+        { "id": "mineru", "label": "MinerU API", "sub": "every new or changed PDF after launch", "kind": "external", "row": 1, "col": 3, "planned": true },
+        { "id": "check", "label": "Numbers match?", "kind": "decision", "row": 0, "col": 4 },
+        { "id": "tree", "label": "Document tree", "sub": "headings, tables, page, bbox; then chunking (PR 2.5)", "kind": "data", "row": 0, "col": 5, "planned": true },
+        { "id": "review", "label": "Wait in needs_review", "sub": "not shown to students until checked", "kind": "data", "row": 1, "col": 5, "planned": true },
+        { "id": "pymupdf", "label": "PyMuPDF text layer", "sub": "free: checks OCR numbers; fallback when the API is down", "kind": "service", "row": 2, "col": 4, "planned": true },
+        { "id": "note", "label": "HTML pages", "sub": "keep our own HTML parser; moving them to MinerU is still open.", "kind": "note", "row": 2, "col": 0, "w": 2 }
+      ],
+      "groups": [
+        { "label": "OCR readers", "members": ["gpu", "mineru"], "color": "orange" }
+      ],
+      "edges": [
+        { "from": "crawler", "to": "files", "label": "saves PDF" },
+        { "from": "files", "to": "when" },
+        { "from": "when", "to": "gpu", "label": "first bulk run" },
+        { "from": "when", "to": "mineru", "label": "new after launch", "sides": ["bottom", "left"] },
+        { "from": "gpu", "to": "check" },
+        { "from": "mineru", "to": "check", "sides": ["right", "bottom"] },
+        { "from": "pymupdf", "to": "check", "dashed": true },
+        { "from": "check", "to": "tree", "label": "yes" },
+        { "from": "check", "to": "review", "label": "no" }
+      ]
+    },
+    {
+      "file": "02-bulk-gpu-run",
+      "title": "The one-time bulk run on the college GPU",
+      "subtitle": "Design, not built yet: PR 2.3.4 picks the model, 2.3.5 and 2.3.6 build the run",
+      "nodes": [
+        { "id": "files", "label": "Raw files", "sub": "every stored PDF; 6,099 pages so far", "kind": "store", "row": 0, "col": 0 },
+        { "id": "copy", "label": "Copy PDFs to server", "sub": "public documents only", "kind": "job", "row": 0, "col": 1, "planned": true },
+        { "id": "model", "label": "Layout OCR model", "sub": "MinerU open model or the comparison winner; two A30 GPUs", "kind": "ai", "row": 0, "col": 2, "planned": true },
+        { "id": "out", "label": "Output per file", "sub": "Markdown, HTML tables, page and bbox per block", "kind": "data", "row": 0, "col": 3, "planned": true },
+        { "id": "keep", "label": "Store output once", "sub": "by fingerprint, model and version; never re-run", "kind": "store", "row": 1, "col": 3, "planned": true },
+        { "id": "import", "label": "Import into tree", "sub": "same document tree as every other reader", "kind": "service", "row": 1, "col": 2, "planned": true },
+        { "id": "check", "label": "Numbers match?", "kind": "decision", "row": 1, "col": 1 },
+        { "id": "ready", "label": "Ready for chunking", "sub": "version marked parsed", "kind": "data", "row": 1, "col": 0, "planned": true },
+        { "id": "review", "label": "Wait in needs_review", "sub": "not shown to students until checked", "kind": "data", "row": 2, "col": 1, "planned": true },
+        { "id": "note", "label": "Pick the model first", "sub": "Compare 5 options on about 15 PDFs, then write the ADR (PR 2.3.4).", "kind": "note", "row": 2, "col": 2, "w": 2 }
+      ],
+      "edges": [
+        { "from": "files", "to": "copy" },
+        { "from": "copy", "to": "model" },
+        { "from": "model", "to": "out" },
+        { "from": "out", "to": "keep" },
+        { "from": "keep", "to": "import" },
+        { "from": "import", "to": "check" },
+        { "from": "check", "to": "ready", "label": "yes" },
+        { "from": "check", "to": "review", "label": "no" }
+      ]
+    },
+    {
+      "file": "03-new-pdfs-mineru-api",
+      "title": "New PDFs after launch: the MinerU API",
+      "subtitle": "Design, not built yet (PR 2.3.7); one manual test on 19 Dec 2026 read the bank notice correctly",
+      "nodes": [
+        { "id": "crawl", "label": "Scheduled crawl", "sub": "notices every 15 min", "kind": "job", "row": 0, "col": 0 },
+        { "id": "pdf", "label": "New or changed PDF", "sub": "new fingerprint, parse job queued", "kind": "data", "row": 0, "col": 1 },
+        { "id": "upload", "label": "Upload stored bytes", "sub": "to a pre-signed link, not the website URL", "kind": "service", "row": 0, "col": 2, "planned": true },
+        { "id": "api", "label": "MinerU API", "sub": "vlm model, OCR and tables on; token lasts 90 days", "kind": "external", "row": 0, "col": 3, "planned": true },
+        { "id": "ok", "label": "Done in time?", "kind": "decision", "row": 0, "col": 4 },
+        { "id": "later", "label": "Wait for GPU batch", "sub": "API down, quota used or token expired", "kind": "data", "row": 0, "col": 5, "planned": true },
+        { "id": "get", "label": "Download result", "sub": "Markdown, tables, page, bbox; saved once", "kind": "service", "row": 1, "col": 4, "planned": true },
+        { "id": "import", "label": "Import into tree", "sub": "same tree as the bulk run", "kind": "service", "row": 1, "col": 3, "planned": true },
+        { "id": "check", "label": "Numbers match?", "kind": "decision", "row": 1, "col": 2 },
+        { "id": "ready", "label": "Ready for chunking", "sub": "searchable after indexing", "kind": "data", "row": 1, "col": 1, "planned": true },
+        { "id": "review", "label": "Wait in needs_review", "sub": "a person checks it", "kind": "data", "row": 2, "col": 2, "planned": true }
+      ],
+      "edges": [
+        { "from": "crawl", "to": "pdf" },
+        { "from": "pdf", "to": "upload" },
+        { "from": "upload", "to": "api" },
+        { "from": "api", "to": "ok", "label": "poll" },
+        { "from": "ok", "to": "later", "label": "no" },
+        { "from": "ok", "to": "get", "label": "yes", "sides": ["bottom", "top"] },
+        { "from": "get", "to": "import" },
+        { "from": "import", "to": "check" },
+        { "from": "check", "to": "ready", "label": "yes" },
+        { "from": "check", "to": "review", "label": "no" }
+      ]
+    }
+  ]
+}

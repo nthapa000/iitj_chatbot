@@ -13,6 +13,12 @@
     { "source": "/v1/(.*)", "destination": { "service": "api" } },
     { "source": "/healthz", "destination": { "service": "api" } },
     { "source": "/readyz", "destination": { "service": "api" } },
+    { "source": "/internal/(.*)", "destination": { "service": "api" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
-  ]
+  ],
+  "schedules": {
+    "crawl-notices": { "schedule": "*/15 * * * *", "path": "/internal/schedules/notices" },
+    "crawl-pages": { "schedule": "0 1 * * *", "path": "/internal/schedules/pages" },
+    "crawl-full": { "schedule": "0 2 * * 0", "path": "/internal/schedules/full" }
+  }
 }
