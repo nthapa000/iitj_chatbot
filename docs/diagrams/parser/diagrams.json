@@ -1,0 +1,92 @@
+{
+  "set": "Parser (C2)",
+  "diagrams": [
+    {
+      "file": "01-parser-big-picture",
+      "title": "The parser: one saved file becomes one document tree",
+      "subtitle": "HTML and text PDFs are built (PR 2.3a); scans, Word and Excel wait for the OCR part (PR 2.3b)",
+      "nodes": [
+        { "id": "raw", "label": "Raw files", "sub": "saved by the crawler, named by sha256", "kind": "store", "row": 0, "col": 0 },
+        { "id": "job", "label": "Parse job", "sub": "queued when a new version is saved", "kind": "job", "row": 0, "col": 1 },
+        { "id": "handler", "label": "Parse handler", "sub": "reads the file, picks a parser (C2)", "kind": "service", "row": 0, "col": 2 },
+        { "id": "type", "label": "Which file type?", "kind": "decision", "row": 1, "col": 2 },
+        { "id": "html", "label": "HTML parser", "sub": "page body to blocks, hidden text dropped", "kind": "service", "row": 2, "col": 0 },
+        { "id": "pymupdf", "label": "PDF reader (PyMuPDF)", "sub": "PDFs that have a text layer", "kind": "service", "row": 2, "col": 2 },
+        { "id": "review", "label": "needs_review", "sub": "scan, Word or Excel: not read yet", "kind": "data", "row": 2, "col": 4 },
+        { "id": "ocr", "label": "Layout OCR", "sub": "MinerU API or college GPU", "kind": "ai", "row": 3, "col": 4, "planned": true },
+        { "id": "tree", "label": "Document tree", "sub": "headings, paragraphs, lists, tables", "kind": "data", "row": 3, "col": 2 },
+        { "id": "pg", "label": "Postgres record", "sub": "method, quality, pages, status", "kind": "store", "row": 4, "col": 1 },
+        { "id": "parsed", "label": "Parsed JSON file", "sub": "one per file and method", "kind": "store", "row": 4, "col": 2 },
+        { "id": "clean", "label": "Clean and label (C3)", "sub": "next stage", "kind": "service", "row": 4, "col": 3, "planned": true }
+      ],
+      "edges": [
+        { "from": "raw", "to": "job", "label": "new version" },
+        { "from": "job", "to": "handler", "label": "version id" },
+        { "from": "handler", "to": "type", "label": "file bytes" },
+        { "from": "type", "to": "html", "label": "HTML" },
+        { "from": "type", "to": "pymupdf", "label": "PDF with text" },
+        { "from": "type", "to": "review", "label": "scan, Word, Excel" },
+        { "from": "html", "to": "tree" },
+        { "from": "pymupdf", "to": "tree" },
+        { "from": "review", "to": "ocr", "label": "later", "dashed": true },
+        { "from": "ocr", "to": "tree", "dashed": true },
+        { "from": "tree", "to": "pg" },
+        { "from": "tree", "to": "parsed" },
+        { "from": "parsed", "to": "clean", "dashed": true }
+      ]
+    },
+    {
+      "file": "02-reading-a-text-pdf",
+      "title": "Inside the PDF reader: from a text PDF to blocks",
+      "subtitle": "Built in PR 2.3a; a guess from font sizes, so its quality is capped",
+      "nodes": [
+        { "id": "pdf", "label": "PDF bytes", "sub": "from the raw files", "kind": "data", "row": 0, "col": 0 },
+        { "id": "layer", "label": "Has a text layer?", "kind": "decision", "row": 0, "col": 1 },
+        { "id": "hidden", "label": "Drop hidden text", "sub": "white or under 2 pt, so no secret instructions", "kind": "service", "row": 0, "col": 2 },
+        { "id": "kruti", "label": "Fix old Hindi fonts", "sub": "Kruti Dev letters back to Unicode", "kind": "service", "row": 0, "col": 3 },
+        { "id": "review", "label": "needs_review", "sub": "scan waits for OCR", "kind": "data", "row": 1, "col": 0 },
+        { "id": "tables", "label": "Find ruled tables", "sub": "header row kept, carried to next page", "kind": "service", "row": 1, "col": 1 },
+        { "id": "paras", "label": "Group into paragraphs", "sub": "a big line gap starts a new one", "kind": "service", "row": 1, "col": 2 },
+        { "id": "heads", "label": "Spot headings and clauses", "sub": "font 15% bigger, or numbers like 6.3", "kind": "service", "row": 1, "col": 3 },
+        { "id": "tree", "label": "Document tree", "sub": "blocks sorted by page and position", "kind": "data", "row": 2, "col": 1 },
+        { "id": "note", "label": "Quality is at most 0.7", "sub": "OCR replaces this guess later", "kind": "note", "row": 2, "col": 2, "w": 2 }
+      ],
+      "edges": [
+        { "from": "pdf", "to": "layer" },
+        { "from": "layer", "to": "hidden", "label": "yes" },
+        { "from": "layer", "to": "review", "label": "no" },
+        { "from": "hidden", "to": "kruti" },
+        { "from": "kruti", "to": "heads", "label": "visible lines" },
+        { "from": "heads", "to": "paras" },
+        { "from": "paras", "to": "tables" },
+        { "from": "tables", "to": "tree" }
+      ]
+    },
+    {
+      "file": "03-tree-and-what-is-saved",
+      "title": "After reading: tidy, label, save, report",
+      "subtitle": "Built in PR 2.3a; the same steps run for every parser",
+      "nodes": [
+        { "id": "reader", "label": "Reader output", "sub": "blocks from HTML or PDF", "kind": "data", "row": 0, "col": 0 },
+        { "id": "tidy", "label": "Tidy the text", "sub": "join split words, fix 30thOctober", "kind": "service", "row": 0, "col": 1 },
+        { "id": "lang", "label": "Mark language", "sub": "Hindi if over half Devanagari, else en", "kind": "service", "row": 0, "col": 2 },
+        { "id": "tree", "label": "Document tree", "sub": "each block: type, page, box, language", "kind": "data", "row": 0, "col": 3 },
+        { "id": "review", "label": "needs_review", "sub": "error page, empty page, bad PDF, scan, Word", "kind": "data", "row": 1, "col": 1 },
+        { "id": "pg", "label": "Postgres record", "sub": "method, quality, pages, status", "kind": "store", "row": 1, "col": 2 },
+        { "id": "parsed", "label": "Parsed JSON file", "sub": "one file per sha256 and method", "kind": "store", "row": 1, "col": 3 },
+        { "id": "report", "label": "Parse report", "sub": "make parse-report: counts, worst 10 files", "kind": "job", "row": 2, "col": 2 },
+        { "id": "note", "label": "Run twice, same result", "sub": "same file name, same tree (G4)", "kind": "note", "row": 2, "col": 0, "w": 2 }
+      ],
+      "edges": [
+        { "from": "reader", "to": "tidy" },
+        { "from": "tidy", "to": "lang" },
+        { "from": "lang", "to": "tree" },
+        { "from": "reader", "to": "review", "label": "cannot be used", "dashed": true },
+        { "from": "tree", "to": "parsed", "label": "saved once" },
+        { "from": "tree", "to": "pg", "label": "quality, flags" },
+        { "from": "review", "to": "pg", "label": "status" },
+        { "from": "pg", "to": "report", "label": "reads" }
+      ]
+    }
+  ]
+}
