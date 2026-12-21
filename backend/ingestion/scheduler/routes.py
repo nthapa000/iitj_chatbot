@@ -17,7 +17,8 @@ router = APIRouter(prefix="/internal")
 # Vercel sends its CRON_SECRET this way, so CRON_SECRET is set to the same value in Vercel.
 def require_schedule_secret(authorization: Annotated[str | None, Header()] = None) -> None:
     expected = f"Bearer {Settings().schedule_secret.get_secret_value()}"
-    if authorization is None or not hmac.compare_digest(authorization, expected):
+    # Compare bytes: compare_digest raises TypeError on a non-ASCII str, and that would be a 500.
+    if authorization is None or not hmac.compare_digest(authorization.encode(), expected.encode()):
         raise AppError(ErrorCode.UNAUTHENTICATED, "This route is only for the scheduler.")
 
 

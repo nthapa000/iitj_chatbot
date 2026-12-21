@@ -65,6 +65,16 @@ async def test_missing_or_wrong_secret_is_401_with_the_error_envelope_and_queues
     assert await count_jobs(engine) == 0
 
 
+async def test_non_ascii_authorization_header_is_401_not_a_server_error(client, engine):
+    # A caller can send any bytes; the check must answer 401 with the envelope, never crash.
+    response = await client.post(
+        "/internal/schedules/notices", headers={"Authorization": "Bearer é".encode()}
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "UNAUTHENTICATED"
+    assert await count_jobs(engine) == 0
+
+
 async def test_unknown_plan_is_a_validation_error(client):
     response = await client.post(
         "/internal/schedules/weekly", headers={"Authorization": f"Bearer {SECRET}"}
