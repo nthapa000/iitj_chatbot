@@ -2,7 +2,7 @@
 
 > Update at the end of every working session and every PR. Agents read this first (AGENTS.md §1). Decisions use the format below; architectural ones also get an ADR (`/adr`).
 
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 ## Done
 - PR 0.1.1: repo setup written (rules, commands, templates, docs, ADRs, empty layout). Awaiting the first commit.
@@ -13,6 +13,7 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
+- PR 2.3a (parser, branch `p2/2.3-parser`, nothing committed yet): 2.3.1, 2.3.2, 2.3.3, 2.3.9 and 2.3.10 are built and ticked in PLAN. Local run: all 33,754 parse jobs done (30,050 html, 2,981 pymupdf, 723 `needs_review`: 571 scans, 57 mostly scanned (D-048), 89 Word files, 6 empty pages); report and review of the worst 10 in `docs/evidence/parse-report.md`. The bulk MinerU run is with the server agent (pilot reported, see D-049).
 - PR 2.2 (crawler and scheduler, branch `p2/2.2-crawler`): all five sub-tasks built and ticked in PLAN; first crawl done (31,051 raw files, 2,505 PDFs), gap fill and completeness check done, evidence in `docs/evidence/first-crawl.md`. Decisions D-036 to D-042. Left: the PR cycle (rebase, `/pre-push`, push and open the PR, `/review-pr` and `/security-review` in a fresh session, merge). Before production: add `CRON_SECRET` in Vercel (same value as `SCHEDULE_SECRET`) so Vercel Schedules can call the protected route; the leftover queued `notices:academics-notices` job in the local database can be deleted.
 - PR 2.1 is merged (#7).
 - PR 1.4 (CI and first Vercel deploy): 1.4.1 (CI green), 1.4.2 (`vercel.json`, routing verified on the preview) and 1.4.4 (Neon migrated to `0001`, preview `/readyz` 200 with Postgres and Redis ok) done; 1.4.3 done (Neon and Upstash connected; `APP_ENV`, `JWT_SECRET`, `SCHEDULE_SECRET`, `DATABASE_URL`, `REDIS_URL`, `QDRANT_REQUIRED` set for Preview and Production; Qdrant deferred, D-021, vector store to be decided before PR 4.2); 1.4.5 done (first production deploy and rollback drill, see Deploys). PR 1.4 is merged (#5); PR 1.3 is merged (#4). **Housekeeping still open:** revoke the "Protection Bypass for Automation" secret that `vercel curl` created; add the CI jobs as required status checks on the `main` ruleset; production is public with the fake provider, so do not share the URL until rate limits and the LLM budget are on (AGENTS §9.7).
@@ -32,6 +33,7 @@
 | Date | Env | URL | Git sha | Smoke test |
 |---|---|---|---|---|
 | 2026-12-19 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-73cyxrkgh`) | 873bab0 | PASS: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `POST /v1/chat` streams `meta`, `token`, `final` (stub, fake provider, `verified: false`), bad body returns the error envelope, no warnings or errors in the last 15 min of logs. Citation, `not_found` and rate-limit checks are not applicable yet (PR 5.2, PR 6.1). Rollback drill done the same day: `vercel rollback` to `iitj-chatbot-gxff2cejw` (the previous production deployment), then forward to `iitj-chatbot-73cyxrkgh`; `/healthz` and `/readyz` were 200 again afterwards. |
+| 2026-12-21 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-knox98q91`, PR #8 merge) | 72efdeb | PASS: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `POST /v1/chat` streams `meta`, `token`, `final` (stub, fake provider), `POST /internal/schedules/notices` without secret is 401; `vercel schedules list` shows `crawl-notices`, `crawl-pages`, `crawl-full` active; no error logs in 15 minutes. Production had been in a rollback state since the PR 1.4.5 drill; the owner promoted `72efdeb` to end it. Still to do: run `crawl-notices` once and see 202 (checks `CRON_SECRET`). |
 
 ## Decisions
 Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files, Affects.
@@ -399,3 +401,42 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Affects:** the weekly `crawl-full` schedule in `vercel.json` only re-checks the first 200 URLs per source; changed or retired pages deeper in the site are not seen by the schedule until 2.6.7.
 - **Files:** none.
 - **Also fixed in this review round:** a non-ASCII `Authorization` header on `POST /internal/schedules/{plan}` now answers 401 with the error envelope instead of a 500 (`ingestion/scheduler/routes.py`, test added).
+
+### D-044 · PR 2.3 · by nthapa000
+- **Decision (owner, 2026-12-22):** PR 2.3 is built in two parts. **2.3a** (this branch): document tree and HTML parser (2.3.1), PyMuPDF helper pass (2.3.2), PyMuPDF fallback tree (2.3.3), text normalising and legacy Hindi fonts (2.3.9), a handler for the `parse` stage, and the parse report (2.3.10). Then a `contract-change` PR for the OCR choice (2.3.4), then **2.3b**: import of layout-OCR output (2.3.5), bulk GPU script (2.3.6), MinerU API client (2.3.7), number cross-check (2.3.8).
+- **Why:** 2.3a needs no OCR service, token or ssh job, so it can be finished, tested and run over the whole corpus now. The OCR parts need a contract change (DESIGN §5, §12, §20, `.env.example`), your MinerU token and a manual GPU run, which would keep one branch open for weeks. The 33,754 queued `parse` jobs also need a handler, or `make worker` fails them.
+- **Alternatives:** one PR with all 10 sub-tasks, in PLAN order (not chosen: long-lived branch, contract-change mixed with feature code).
+- **Files:** `docs/PLAN.md` (split note in PR 2.3).
+
+### D-045 · PR 2.3 · by nthapa000
+- **Decision (a `contract-change` commit, frozen files):** (1) Add `pymupdf<2` and `selectolax` to `backend/pyproject.toml` and `uv.lock`. (2) Add one blob key to DESIGN §9.4: `parsed/{sha256}.{method}.json`, the document tree of one file. (3) The tree stores **bbox as page fractions** `[x0, y0, x1, y1]` from 0 to 1, so PyMuPDF (points) and MinerU (0 to 1000) agree; DESIGN §9.1 `bbox float[4]` is unchanged. (4) No `trafilatura`: removing site boilerplate is PR 2.4.1 (line fingerprints); the HTML parser keeps the page body minus `nav`, `header`, `footer`, `script`, `style` and hidden elements.
+- **Why `pymupdf<2`:** version 2.3 of `pymupdf` pulls in `pymupdf-layout`, `pymupdf4llm`, `onnxruntime`, `numpy` and `networkx` (about 100 MB more, and a machine-learning runtime we do not want in the API bundle). The 1.28 line is the plain PDF engine we need, and `uv tree` shows no extras. **Licence note:** PyMuPDF is AGPL-3.0 (or a commercial licence). The repository is the product's source, so this is acceptable for now; revisit before any closed-source launch.
+- **Alternatives:** `pdfplumber` or `pypdf` (weaker tables and no font or bbox detail; not in DESIGN §5); `beautifulsoup4` instead of `selectolax` (slower on 28,000 pages; both are in DESIGN §5).
+- **Files:** `backend/pyproject.toml`, `backend/uv.lock`, `docs/DESIGN.md` §9.4.
+
+### D-046 · PR 2.3a · by nthapa000
+- **Decision:** the `parse` stage routes by file type. HTML goes to the DOM parser (method `html`, quality 1.0 when it has blocks). A PDF with a text layer goes to the PyMuPDF tree (method `pymupdf`, quality at most 0.7). A scan, a Word file, an error or login page, an empty page and a damaged PDF end as `needs_review` with a reason (`scan_waits_for_ocr`, `waits_for_layout_ocr`, `error_page`, `empty_page`, `unreadable_pdf`) and no tree. Every tree is normalised first (hyphenated line ends, glued ordinals such as `30thOctober`, spaces, language per block). The tree is stored at `parsed/{sha256}.{method}.json`; `document_versions` gets `parse_method`, `parse_quality`, `pages` and `stage_status.parse` (the crawl entry is kept).
+- **Why:** low-quality or missing text is flagged, never silently indexed (deck p37). The 0.7 cap keeps PyMuPDF trees below the OCR results that PR 2.3b adds. A damaged file is a result, not a retry, so it ends `needs_review`; only a missing version raises and is retried by the queue.
+- **Not done here:** the handler does not enqueue `clean` (PR 2.4).
+- **Also found in the full run:** reading raw files was the slow part (first open of each file, about 0.1 s, probably Windows Defender), so the run used 6 parallel drain processes. Parallel writers exposed a Windows race in `put_parsed` (one file reached by two URLs, same key, `PermissionError`); fixed with a private temporary name per write and a stress test (`test_many_writers_of_the_same_parsed_key_never_collide`). Reason `mostly_scanned` was added by D-048.
+- **Files:** `ingestion/parser/handler.py`, `ingestion/jobs/worker.py` (registers `parse`), `ingestion/objectstore.py` (accepts `parsed/` keys, `put_parsed`), `app/corpus/versions.py` and `public.py` (`get_version_file`, `record_parse`, `VersionFile`: new public functions, no existing signature changed), `scripts/parse_report.py`, `Makefile` (`parse-report`, frozen file, precedent D-033 and D-035).
+
+### D-047 · PR 2.3a · by nthapa000
+- **Decision:** old Hindi PDFs use Kruti Dev fonts, which draw Devanagari over Latin letter codes ("Hkkjrh;" is "भारतीय"). We convert them with our own small mapping table in `ingestion/parser/legacy_hindi.py`: per span, only when the span's font name contains "kruti", longest key first, then two fixes (the short `i` sign moves after its letter cluster, reph moves before it). ASCII digits stay as they are so numbers still match the source. Characters not in the table stay unchanged. Converted spans are counted in the tree flag `legacy_hindi_converted:N`. No new library, no model.
+- **Why:** 193 stored PDFs (about 8%) use these fonts, mostly for headings and table labels. The table was built and checked on real strings from the corpus (the tests hold them), for example the institute name and "वार्षिक प्रतिवेदन". Checked on three real PDFs: the title line comes out correct.
+- **Limits:** a few rare conjunct keys are not in the table; the bulk OCR pass of PR 2.3b replaces these text-layer results for scans and can be compared against them.
+- **Alternatives:** an LLM to repair gibberish (rejected: must be exact, AGENTS §3c); a Kruti Dev library (not in DESIGN §5).
+- **Files:** `ingestion/parser/legacy_hindi.py`, `ingestion/parser/pdf_helper.py`, `ingestion/parser/pdf_tree.py`.
+
+### D-048 · PR 2.3a · by nthapa000
+- **Finding (parse report review):** 79 of 3,038 PyMuPDF trees were mostly scanned (quality under 0.5, worst 0.02: 1 text page out of 38). They were marked `done`, but most of their pages were missing from the tree.
+- **Decision:** a PDF whose quality is at or below a floor of 0.35 (half or fewer of its pages have text, 0.7 x 0.5) ends `needs_review` with reason `mostly_scanned`, so it waits for MinerU like the pure scans. The floor itself counts: a 2-page PDF with one scanned page loses half its content. The floor is the constant `PDF_QUALITY_FLOOR` in `ingestion/parser/handler.py`, not in `config.py`, because `config.py` is frozen (same approach as the 0.7 cap in `pdf_tree.py`).
+- **Result:** re-ran the handler on the stored versions: 57 moved from `done` to `needs_review` (2,981 pymupdf trees remain; the lowest quality left is 0.37). The old tree files stay in `parsed/` and are not used. The MinerU zip is unchanged: it was built from the manifest, not from parse status.
+- **Alternative not taken:** leave them `done` and let chunking skip low quality (PR 2.5). It would hide the problem in a later stage.
+- **Tests:** `test_a_mostly_scanned_pdf_waits_for_ocr_instead_of_losing_pages`, `test_a_pdf_with_half_its_pages_scanned_waits_for_ocr`, `test_a_mostly_text_pdf_with_one_scanned_page_is_still_parsed`.
+
+### D-049 · PR 2.3a · by nthapa000
+- **MinerU pilot (server agent, 8 files, MinerU 3.4.5, pipeline backend, local only):** the runner command line matches 3.4.5; output per PDF is `_content_list.json`, `_content_list_v2.json`, `_middle.json`, `_model.json`, `.md`, `images/`, plus `_origin.pdf`, `_layout.pdf`, `_span.pdf` (we do not take the three PDFs back). Blocks carry `bbox` and `page_idx`; tables carry HTML. The default OCR language gives garbled Hindi ("हिए" for "लिए"); `-l devanagari` crashes until one old-format weights file is re-saved. About 40 s of startup per file makes the naive run 20 to 30 hours; a persistent server per GPU is tested first.
+- **Licences:** MinerU is Apache-2.0 with extra terms (credit MinerU if offering an online service; a commercial licence only above 100 million monthly users or USD 20 million monthly revenue). The model weights (`PDF-Extract-Kit-1.0`) are AGPL-3.0 per the model card: fine for internal parsing; we use outputs only and do not serve the models. To confirm with a lawyer before any public launch.
+- **Decisions given to the server agent:** re-save the one weights file after checking its sha256 (original kept); test Hindi and English with `-l devanagari`; test the persistent-server variant before the full run; no full run until the owner says go.
+- **Files:** none in the repo; the bundle and runner are in `C:\Users\NTC\Desktop\AI\mineru_bundle\`.
