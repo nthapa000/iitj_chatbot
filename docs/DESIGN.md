@@ -290,6 +290,7 @@ Redis is a performance layer, never the only copy (p69).
 
 ### 9.4 Vercel Blob
 - `raw/{sha256}.{ext}`: every fetched file, immutable.
+- `parsed/{sha256}.{method}.json`: the document tree of one file (C2), one per parse method; writing the same bytes with the same method gives the same key.
 - `snapshots/qdrant/{index_version}`: optional collection snapshots.
 - Private store; the API hands out short-lived access for the source viewer.
 

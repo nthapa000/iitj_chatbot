@@ -171,3 +171,54 @@ async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
                 {"doc_id": doc_id},
             )
     return NotFoundResult(count, retired)
+
+
+@dataclass
+class VersionFile:
+    """Where the raw bytes of a version are kept, for the stages after the crawl."""
+
+    sha256: str
+    raw_uri: str
+
+
+# Find the raw file of a version; None when the version or its file is unknown.
+async def get_version_file(engine: AsyncEngine, version_id: str) -> VersionFile | None:
+    async with engine.connect() as connection:
+        row = (
+            await connection.execute(
+                text("select sha256, raw_uri from document_versions where version_id = :id"),
+                {"id": version_id},
+            )
+        ).one_or_none()
+    return VersionFile(row.sha256, row.raw_uri) if row and row.raw_uri else None
+
+
+# Record the parse result: method, quality and pages (when known) and the parse stage status.
+async def record_parse(
+    engine: AsyncEngine,
+    version_id: str,
+    *,
+    stage: dict,
+    method: str | None = None,
+    quality: float | None = None,
+    pages: int | None = None,
+) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                """
+                update document_versions
+                set parse_method = :method, parse_quality = :quality, pages = :pages,
+                    stage_status = stage_status
+                        || jsonb_build_object('parse', cast(:stage as jsonb))
+                where version_id = :id
+                """
+            ),
+            {
+                "id": version_id,
+                "method": method,
+                "quality": quality,
+                "pages": pages,
+                "stage": json.dumps(stage),
+            },
+        )
