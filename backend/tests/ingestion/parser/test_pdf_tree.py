@@ -1,0 +1,112 @@
+"""Tests for the PyMuPDF fallback tree: headings, clause numbers, tables with carried headers."""
+
+import pymupdf
+from pdf_builders import BLACK, build_pdf
+
+from ingestion.parser.pdf_tree import parse_pdf_with_pymupdf
+
+BODY = 11
+
+
+def test_big_font_lines_become_headings_and_the_rest_become_paragraphs():
+    data = build_pdf(
+        [
+            [
+                ("Academic Regulations", 20, BLACK),
+                ("Each academic year has two semesters.", BODY, BLACK),
+            ]
+        ]
+    )
+    tree = parse_pdf_with_pymupdf(data)
+    assert [(block.type, block.text) for block in tree.blocks] == [
+        ("heading", "Academic Regulations"),
+        ("para", "Each academic year has two semesters."),
+    ]
+    assert tree.blocks[0].level == 1
+
+
+def test_numbered_clauses_each_start_a_new_block_with_the_clause_number_kept():
+    lines = [
+        ("4.1 Academic Load", BODY, BLACK),
+        ("A student takes at most 24 credits.", BODY, BLACK),
+        ("4.2 Calculation of Credits", BODY, BLACK),
+        ("One lecture hour is one credit.", BODY, BLACK),
+    ]
+    tree = parse_pdf_with_pymupdf(build_pdf([lines]))
+    starts = [block.text.split()[0] for block in tree.blocks]
+    assert starts == ["4.1", "4.2"]
+    assert "at most 24 credits" in tree.blocks[0].text
+
+
+def test_every_block_has_its_page_and_a_box_in_page_fractions():
+    page_one = [("Page one text", BODY, BLACK)]
+    page_two = [("Page two text", BODY, BLACK)]
+    tree = parse_pdf_with_pymupdf(build_pdf([page_one, page_two]))
+    assert [block.page for block in tree.blocks] == [1, 2]
+    for block in tree.blocks:
+        assert len(block.bbox) == 4
+        assert all(0 <= value <= 1 for value in block.bbox)
+    assert tree.pages == 2
+
+
+def test_quality_is_capped_so_the_tree_is_replaced_when_layout_ocr_arrives():
+    tree = parse_pdf_with_pymupdf(build_pdf([[("Some text on the page", BODY, BLACK)]]))
+    assert tree.method == "pymupdf"
+    assert 0 < tree.quality <= 0.7
+
+
+def test_hidden_text_is_not_in_the_tree_and_is_flagged():
+    data = build_pdf([[("Visible text", BODY, BLACK), ("Secret instruction", BODY, (1, 1, 1))]])
+    tree = parse_pdf_with_pymupdf(data)
+    assert "Secret instruction" not in " ".join(block.text for block in tree.blocks)
+    assert "hidden_pdf:1" in tree.flags
+
+
+def _table_pdf(rows_per_page: list[list[list[str]]]) -> bytes:
+    """A PDF with one ruled table per page; only the first page has the header row."""
+    document = pymupdf.open()
+    for rows in rows_per_page:
+        page = document.new_page()
+        left, top, width, height = 72, 100, 200, 24
+        for row_index, row in enumerate(rows):
+            for column, cell in enumerate(row):
+                rect = pymupdf.Rect(
+                    left + column * width,
+                    top + row_index * height,
+                    left + (column + 1) * width,
+                    top + (row_index + 1) * height,
+                )
+                page.draw_rect(rect, color=(0, 0, 0), width=0.8)
+                page.insert_text((rect.x0 + 4, rect.y1 - 7), cell, fontsize=BODY)
+    return document.tobytes()
+
+
+def test_a_ruled_fee_table_gives_rows_with_the_header_row_marked():
+    data = _table_pdf([[["Fee head", "Amount"], ["Tuition fee", "1,25,000"], ["Hostel", "12,000"]]])
+    tree = parse_pdf_with_pymupdf(data)
+    table = next(block for block in tree.blocks if block.type == "table")
+    assert table.rows[0] == ["Fee head", "Amount"]
+    assert table.rows[1] == ["Tuition fee", "1,25,000"]
+    assert table.header_rows == 1
+
+
+def test_a_table_that_continues_on_page_two_keeps_the_header_names():
+    data = _table_pdf(
+        [
+            [["Fee head", "Amount"], ["Tuition fee", "1,25,000"]],
+            [["Hostel", "12,000"], ["Mess", "30,000"]],
+        ]
+    )
+    tree = parse_pdf_with_pymupdf(data)
+    tables = [block for block in tree.blocks if block.type == "table"]
+    assert [table.page for table in tables] == [1, 2]
+    assert tables[1].rows[0] == ["Fee head", "Amount"]
+    assert tables[1].rows[1] == ["Hostel", "12,000"]
+    assert tables[1].header_rows == 1
+
+
+def test_text_inside_a_table_is_not_repeated_as_paragraphs():
+    data = _table_pdf([[["Fee head", "Amount"], ["Tuition fee", "1,25,000"]]])
+    tree = parse_pdf_with_pymupdf(data)
+    paragraphs = " ".join(block.text for block in tree.blocks if block.type == "para")
+    assert "Tuition fee" not in paragraphs
