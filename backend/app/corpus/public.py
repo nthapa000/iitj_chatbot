@@ -12,15 +12,25 @@ from app.corpus.sources import (
     mark_crawled,
     upsert_sources,
 )
-from app.corpus.versions import FetchedFile, get_crawl_state, record_fetch, record_not_found
+from app.corpus.versions import (
+    FetchedFile,
+    VersionFile,
+    get_crawl_state,
+    get_version_file,
+    record_fetch,
+    record_not_found,
+    record_parse,
+)
 
 __all__ = [
     "ContactOffice",
     "Exclusions",
     "FetchedFile",
     "SourceEntry",
+    "VersionFile",
     "check_allowed_url",
     "get_crawl_state",
+    "get_version_file",
     "load_contacts",
     "load_exclusions",
     "enabled_sources",
@@ -28,5 +38,6 @@ __all__ = [
     "mark_crawled",
     "record_fetch",
     "record_not_found",
+    "record_parse",
     "upsert_sources",
 ]

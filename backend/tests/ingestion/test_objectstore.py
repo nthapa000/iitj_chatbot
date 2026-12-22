@@ -73,3 +73,15 @@ def test_get_of_a_missing_key_raises_file_not_found(tmp_path) -> None:
     assert not store.exists(key)
     with pytest.raises(FileNotFoundError):
         store.get(key)
+
+
+def test_many_writers_of_the_same_parsed_key_never_collide(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = LocalObjectStore(tmp_path)
+    sha = "a" * 64
+    # The same file at two URLs gives one key; eight writers repeat the write 40 times each.
+    with ThreadPoolExecutor(8) as pool:
+        keys = list(pool.map(lambda _: store.put_parsed(b"{}", sha, "html"), range(320)))
+    assert set(keys) == {f"parsed/{sha}.html.json"}
+    assert [path.name for path in (tmp_path / "parsed").iterdir()] == [f"{sha}.html.json"]

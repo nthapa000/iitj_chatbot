@@ -14,6 +14,7 @@ from app.config import DatabaseSettings, Settings
 from app.shared.public import mask
 from ingestion.crawler.handler import crawl_handler_from_settings
 from ingestion.jobs import queue
+from ingestion.parser.handler import parse_handler_from_settings
 
 Handler = Callable[[queue.Job], Awaitable[None]]
 
@@ -96,8 +97,12 @@ async def main() -> None:
     for signal_number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signal_number, lambda *_: loop.call_soon_threadsafe(stop.set))
     try:
-        # The crawl stage is registered here; PR 2.3 to 2.6 add parse, clean, chunk and index.
-        handlers = {"crawl": crawl_handler_from_settings(engine, Settings())}
+        # Crawl and parse are registered here; PR 2.4 to 2.6 add clean, chunk and index.
+        settings = Settings()
+        handlers = {
+            "crawl": crawl_handler_from_settings(engine, settings),
+            "parse": parse_handler_from_settings(engine, settings),
+        }
         await run_worker(engine, handlers, stop)
     finally:
         await engine.dispose()

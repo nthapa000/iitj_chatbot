@@ -6,10 +6,13 @@ Only the local-folder store exists for now; the Vercel Blob store arrives in PR 
 import hashlib
 import os
 import re
+import uuid
 from pathlib import Path
 
-# A stored key is "raw/<64 hex characters>.<extension>"; nothing else is read or written.
-KEY_PATTERN = re.compile(r"^raw/[0-9a-f]{64}\.[a-z0-9]{1,8}$")
+# A stored key is "raw/<sha256>.<extension>" or "parsed/<sha256>.<method>.json"; nothing else.
+KEY_PATTERN = re.compile(
+    r"^(raw/[0-9a-f]{64}\.[a-z0-9]{1,8}|parsed/[0-9a-f]{64}\.[a-z0-9_]{1,16}\.json)$"
+)
 EXTENSION_PATTERN = re.compile(r"^[a-z0-9]{1,8}$")
 
 
@@ -33,6 +36,23 @@ class LocalObjectStore:
         temporary = path.with_suffix(path.suffix + ".tmp")
         temporary.write_bytes(data)
         os.replace(temporary, path)
+        return key
+
+    # Store the parsed tree of a raw file; the same file and method always give the same key.
+    def put_parsed(self, data: bytes, sha256: str, method: str) -> str:
+        key = f"parsed/{sha256}.{method}.json"
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # A private temporary name: the same file at two URLs is written by two workers at once.
+        temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+        temporary.write_bytes(data)
+        try:
+            os.replace(temporary, path)
+        except PermissionError:
+            # Windows refuses while another writer replaces the same key: theirs is the same file.
+            temporary.unlink(missing_ok=True)
+            if not path.exists():
+                raise
         return key
 
     # Read the bytes stored under a key.
