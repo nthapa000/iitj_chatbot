@@ -10,6 +10,11 @@ def test_a_word_split_by_a_hyphen_at_a_line_end_is_joined():
     )
 
 
+def test_a_hyphen_after_a_number_is_kept_so_amounts_and_clauses_stay_exact():
+    assert normalise_text("Rs. 5000- only") == "Rs. 5000- only"
+    assert normalise_text("Clause 6.3- shall apply") == "Clause 6.3- shall apply"
+
+
 def test_a_real_hyphen_before_and_or_to_is_kept():
     assert normalise_text("pre- and post-registration") == "pre- and post-registration"
 

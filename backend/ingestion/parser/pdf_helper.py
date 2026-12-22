@@ -84,6 +84,19 @@ def _is_hidden_span(span: dict) -> bool:
     return span["color"] == WHITE_COLOUR or span["size"] < MIN_VISIBLE_FONT_SIZE
 
 
+# The text of a table cell without hidden spans; `extracted` is returned when nothing is hidden.
+def visible_cell_text(page: pymupdf.Page, cell: tuple, extracted: str) -> str:
+    raw_lines = [
+        line
+        for block in page.get_text("dict", clip=pymupdf.Rect(cell))["blocks"]
+        for line in block.get("lines", [])
+    ]
+    if not any(_is_hidden_span(span) for line in raw_lines for span in line["spans"]):
+        return extracted
+    visible = [[span for span in line["spans"] if not _is_hidden_span(span)] for line in raw_lines]
+    return " ".join(text.strip() for text in (line_text(spans)[0] for spans in visible)).strip()
+
+
 # Join the spans of one line; spans in a Kruti Dev font become Unicode. Returns text and count.
 def line_text(spans: list[dict]) -> tuple[str, int]:
     pieces, converted = [], 0

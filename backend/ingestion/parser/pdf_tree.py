@@ -9,7 +9,7 @@ import statistics
 import pymupdf
 
 from ingestion.parser.language import detect_language
-from ingestion.parser.pdf_helper import Line, read_pdf_facts
+from ingestion.parser.pdf_helper import Line, read_pdf_facts, visible_cell_text
 from ingestion.parser.tree import Block, DocumentTree
 
 PYMUPDF_QUALITY_CAP = 0.7
@@ -42,7 +42,7 @@ def _table_blocks(data: bytes) -> list[Block]:
     blocks: list[Block] = []
     for page in document:
         for table in page.find_tables().tables:
-            rows = [[cell or "" for cell in row] for row in table.extract()]
+            rows = _visible_rows(page, table)
             rows = [row for row in rows if any(cell.strip() for cell in row)]
             if not rows:
                 continue
@@ -52,6 +52,17 @@ def _table_blocks(data: bytes) -> list[Block]:
             block = Block(type="table", rows=rows, header_rows=1, page=page.number + 1, bbox=bbox)
             blocks.append(_with_carried_header(block, blocks[-1] if blocks else None))
     return blocks
+
+
+# The cell texts of one table, with white and tiny text removed like everywhere else (AGENTS §3).
+def _visible_rows(page: pymupdf.Page, table) -> list[list[str]]:
+    rows = []
+    for row, extracted in zip(table.rows, table.extract(), strict=True):
+        cells = []
+        for cell, text in zip(row.cells, extracted, strict=True):
+            cells.append(visible_cell_text(page, cell, text or "") if cell else (text or ""))
+        rows.append(cells)
+    return rows
 
 
 # A table at the top of the next page with the same columns but no header repeats the old header.

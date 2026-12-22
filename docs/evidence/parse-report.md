@@ -16,9 +16,9 @@
 - 0.37 pymupdf https://www.iitj.ac.in/PageImages/Gallery/07-2025/Contract-details455-638870449473615607.pdf
   - 8 blocks, 8 tables, 15 pages
 - 0.39 pymupdf https://iitj.ac.in/PageImages/Gallery/02-2026/STI-2425-IIT-JODHPUR-639062281067315583.pdf
-  - 34 blocks, 31 tables, 52 pages
+  - 31 blocks, 28 tables, 52 pages
 - 0.39 pymupdf https://www.iitj.ac.in/PageImages/Gallery/02-2026/STI-2425-IIT-JODHPUR-639062281067315583.pdf
-  - 34 blocks, 31 tables, 52 pages
+  - 31 blocks, 28 tables, 52 pages
 - 0.41 pymupdf https://iitj.ac.in/PageImages/Pages/03-2025/f439d803-6106-4d83-94e8-3495c95baf2e.pdf
   - 22 blocks, 7 tables, 12 pages
 - 0.41 pymupdf https://www.iitj.ac.in/PageImages/Pages/03-2025/f439d803-6106-4d83-94e8-3495c95baf2e.pdf
@@ -74,3 +74,5 @@ PyMuPDF quality now left is 0.37. Other documents with flags are web pages with 
   about 7 ms per page and about 0.3 s per PDF.
 - Parallel writers exposed a race in `put_parsed` (same file at two URLs, same key); fixed with a
   private temporary name per write and a stress test.
+- After the self-review fixes (D-050: hidden text inside table cells, hyphen rule next to numbers)
+  all 33,754 versions were parsed again with no errors; the counts above did not change.

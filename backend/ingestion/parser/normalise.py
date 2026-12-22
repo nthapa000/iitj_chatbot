@@ -6,7 +6,8 @@ from ingestion.parser.language import detect_language
 from ingestion.parser.tree import Block, DocumentTree
 
 # "regu- lations" is one word split at a line end, but "pre- and post-" is a real hyphen.
-HYPHEN_BREAK = re.compile(r"(\w)- (?!(?:and|or|to)\b)(?=[a-z])")
+# A letter must come before the hyphen: "Rs. 5000- only" and "Clause 6.3- shall" keep their numbers.
+HYPHEN_BREAK = re.compile(r"([^\W\d_])- (?!(?:and|or|to)\b)(?=[a-z])")
 # "30thOctober" and "1stJuly": the ordinal and the month were glued by a superscript.
 GLUED_ORDINAL = re.compile(r"(\d)(st|nd|rd|th)(?=[A-Z][a-z])")
 

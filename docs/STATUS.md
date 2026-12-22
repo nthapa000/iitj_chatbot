@@ -440,3 +440,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Licences:** MinerU is Apache-2.0 with extra terms (credit MinerU if offering an online service; a commercial licence only above 100 million monthly users or USD 20 million monthly revenue). The model weights (`PDF-Extract-Kit-1.0`) are AGPL-3.0 per the model card: fine for internal parsing; we use outputs only and do not serve the models. To confirm with a lawyer before any public launch.
 - **Decisions given to the server agent:** re-save the one weights file after checking its sha256 (original kept); test Hindi and English with `-l devanagari`; test the persistent-server variant before the full run; no full run until the owner says go.
 - **Files:** none in the repo; the bundle and runner are in `C:\Users\NTC\Desktop\AI\mineru_bundle\`.
+
+### D-050 · PR 2.3a · by nthapa000
+- **Decision (self-review of PR #9, two Should-fix findings fixed):** (1) white and tiny-font text inside a ruled PDF table cell is now removed, like everywhere else: `visible_cell_text` in `pdf_helper.py` rebuilds a cell from its visible spans when the cell holds a hidden one (AGENTS §3 rule 8). (2) The hyphen-join rule now needs a letter before the hyphen, so `Rs. 5000- only` and `Clause 6.3- shall apply` keep their numbers (AGENTS §3 rule 2); `regu- lations` still joins.
+- **Why:** the first let hidden instructions reach a prompt through a table; the second could change an amount so it no longer matched a cited passage.
+- **Data:** the stored trees were built with the old rules, so the parse handler was re-run on every version (idempotent, same keys). Counts by status did not need a new report row set; `docs/evidence/parse-report.md` was regenerated.
+- **Tests:** `test_hidden_white_text_inside_a_table_cell_is_not_in_the_table`, `test_a_hyphen_after_a_number_is_kept_so_amounts_and_clauses_stay_exact`.
+- **Left as nits (owner's rule: keep nits):** blocking CPU work in the async handler, nested lists and tables repeating text, white-on-colour text counted only in the flag, `header_rows=1` for every PDF table.
