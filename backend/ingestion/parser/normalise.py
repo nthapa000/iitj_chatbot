@@ -1,0 +1,39 @@
+"""Text clean-up after parsing: hyphenated line ends, glued superscripts, spaces, language."""
+
+import re
+
+from ingestion.parser.language import detect_language
+from ingestion.parser.tree import Block, DocumentTree
+
+# "regu- lations" is one word split at a line end, but "pre- and post-" is a real hyphen.
+HYPHEN_BREAK = re.compile(r"(\w)- (?!(?:and|or|to)\b)(?=[a-z])")
+# "30thOctober" and "1stJuly": the ordinal and the month were glued by a superscript.
+GLUED_ORDINAL = re.compile(r"(\d)(st|nd|rd|th)(?=[A-Z][a-z])")
+
+
+# Clean one run of text: join hyphenated words, split glued ordinals, collapse all whitespace.
+def normalise_text(text: str) -> str:
+    text = " ".join(text.split())
+    text = HYPHEN_BREAK.sub(r"\1", text)
+    return GLUED_ORDINAL.sub(r"\1\2 ", text)
+
+
+# Clean a list: each line separately, so the items stay on their own lines.
+def _normalise_lines(text: str) -> str:
+    lines = (normalise_text(line) for line in text.split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
+# Clean one block; a table's text is rebuilt from its cleaned cells.
+def _normalise_block(block: Block) -> Block:
+    if block.type == "table":
+        rows = [[normalise_text(cell) for cell in row] for row in block.rows]
+        text = "\n".join(" | ".join(row) for row in rows)
+        return block.model_copy(update={"rows": rows, "text": text, "lang": detect_language(text)})
+    text = _normalise_lines(block.text) if block.type == "list" else normalise_text(block.text)
+    return block.model_copy(update={"text": text, "lang": detect_language(text)})
+
+
+# Clean every block of a tree; running it twice gives the same tree.
+def normalise_tree(tree: DocumentTree) -> DocumentTree:
+    return tree.model_copy(update={"blocks": [_normalise_block(block) for block in tree.blocks]})
