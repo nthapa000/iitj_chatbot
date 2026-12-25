@@ -30,7 +30,7 @@ flowchart LR
 |---|---|---|---|---|
 | C0 | Scheduler | `backend/ingestion/scheduler/` | Vercel Schedules enqueue crawl plans (deck: scheduler service) | PR 2.2 |
 | C1 | Crawler and change detection | `backend/ingestion/crawler/` | allow-list, robots, 1 req/s, ETag, sha256 | PR 2.2 |
-| C2 | Parsing | `backend/ingestion/parser/` | PyMuPDF, HTML main text, tables, Tesseract hin+eng, Kruti Dev fix | PR 2.3 |
+| C2 | Parsing | `backend/ingestion/parser/` | PyMuPDF, HTML main text, tables, MinerU layout OCR (ADR 0004), Kruti Dev fix | PR 2.3 |
 | C3 | Clean, dedup, metadata, versions | `backend/ingestion/clean/`, `backend/app/corpus/` | boilerplate, MinHash, rules then small LLM, version graph | PR 2.4 |
 | C4 | Chunking | `backend/ingestion/chunking/` | clause, table row, notice chunks; small to big | PR 2.5 |
 | C5 | Contextual enrichment | `backend/ingestion/chunking/` | template header plus optional LLM sentence | PR 2.5 |
@@ -53,7 +53,7 @@ flowchart LR
   subgraph V[Vercel project]
     WEB[Service: web, Vite static]
     API[Service: api, FastAPI on Fluid compute]
-    D[Daemon: ingestion worker, Docker + Tesseract]
+    D[Daemon: ingestion worker, Docker, no OCR engine]
     S[Schedules: 15 min, daily, weekly]
   end
   S --> API

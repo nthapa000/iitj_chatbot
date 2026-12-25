@@ -39,7 +39,7 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
 
 ## 3. Target layout (ADR 0001)
 - One Vercel project with two Services: `web` (Vite static build) and `api` (FastAPI). The web calls the api on the same domain.
-- A Daemon `worker` (Docker image with Python and Tesseract hin+eng) polling the Postgres job queue (ADR 0003, decided in PR 2.6).
+- A Daemon `worker` (Docker image with Python; PDF layout OCR is MinerU, ADR 0004) polling the Postgres job queue (ADR 0003, decided in PR 2.6).
 - Schedules call the api's protected `/internal/schedules/{plan}` route, which only enqueues jobs.
 - External: Qdrant Cloud, model APIs (chat, embeddings, rerank), Langfuse Cloud, an OpenTelemetry backend.
 - Config lives in `vercel.json` or `vercel.ts` (PR 1.4), checked into Git.
