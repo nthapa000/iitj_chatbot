@@ -1,6 +1,6 @@
 """Tests for turning a MinerU content list into the document tree (PR 2.3.5)."""
 
-from ingestion.parser.mineru import MERGED_TABLE_FLAG, skipped_text, tree_from_content_list
+from ingestion.parser.mineru import CAPTION_FLAG, MERGED_FLAG, skipped_text, tree_from_content_list
 
 
 def block(kind: str, page_idx: int = 0, **fields) -> dict:
@@ -67,7 +67,7 @@ def test_a_table_without_cells_is_marked_as_merged_into_the_one_before():
     content = [block("table", table_body=html), block("table", 1)]
     first, second = tree_from_content_list(content, 2).blocks
     assert first.flags == []
-    assert (second.rows, second.page, second.flags) == ([], 2, [MERGED_TABLE_FLAG])
+    assert (second.rows, second.page, second.flags) == ([], 2, [MERGED_FLAG])
 
 
 def test_list_items_stay_on_their_own_lines_and_captions_are_kept():
@@ -87,3 +87,14 @@ def test_importing_the_same_output_twice_gives_the_same_tree():
     content = [block("text", text="शुल्क 5000"), block("list", list_items=["a"])]
     assert tree_from_content_list(content, 1) == tree_from_content_list(content, 1)
     assert tree_from_content_list(content, 1).blocks[0].lang == "hi"
+
+
+def test_an_empty_text_block_is_the_rest_of_the_paragraph_before_it():
+    content = [block("text", text="The penalty is"), block("text", 1, text="")]
+    first, rest = tree_from_content_list(content, 2).blocks
+    assert (first.flags, rest.flags, rest.page) == ([], [MERGED_FLAG], 2)
+
+
+def test_captions_are_marked_because_their_box_is_the_box_of_the_table():
+    content = [block("image", image_caption=["Figure 1"])]
+    assert tree_from_content_list(content, 1).blocks[0].flags == [CAPTION_FLAG]

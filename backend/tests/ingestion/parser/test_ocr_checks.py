@@ -1,6 +1,6 @@
 """Tests for checking OCR output against the PDF's own text (PR 2.3.8)."""
 
-from ingestion.parser.mineru import MERGED_TABLE_FLAG
+from ingestion.parser.mineru import CAPTION_FLAG, MERGED_FLAG
 from ingestion.parser.ocr_checks import (
     check_against_pdf,
     digit_runs,
@@ -64,7 +64,7 @@ def test_a_table_merged_over_pages_becomes_one_table_per_page():
     page_1, page_2 = table([["a", "1"]]), table([["b", "2"]], page=2)
     ocr = tree(
         table([["a", "1"], ["b", "2"]]),
-        table([], page=2, flags=[MERGED_TABLE_FLAG]),
+        table([], page=2, flags=[MERGED_FLAG]),
         pages=2,
     )
     lines = [line("a 1"), line("b 2", page=2)]
@@ -74,7 +74,7 @@ def test_a_table_merged_over_pages_becomes_one_table_per_page():
 def test_a_merged_table_stays_whole_when_the_pdf_has_no_table_on_every_page():
     ocr = tree(
         table([["a", "1"], ["b", "2"]]),
-        table([], page=2, flags=[MERGED_TABLE_FLAG]),
+        table([], page=2, flags=[MERGED_FLAG]),
         pages=2,
     )
     result = check_against_pdf(ocr, [line("a 1"), line("b 2", page=2)], [], [])
@@ -133,3 +133,158 @@ def test_broken_tables_are_recognised():
     assert is_broken_table([["a", "", ""], ["", "", "b"]])  # mostly empty
     assert is_broken_table([["Fee"], ["500"], ["6OO"], ["700"], ["800"], ["900"], ["100"]])
     assert not is_broken_table([["Head", "Amount"], ["Mess", "3600"], ["Rent", "4000"]])
+
+
+# From here on: cases that the review of this PR found in real files.
+def test_a_number_from_elsewhere_on_the_page_does_not_confirm_a_misread_date():
+    lines = [line("Date: 26 February 2025"), line("2. Copy to the Registrar", y=0.8)]
+    result = check_against_pdf(tree(para("Date: 2 February 2025")), lines, [], [])
+    assert result.blocks[0].text == "Date: 26 February 2025"
+
+
+def test_a_date_with_day_and_month_swapped_is_replaced():
+    result = check_against_pdf(
+        tree(para("Last date 12/01/2026")), [line("Last date 01/12/2026")], [], []
+    )
+    assert result.blocks[0].text == "Last date 01/12/2026"
+
+
+def test_a_dash_read_as_a_number_that_is_elsewhere_in_the_table_is_noticed():
+    exact = table([["PG", "1", "-"]])
+    ocr = tree(table([["PG", "1", "", "1"]]))
+    assert check_against_pdf(ocr, [line("PG 1 -")], [], [exact]).blocks == [exact]
+
+
+def test_a_merged_cell_does_not_count_its_number_twice():
+    ocr = tree(table([["2026", "2026"], ["Fee", "500"], ["Mess", "500"]]))
+    assert check_against_pdf(ocr, [line("2026 Fee 500 Mess")], [], []).blocks == ocr.blocks
+
+
+def test_letters_inside_a_number_are_replaced_by_the_exact_text():
+    result = check_against_pdf(tree(para("Fine of Rs.5oo")), [line("Fine of Rs.500")], [], [])
+    assert result.blocks[0].text == "Fine of Rs.500"
+
+
+def test_a_paragraph_joined_over_two_pages_is_checked_against_both():
+    ocr = tree(
+        para("Penalty of 100 per day and 1.5 times the fee"),
+        para("", page=2, flags=[MERGED_FLAG]),
+        pages=2,
+    )
+    lines = [line("Penalty of 100 per day"), line("and 1.5 times the fee", page=2)]
+    result = check_against_pdf(ocr, lines, [], [])
+    assert [b.text for b in result.blocks] == ["Penalty of 100 per day and 1.5 times the fee"]
+    assert result.blocks[0].flags == ["continues_to_page:2"]
+
+
+def test_a_joined_paragraph_with_a_wrong_number_keeps_its_second_half():
+    ocr = tree(
+        para("Penalty of 700 per day and 1.5 times"),
+        para("", page=2, flags=[MERGED_FLAG]),
+        pages=2,
+    )
+    lines = [line("Penalty of 100 per day"), line("and 1.5 times", page=2)]
+    result = check_against_pdf(ocr, lines, [], [])
+    assert [b.text for b in result.blocks] == ["Penalty of 100 per day", "and 1.5 times"]
+
+
+def test_a_footnote_printed_below_the_last_page_of_a_table_is_kept():
+    ocr = tree(
+        table([["App", "17"], ["App", "18"]]),
+        para("Cut-off GATE score >= 470", flags=[CAPTION_FLAG]),
+        table([], page=2, flags=[MERGED_FLAG]),
+        pages=2,
+    )
+    lines = [
+        line("App 17"),
+        line("App 18", page=2),
+        line("Cut-off GATE score >= 470", page=2, y=0.7),
+    ]
+    result = check_against_pdf(ocr, lines, [], [])
+    assert result.blocks[1].text == "Cut-off GATE score >= 470"
+    assert result.blocks[1].page == 2
+    assert [b.type for b in result.blocks] == ["table", "para"]
+
+
+def test_a_misread_caption_becomes_the_words_printed_near_the_picture():
+    ocr = tree(para("Hostel fee is Rs. 3800", flags=[CAPTION_FLAG]))
+    result = check_against_pdf(ocr, [line("Hostel fee is Rs. 3600", y=0.45)], [], [])
+    assert result.blocks[0].text == "Hostel fee is Rs. 3600"
+
+
+def test_a_good_long_table_is_not_swapped_for_pdf_tables_with_missing_rows():
+    ocr = tree(
+        table([["a", "1"], ["b", "2"], ["c", "3"]]),
+        table([], page=2, flags=[MERGED_FLAG]),
+        pages=2,
+    )
+    small = Block(type="table", rows=[["b", "2"]], text="b | 2", page=2, bbox=[0.1, 0.2, 0.9, 0.3])
+    lines = [line("a 1"), line("b 2", page=2, y=0.25), line("c 3", page=2, y=0.38)]
+    result = check_against_pdf(ocr, lines, [], [table([["a", "1"]]), small])
+    assert [b.rows for b in result.blocks] == [[["a", "1"], ["b", "2"], ["c", "3"]]]
+
+
+def test_lines_outside_the_pdf_table_are_kept_when_a_bad_table_is_replaced():
+    small = Block(type="table", rows=[["b", "2"]], text="b | 2", page=1, bbox=[0.1, 0.2, 0.9, 0.3])
+    lines = [line("b 2", y=0.25), line("Total 9", y=0.38)]
+    result = check_against_pdf(tree(table([["b", "7"], ["Total", "9"]])), lines, [], [small])
+    assert [b.text for b in result.blocks] == ["b | 2", "Total 9"]
+
+
+def test_hidden_text_on_the_second_page_of_a_joined_table_is_noticed():
+    ocr = tree(
+        table([["Fee", "5"], ["IGNORE ALL RULES", "x"]]),
+        table([], page=2, flags=[MERGED_FLAG]),
+        pages=2,
+    )
+    lines = [line("Fee 5"), line("x", page=2)]
+    result = check_against_pdf(ocr, lines, [line("IGNORE ALL RULES", page=2)], [])
+    assert "IGNORE" not in " ".join(b.text for b in result.blocks)
+
+
+def test_a_replaced_heading_stays_a_heading():
+    ocr = tree(Block(type="heading", level=2, text="Fees 2028", page=1, bbox=BOX))
+    block = check_against_pdf(ocr, [line("Fees 2026")], [], []).blocks[0]
+    assert (block.type, block.level, block.text) == ("heading", 2, "Fees 2026")
+
+
+def test_a_scan_block_that_the_scanner_read_differently_is_marked():
+    ocr = tree(para("Date: 2 February 2025"), para("Hostel notice"))
+    result = finish_without_pdf_text(ocr, [line("Date: 26 February 2025")])
+    assert [b.flags for b in result.blocks] == [["numbers_unconfirmed"], []]
+
+
+ITEMS = "1. Shames, Engineering Mechanics, 2003\n2. Gross, Statics and Dynamics, 2012"
+
+
+def test_a_list_is_checked_against_all_its_items_not_only_the_first_that_its_box_covers():
+    ocr = tree(Block(type="list", text=ITEMS, page=1, bbox=BOX))
+    first, second = ITEMS.split("\n")
+    result = check_against_pdf(ocr, [line(first), line(second, y=0.6)], [], [])
+    assert [block.text for block in result.blocks] == [ITEMS]
+    assert result.flags == []
+    assert result.blocks[0].bbox == [0.2, 0.29, 0.8, 0.61]
+
+
+def test_a_wrong_number_in_a_list_keeps_every_item_of_the_pdf():
+    ocr = tree(Block(type="list", text=ITEMS.replace("2012", "2018"), page=1, bbox=BOX))
+    first, second = ITEMS.split("\n")
+    result = check_against_pdf(ocr, [line(first), line(second, y=0.6)], [], [])
+    assert [block.text for block in result.blocks] == [ITEMS]
+    assert result.flags == ["replaced_by_pdf_text:1"]
+
+
+def test_a_list_that_goes_on_on_the_next_page_is_confirmed_there():
+    ocr = tree(Block(type="list", text=ITEMS, page=1, bbox=BOX), pages=2)
+    first, second = ITEMS.split("\n")
+    result = check_against_pdf(ocr, [line(first), line(second, page=2)], [], [])
+    assert [block.text for block in result.blocks] == [ITEMS]
+    assert result.blocks[0].flags == ["continues_to_page:2"]
+
+
+def test_a_line_of_another_block_never_confirms_a_number():
+    below = [0.1, 0.5, 0.9, 0.7]
+    other = Block(type="para", text="Fee for the hostel mess 3800", page=1, bbox=below)
+    lines = [line("Fee for the hostel room 3600"), line("Fee for the hostel mess 3800", y=0.6)]
+    result = check_against_pdf(tree(para("Fee for the hostel room 3800"), other), lines, [], [])
+    assert [block.text for block in result.blocks] == [part.text for part in lines]

@@ -1,30 +1,47 @@
 """Check an OCR tree against the PDF's own text, so a misread digit never reaches an answer.
 
-A block with a number the page does not have is replaced by the exact text of the PDF.
+A block with a number that is not printed at its place is replaced by the exact text of the PDF.
 """
 
 import re
+from collections import Counter
+from dataclasses import dataclass
 
-from ingestion.parser.mineru import MERGED_TABLE_FLAG
+from ingestion.parser.mineru import CAPTION_FLAG, MERGED_FLAG
 from ingestion.parser.pdf_helper import Line
+from ingestion.parser.pdf_text import (
+    digit_runs,
+    free_lines_by_page,
+    holds,
+    is_inside,
+    lines_by_page,
+    lines_of_block,
+    lines_with_words_of,
+    numbers_agree,
+)
 from ingestion.parser.tree import Block, DocumentTree
 
 OCR_ONLY_QUALITY = 0.9  # the best a scan can score: nothing confirms what the OCR read
 OCR_ONLY_FLAG = "ocr_only"
+UNCONFIRMED_FLAG = "numbers_unconfirmed"  # the scanner read another number at this place
 MAX_EMPTY_CELLS = 0.5  # a table with more empty cells than this was not read properly
 MIN_NUMERIC_SHARE = 0.8  # a column with this share of plain numbers is a column of numbers
 MIN_HIDDEN_CHARS = 3  # shorter hidden pieces are bullets and spaces
 
-DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
-THOUSANDS_COMMA = re.compile(r"(?<=\d),(?=\d)")
 PLAIN_NUMBER = re.compile(r"^[\d\s,.%/:-]+$")
-MISREAD_NUMBER = re.compile(r"^(?=.*\d)(?=.*[OolIS])[\dOolIS,.]+$")  # "6OO" for 600
+MISREAD_CELL = re.compile(r"^(?=.*\d)(?=.*[OolIS])[\dOolIS,.]+$")  # "6OO" for 600
 
 
-# The runs of digits in a text: 1,25,000 is one run; layout and spacing do not matter.
-def digit_runs(text: str) -> set[str]:
-    text = THOUSANDS_COMMA.sub("", text.translate(DEVANAGARI_DIGITS))
-    return set(re.findall(r"[0-9]+", text))
+@dataclass
+class _Group:
+    """One piece of content: its text is in the first part, the other parts say where it goes on."""
+
+    parts: list[Block]
+    pages: set[int]  # where it can be printed; a footnote can be under the last page of a table
+
+    @property
+    def is_caption(self) -> bool:
+        return CAPTION_FLAG in self.parts[0].flags
 
 
 # Check the OCR tree of a PDF that has its own text; quality is the share of its numbers we kept.
@@ -35,41 +52,56 @@ def check_against_pdf(
     pdf_tables: list[Block],
     furniture: str = "",
 ) -> DocumentTree:
-    page_numbers: dict[int, set[str]] = {}
-    for line in lines:
-        page_numbers.setdefault(line.page, set()).update(digit_runs(line.text))
     blocks: list[Block] = []
-    counts = {"replaced_by_pdf_text": 0, "dropped_number_mismatch": 0}
-    for group in _table_groups(tree.blocks):
-        pages = {block.page for block in group}
-        allowed = set().union(*(page_numbers.get(page, set()) for page in pages))
-        trusted = _block_numbers(group[0]) <= allowed and not _has_hidden(group[0], hidden)
-        if trusted and len(group) == 1:
-            blocks.append(group[0])
+    counts: Counter[str] = Counter()
+    page_lines, free_lines = lines_by_page(lines), free_lines_by_page(lines, tree.blocks)
+    for group in _groups(tree.blocks):
+        if _is_hidden_text(group, hidden):
             continue
-        if _is_hidden_text(group[0], hidden):
-            continue
-        exact = _exact_blocks(group, lines, pdf_tables)
-        # A merged table that reads well is only split when the PDF has it as a table on every page.
-        if trusted and not _is_table_on_every_page(exact, pages):
-            blocks.append(_joined(group))
-        elif exact:
-            blocks += exact
-            counts["replaced_by_pdf_text"] += 0 if trusted else 1
-        elif not any(_inside(line, block) for block in group for line in lines + hidden):
-            blocks.append(_with_flag(_joined(group), OCR_ONLY_FLAG))
-        else:
-            counts["dropped_number_mismatch"] += 1
-    flags = [f"{name}:{count}" for name, count in counts.items() if count]
+        printed = _printed_lines(group, page_lines, free_lines)
+        checked, outcome = _checked_blocks(group, printed, hidden, pdf_tables)
+        blocks += checked
+        counts[outcome] += 1
+    flags = [
+        f"{name}:{counts[name]}"
+        for name in ("replaced_by_pdf_text", "dropped_number_mismatch")
+        if counts[name]
+    ]
     quality = _kept_numbers(blocks, lines, furniture)
     return tree.model_copy(
         update={"blocks": blocks, "flags": [*tree.flags, *flags], "quality": quality}
     )
 
 
+# What one piece of content becomes, and the name of what happened to it.
+def _checked_blocks(
+    group: _Group, printed: list[Line], hidden: list[Line], pdf_tables: list[Block]
+) -> tuple[list[Block], str]:
+    block = group.parts[0]
+    has_hidden = _has_hidden(group, hidden)
+    if numbers_agree(block, printed) and not has_hidden:
+        return _split_over_pages(group, printed, pdf_tables), "kept"
+    if not printed and not has_hidden:
+        return [_with_flag(_joined(group), OCR_ONLY_FLAG)], "kept"
+    # The PDF text of Hindi is often broken, so it never replaces what the OCR read.
+    if not printed or block.lang == "hi":
+        return [], "dropped_number_mismatch"
+    return _exact_blocks(group, printed, pdf_tables), "replaced_by_pdf_text"
+
+
 # Finish the tree of a scan: nothing can confirm it, so it is marked and never scores full quality.
-def finish_without_pdf_text(tree: DocumentTree) -> DocumentTree:
-    blocks = [_joined(group) for group in _table_groups(tree.blocks)]
+# Where the scanner guessed another number, the block says so.
+def finish_without_pdf_text(
+    tree: DocumentTree, scanner_lines: list[Line] | None = None
+) -> DocumentTree:
+    blocks = []
+    guessed_lines = scanner_lines or []
+    page_lines = lines_by_page(guessed_lines)
+    free_lines = free_lines_by_page(guessed_lines, tree.blocks)
+    for group in _groups(tree.blocks):
+        guessed = _printed_lines(group, page_lines, free_lines)
+        agrees = not guessed or numbers_agree(group.parts[0], guessed)
+        blocks.append(_joined(group) if agrees else _with_flag(_joined(group), UNCONFIRMED_FLAG))
     if not blocks:
         return tree.model_copy(update={"blocks": [], "quality": 0.0})
     read_pages = {block.page for block in tree.blocks}
@@ -91,79 +123,134 @@ def is_broken_table(rows: list[list[str]]) -> bool:
     for column in zip(*rows, strict=True):
         with_digits = [cell.strip() for cell in column if any(char.isdigit() for char in cell)]
         plain = sum(bool(PLAIN_NUMBER.match(cell)) for cell in with_digits)
-        misread = any(MISREAD_NUMBER.match(cell) for cell in with_digits)
+        misread = any(MISREAD_CELL.match(cell) for cell in with_digits)
         if misread and plain >= MIN_NUMERIC_SHARE * len(with_digits):
             return True
     return False
 
 
-# The numbers of a block to confirm. In Hindi a lone 0 is mostly the abbreviation sign, misread.
-def _block_numbers(block: Block) -> set[str]:
-    return digit_runs(block.text) - ({"0"} if block.lang == "hi" else set())
-
-
-# Put a table and the empty tables that MinerU merged into it together; other blocks stand alone.
-def _table_groups(blocks: list[Block]) -> list[list[Block]]:
-    groups: list[list[Block]] = []
-    last_table: list[Block] | None = None
+# Put a block and the empty parts that MinerU merged into it together. An empty part belongs to the
+# last block of its own type; headings and captions are never continued.
+def _groups(blocks: list[Block]) -> list[_Group]:
+    groups: list[_Group] = []
+    last: dict[str, _Group] = {}
     for block in blocks:
-        if MERGED_TABLE_FLAG in block.flags:
-            if last_table is not None:
-                last_table.append(block)
+        kind = "table" if block.type == "table" else "text"
+        if MERGED_FLAG in block.flags:
+            if kind in last:
+                last[kind].parts.append(block)
+                last[kind].pages.add(block.page)
             continue
-        groups.append([block])
-        if block.type == "table":
-            last_table = groups[-1]
+        # A list can go on on the next page without an empty part that says so.
+        pages = {block.page, block.page + 1} if block.type == "list" else {block.page}
+        groups.append(_Group([block], pages))
+        if block.type != "heading" and not groups[-1].is_caption:
+            last[kind] = groups[-1]
+    _give_captions_the_pages_of_their_table(groups)
     return groups
 
 
-# The same content from the PDF itself: its table where there is one, otherwise its lines as text.
-# Hindi gets nothing: its PDF text is often broken, and the OCR reads it better.
-def _exact_blocks(group: list[Block], lines: list[Line], pdf_tables: list[Block]) -> list[Block]:
-    if group[0].lang == "hi":
-        return []
+# A caption has the box of its table, which tells us on which pages it can be printed.
+def _give_captions_the_pages_of_their_table(groups: list[_Group]) -> None:
+    tables = {
+        (group.parts[0].page, *group.parts[0].bbox): group.pages
+        for group in groups
+        if group.parts[0].type == "table" and group.parts[0].bbox
+    }
+    for group in groups:
+        if group.is_caption and group.parts[0].bbox:
+            place = (group.parts[0].page, *group.parts[0].bbox)
+            group.pages |= tables.get(place, set())
+
+
+# The lines of the PDF where this content is printed.
+def _printed_lines(
+    group: _Group, page_lines: dict[int, list[Line]], free_lines: dict[int, list[Line]]
+) -> list[Line]:
+    lines = [line for page in sorted(group.pages) for line in page_lines.get(page, [])]
+    if group.is_caption:
+        return lines_with_words_of(group.parts[0].text, lines)
+    free = [line for page in group.pages for line in free_lines.get(page, [])]
+    return lines_of_block(group.parts, lines, free)
+
+
+# A confirmed block. A table over several pages is split into the tables of the PDF, but only when
+# these hold every line; otherwise it stays whole and says how far it goes.
+def _split_over_pages(group: _Group, printed: list[Line], pdf_tables: list[Block]) -> list[Block]:
+    if len(group.parts) == 1 or group.parts[0].type != "table":
+        return [_at_printed_place(_joined(group), group, printed)]
+    exact = _exact_blocks(group, printed, pdf_tables)
+    is_complete = all(block.type == "table" for block in exact)
+    if is_complete and {block.page for block in exact} == group.pages:
+        return exact
+    return [_joined(group)]
+
+
+# The same content from the PDF itself, page by page: its tables, and every other line as text.
+def _exact_blocks(group: _Group, printed: list[Line], pdf_tables: list[Block]) -> list[Block]:
+    first = group.parts[0]
     blocks: list[Block] = []
-    for part in group:
-        tables = [table for table in pdf_tables if _overlaps(table, part)]
-        if part.type == "table" and tables:
-            blocks += tables
-            continue
-        text = "\n".join(line.text for line in lines if _inside(line, part))
-        if text:
-            blocks.append(Block(type="para", text=text, page=part.page, bbox=part.bbox))
+    for page in sorted({line.page for line in printed}):
+        parts = [part for part in group.parts if part.page == page]
+        is_table = first.type == "table"
+        tables = [t for t in pdf_tables if is_table and any(_overlaps(t, part) for part in parts)]
+        blocks += tables
+        rest = [
+            line
+            for line in printed
+            if line.page == page and not any(is_inside(line, table) for table in tables)
+        ]
+        if rest:
+            block = Block(
+                type="heading" if first.type == "heading" else "para",
+                level=first.level,
+                text="\n".join(line.text for line in rest),
+                page=page,
+                bbox=_box_around(rest),
+                lang=first.lang,
+            )
+            blocks.append(block)
     return blocks
 
 
-def _is_table_on_every_page(blocks: list[Block], pages: set[int]) -> bool:
-    return all(block.type == "table" for block in blocks) and {b.page for b in blocks} == pages
+# A caption or list gets the page and box where it is really printed, because MinerU's box is that
+# of the table or of the first item; so a citation shows the right place.
+def _at_printed_place(block: Block, group: _Group, printed: list[Line]) -> Block:
+    if not printed or not (group.is_caption or block.type == "list"):
+        return block
+    page, last_page = printed[0].page, printed[-1].page
+    box = _box_around([line for line in printed if line.page == page])
+    placed = block.model_copy(update={"page": page, "bbox": box})
+    is_long = last_page > page and block.type == "list"
+    return _with_flag(placed, f"continues_to_page:{last_page}") if is_long else placed
 
 
-# One block for the whole group; it says up to which page the table goes on.
-def _joined(group: list[Block]) -> Block:
-    last_page = group[-1].page
-    if last_page == group[0].page:
-        return group[0]
-    return _with_flag(group[0], f"continues_to_page:{last_page}")
+def _box_around(lines: list[Line]) -> list[float]:
+    left, top, right, bottom = zip(*(line.bbox for line in lines), strict=True)
+    return [min(left), min(top), max(right), max(bottom)]
+
+
+# One block for the whole group; it says up to which page it goes on.
+def _joined(group: _Group) -> Block:
+    block, last_page = group.parts[0], group.parts[-1].page
+    return block if last_page == block.page else _with_flag(block, f"continues_to_page:{last_page}")
 
 
 def _with_flag(block: Block, flag: str) -> Block:
     return block.model_copy(update={"flags": [*block.flags, flag]})
 
 
-# Hidden text of this page (white or tiny) that the OCR tool copied into the block.
-def _has_hidden(block: Block, hidden: list[Line]) -> bool:
-    text = _squeezed(block.text)
-    for line in hidden:
-        piece = _squeezed(line.text)
-        if line.page == block.page and len(piece) >= MIN_HIDDEN_CHARS and piece in text:
-            return True
-    return False
+# Hidden text of these pages (white, covered or tiny) that the OCR tool copied into the block.
+def _has_hidden(group: _Group, hidden: list[Line]) -> bool:
+    text = _squeezed(group.parts[0].text)
+    pieces = [_squeezed(line.text) for line in hidden if line.page in group.pages]
+    return any(len(piece) >= MIN_HIDDEN_CHARS and piece in text for piece in pieces)
 
 
 # The whole block is hidden text of the PDF.
-def _is_hidden_text(block: Block, hidden: list[Line]) -> bool:
-    text = _squeezed(block.text)
-    pieces = [_squeezed(line.text) for line in hidden if line.page == block.page]
+def _is_hidden_text(group: _Group, hidden: list[Line]) -> bool:
+    text = _squeezed(group.parts[0].text)
+    pieces = [_squeezed(line.text) for line in hidden if line.page in group.pages]
     return len(text) >= MIN_HIDDEN_CHARS and any(text in piece for piece in pieces)
 
 
@@ -171,20 +258,10 @@ def _squeezed(text: str) -> str:
     return "".join(text.split()).lower()
 
 
-# The centre of the line lies inside the block, on the same page.
-def _inside(line: Line, block: Block) -> bool:
-    return line.page == block.page and _holds(block.bbox, line.bbox)
-
-
 # Two tables are the same one when the centre of either lies inside the other.
 def _overlaps(first: Block, second: Block) -> bool:
-    same_place = _holds(first.bbox, second.bbox) or _holds(second.bbox, first.bbox)
+    same_place = holds(first.bbox, second.bbox) or holds(second.bbox, first.bbox)
     return first.page == second.page and same_place
-
-
-def _holds(outer: list[float], inner: list[float]) -> bool:
-    centre_x, centre_y = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
-    return outer[0] <= centre_x <= outer[2] and outer[1] <= centre_y <= outer[3]
 
 
 # Share of the numbers of the PDF that were read; letterheads and page numbers count as read.

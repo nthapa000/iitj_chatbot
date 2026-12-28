@@ -63,7 +63,7 @@ def _parse_pdf_file(data: bytes, content: list[dict] | None) -> DocumentTree:
     if tree.quality <= PDF_QUALITY_FLOOR:
         return _scan_tree(facts, content, "mostly_scanned")
     # The OCR reads the legacy Hindi font as Latin gibberish; only our converter can read it.
-    if not content or facts.legacy_spans:
+    if not content or facts.is_legacy_hindi:
         return tree
     return _checked_tree(facts, content, tree)
 
@@ -72,7 +72,8 @@ def _parse_pdf_file(data: bytes, content: list[dict] | None) -> DocumentTree:
 def _scan_tree(facts: PdfFacts, content: list[dict] | None, reason: str) -> DocumentTree:
     if not content:
         raise NeedsReviewError(reason, facts.pages)
-    tree = finish_without_pdf_text(tree_from_content_list(content, facts.pages))
+    ocr_tree = tree_from_content_list(content, facts.pages)
+    tree = finish_without_pdf_text(ocr_tree, list(facts.scanner_lines))
     if tree.quality < MIN_OCR_QUALITY:
         raise NeedsReviewError(OCR_TOO_LOW, facts.pages)
     return tree

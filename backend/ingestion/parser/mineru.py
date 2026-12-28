@@ -11,8 +11,11 @@ MAX_HEADING_LEVEL = 6
 MAX_SPAN = 100  # a merged cell never covers more than this; a wrong value cannot fill the memory
 # Page furniture: repeated on every page, never an answer.
 SKIPPED_TYPES = {"header", "footer", "page_number", "aside_text"}
-# MinerU moves a table that runs over several pages into its first page; the rest stay empty.
-MERGED_TABLE_FLAG = "merged_into_previous_table"
+# MinerU moves a table or paragraph that goes on in the next column or page into its first part;
+# the other parts stay empty and show where the rest of the text is printed.
+MERGED_FLAG = "merged_into_previous_block"
+# A caption or footnote has the box of its table or picture, not of its own words.
+CAPTION_FLAG = "caption"
 
 
 # Build the tree of one file from MinerU's blocks, in reading order.
@@ -32,8 +35,8 @@ def skipped_text(content: list[dict]) -> str:
 # One MinerU block gives its caption, its content and its footnote, each when it has text.
 def _blocks_of(item: dict) -> list[Block]:
     kind = item["type"]
-    caption = _text_block(item, "para", item.get(f"{kind}_caption"))
-    footnote = _text_block(item, "para", item.get(f"{kind}_footnote"))
+    caption = _caption_block(item, item.get(f"{kind}_caption"))
+    footnote = _caption_block(item, item.get(f"{kind}_footnote"))
     if kind == "table":
         body = [_table_block(item)]
     elif kind == "list":
@@ -41,6 +44,8 @@ def _blocks_of(item: dict) -> list[Block]:
     elif item.get("text_level"):
         level = min(item["text_level"], MAX_HEADING_LEVEL)
         body = _text_block(item, "heading", item.get("text"), level)
+    elif kind == "text" and not (item.get("text") or "").strip():
+        body = [Block(type="para", flags=[MERGED_FLAG], **_at(item))]
     else:
         content = item.get("text") or item.get("content") or item.get("code_body")
         body = _text_block(item, "para", content)
@@ -57,6 +62,12 @@ def _text_block(
     return [Block(type=block_type, level=level, text=text, lang=detect_language(text), **_at(item))]
 
 
+# A caption or footnote as a paragraph that is marked, because its box is not its own.
+def _caption_block(item: dict, content: list[str] | None) -> list[Block]:
+    blocks = _text_block(item, "para", content)
+    return [block.model_copy(update={"flags": [CAPTION_FLAG]}) for block in blocks]
+
+
 # The page (from 1) and the box as fractions of the page, kept inside the page.
 def _at(item: dict) -> dict:
     bbox = [min(max(value / BOX_SCALE, 0.0), 1.0) for value in item["bbox"]]
@@ -67,7 +78,7 @@ def _at(item: dict) -> dict:
 def _table_block(item: dict) -> Block:
     rows = _table_rows(item.get("table_body") or "")
     if not rows:
-        return Block(type="table", flags=[MERGED_TABLE_FLAG], **_at(item))
+        return Block(type="table", flags=[MERGED_FLAG], **_at(item))
     text = "\n".join(" | ".join(row) for row in rows)
     header_rows = 1 if len(rows) > 1 else 0
     lang = detect_language(text)

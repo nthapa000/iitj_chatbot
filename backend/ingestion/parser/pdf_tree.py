@@ -6,10 +6,9 @@ Quality is capped, because this is a guess from font sizes; the layout OCR resul
 import re
 import statistics
 
-import pymupdf
-
 from ingestion.parser.language import detect_language
-from ingestion.parser.pdf_helper import HiddenText, Line, read_pdf_facts, visible_cell_text
+from ingestion.parser.pdf_helper import Line, open_pdf, read_pdf_facts, visible_cell_text
+from ingestion.parser.pdf_visibility import HiddenText
 from ingestion.parser.tree import Block, DocumentTree
 
 PYMUPDF_QUALITY_CAP = 0.7
@@ -23,7 +22,7 @@ CLAUSE_START = re.compile(r"^(?:\d+(?:\.\d+)+\.?|\d+\.)\s+\S")
 # Build the fallback tree of a PDF that has a text layer.
 def parse_pdf_with_pymupdf(data: bytes) -> DocumentTree:
     facts = read_pdf_facts(data)
-    tables = _table_blocks(data)
+    tables = _table_blocks(data, {line.page for line in facts.scanner_lines})
     texts = _text_blocks(list(facts.lines), tables)
     blocks = sorted(texts + tables, key=lambda block: (block.page, block.bbox[1], block.bbox[0]))
     flags = [f"hidden_pdf:{facts.hidden_spans}"] if facts.hidden_spans else []
@@ -37,10 +36,12 @@ def parse_pdf_with_pymupdf(data: bytes) -> DocumentTree:
 
 
 # One table block per ruled table; a table that continues on the next page gets the header back.
-def _table_blocks(data: bytes) -> list[Block]:
-    document = pymupdf.open(stream=data, filetype="pdf")
+def _table_blocks(data: bytes, scanned_pages: set[int]) -> list[Block]:
+    document = open_pdf(data)
     blocks: list[Block] = []
     for page in document:
+        if page.number + 1 in scanned_pages:
+            continue
         tables = page.find_tables().tables
         hidden = HiddenText(page)
         for table in tables:
