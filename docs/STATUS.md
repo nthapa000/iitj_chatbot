@@ -494,3 +494,13 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Known limit:** about 1% of the PDF text lines are missing because MinerU never read them; the quality score sees this only when numbers are lost.
 - **Files:** `backend/ingestion/parser/`, `backend/ingestion/objectstore.py`, `backend/scripts/import_mineru.py`, DESIGN §9.4 and §12, ADR 0004, PLAN 2.3.
 - **Affects:** PR 2.3c (same checks for API output), PR 2.5 (reads `continues_to_page`, `ocr_only` and `numbers_unconfirmed`), PR 5.3 (an unconfirmed number should be shown with its source).
+
+### D-056 · PR 2.3c · by nthapa000 (agent's choices)
+- **Decision:** a new or changed PDF or Office file with no stored OCR output is sent to the hosted MinerU API once, as bytes, under a neutral name (`document.pdf`). The output is stored under the engine name `mineru-api-vlm` and goes through the same checks as the bulk run (D-055). An empty `MINERU_API_TOKEN` means the API is off.
+- **Budget:** `MINERU_DAILY_PAGES` (default 1,000), counted in the new table `ocr_usage` by one statement, so two workers cannot pass it together. An Office file counts as 10 pages, because it does not say how many it has.
+- **Never sent:** Kruti Dev PDFs (our converter reads them) and files that already have OCR output.
+- **When the API fails:** text PDFs keep the PyMuPDF tree, scans and Office files wait in `needs_review`; the reason is kept in the parse status (`ocr_token_rejected`, `ocr_over_quota`, `ocr_api_down`, `ocr_failed`, `ocr_file_refused`, `ocr_daily_budget_used`). Polling and downloading repeat through short outages for up to 900 s; sending is never repeated, because the pages would count twice.
+- **Not checked yet:** the client was tested only against fake answers. MinerU's pages disagree about its limits and do not describe the result archive exactly, so the first real call needs the owner's OK and a look at the result.
+- **Alternatives:** the MinerU Python package (a new dependency for four HTTP calls); sending the public URL instead of the bytes (the page can change between our crawl and their download).
+- **Files:** `backend/ingestion/parser/mineru_api.py`, `ocr_source.py`, `handler.py`, migration `0004_ocr_usage`, `backend/app/config.py`, `.env.example`, DESIGN §9.1, §13, §20, DEPLOYMENT.
+- **Affects:** migration `0004` must run on Neon before the worker of PR 2.6.7 parses there; the owner adds `MINERU_API_TOKEN` to Vercel then.
