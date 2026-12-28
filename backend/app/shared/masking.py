@@ -13,9 +13,10 @@ YEAR_START = re.compile(r"(19|20)\d\d")
 AADHAAR_WORD = re.compile(r"aadhaa?r|\buid\b|आधार", re.IGNORECASE)
 WORD_DISTANCE = 60  # characters before the number
 # Indian mobile: optional +91, 91 or 0, then 10 digits starting 6 to 9 (one optional separator),
-# or +91 and digits in any groups. After 978- or 979- it is the rest of an ISBN.
+# or +91 and digits in any groups. After 978- or 979- it is the rest of an ISBN, and two numbers
+# that both end in 00 are amounts ("60000-70000").
 PHONE = re.compile(
-    r"(?<!978-)(?<!979-)(?<![\w+])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)"
+    r"(?![6-9]\d\d00[\s-]\d{3}00(?!\d))(?<!978-)(?<!979-)(?<![\w+])(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)"
     r"|\(?\+91\)?[\s-]?[6-9](?:[\s-]?\d){9}(?!\d)"
 )
 # m25csa019, b26cm1010, PH18CS999; the older UG201199999 (also in Hindi, in the letters of an old

@@ -198,3 +198,10 @@ def test_tenders_and_salary_lists_are_excluded_by_topic(url, text, reason):
 )
 def test_student_directories_are_excluded(path, reason):
     assert reason_of(page(*CONTENT), "https://iitj.ac.in/" + path) == reason
+
+
+def test_an_old_hindi_report_is_left_out_and_the_english_one_stays():
+    report = "https://iitj.ac.in/PageImages/Gallery/03-2025/AR2014-15%20(Hindi).pdf"
+    assert reason_of(page(*CONTENT, method="mineru"), report) == "excluded"
+    english = report.replace("Hindi", "English")
+    assert reason_of(page(*CONTENT, method="mineru"), english) is None

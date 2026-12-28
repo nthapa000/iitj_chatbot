@@ -47,7 +47,9 @@ index_url_patterns:
     reason: lists of students by name; the page of the Computer Science department has rules for interns instead
   - pattern: '(?i)/(staff|faculty)(-|%20)members(-|%20)salary'
     reason: lists of staff salaries whose text does not say so
-  - pattern: '(?i)/(TopUniversityDetails_5D|Higher(%20| )Studies(%20| )NIRF(%20| )Final)\.pdf'
-    reason: lists of former students by name
+  - pattern: '(?i)/(TopUniversityDetails_5D|Higher(%20| )Studies(%20| )NIRF(%20| )Final|723f90b1-9ffc-413d-9151-054fa8b9921b|68669de3-19af-4fe3-9348-67112e2160bf)\.pdf'
+    reason: lists of former students by name, each at two addresses
   - pattern: '/PageImages/Pages/03-2025/e0abb8d9-f5be-42a0-a1e8-6d409cbc2482\.pdf'
     reason: minutes that are mostly about single students
+  - pattern: '(?i)/AR201[2-7]-1[3-8](%20| )\(Hindi\)\.pdf'
+    reason: old annual reports with whole batches by name in an unreadable font; the English report of the same year is indexed

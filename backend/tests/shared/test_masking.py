@@ -112,6 +112,7 @@ def test_other_forms_of_application_numbers_are_masked(number):
         "see IITJ_MBA_Fee_2025.pdf and IITJ-PhD-Regulations-2022.pdf",
         "work order IITJ/OIE/2025-26/99",
         "PG 2025 25000 per semester",
+        "stipend 60000-70000, hostel fees 65000 75000",
         "call +912912801234",
     ],
 )

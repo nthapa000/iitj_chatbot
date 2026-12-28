@@ -11,21 +11,22 @@ No real name or number is written in this file.
 | Lists of staff salaries | 72 |
 | Student directory pages | 20 |
 | Report on beneficiaries, two lists of former students, one set of minutes about single students | 4 |
-| **Left out now** | **268** |
-| **Indexed** | **3,851** |
+| Hindi annual reports of 2012 to 2018, whose English report is indexed | 6 |
+| **Left out now** | **274** |
+| **Indexed** | **3,845** |
 
 ## What is hidden in the documents that stay
 
 | Kind | Count |
 |---|---|
 | Lists of students or applicants, known by their header | 675 tables, 14,088 rows |
-| Lists known by their numbers | 328 tables, 9,731 rows |
-| Single rows in other tables (mostly Senate minutes) | 107 rows in 23 tables |
-| Lists in paragraphs | 90 paragraphs in 11 documents |
+| Lists known by their numbers | 170 tables, 4,913 rows |
+| Single rows in other tables (mostly Senate minutes) | 96 rows in 22 tables |
+| Lists in paragraphs | 19 paragraphs in 8 documents |
 | Private and student email addresses | 2,733 |
-| Mobile numbers | 260 |
+| Mobile numbers | 257 |
 | Names beside a roll number in running text | 103 |
-| Single roll, application and Aadhaar-like numbers | 78 |
+| Single roll, application and Aadhaar-like numbers | 65 |
 
 ## Checks
 
@@ -36,7 +37,9 @@ No real name or number is written in this file.
 - An agent read samples of what is left and what is lost, and another reviewed the code. Together they
   found lists with Hindi or damaged headers, two old forms of roll numbers, lists in paragraphs, hidden
   thesis defences, hidden "no candidate found" answers and patterns that could be made very slow. All
-  of these are fixed and have a test.
+  of these are fixed and have a test. A second review found nothing that blocks the merge.
+- An excluded file can have a copy at another address. No text of a name list or salary list that is
+  left out is indexed from a second address.
 
 ## Known gaps
 

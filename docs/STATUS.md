@@ -13,7 +13,7 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.4b (personal data, branch `p2/2.4b-privacy`, `contract-change`): in progress.
+- PR 2.4b (personal data, #15, `contract-change`): built, reviewed twice and audited on the real documents (D-063); numbers in `docs/evidence/privacy-report.md`.
 - PR 2.4a (clean and copies) is merged (#14, `cec77b4`, deployed): reviewed twice (D-057 to D-062); numbers in `docs/evidence/clean-report.md`. Known: `test_many_writers_of_the_same_parsed_key_never_collide` sometimes fails on Windows (a file lock in `objectstore.py`, from PR 2.3a; Linux is fine).
 - PR 2.3c is merged (#13, `b63db44`, deployed): the hosted MinerU API for new files, off until it has a token, tested against fake answers only (D-056).
 - PR 2.3b is merged (#12, `41b4d2a`, deployed): the bulk OCR output is imported and every number is checked (D-055); report in `docs/evidence/parse-report.md`.
