@@ -16,6 +16,7 @@ DESIGN_COLUMNS = {
         "version_id", "doc_id", "sha256", "raw_uri", "source_url", "published", "effective_from",
         "applies_to", "status", "lang", "translation_of", "parse_method", "parse_quality",
         "pages", "stage_status", "fetched_at", "created_at", "text_sha256", "skip_reason",
+        "closes_on",
     },
     "version_links": {"from_version", "to_version", "type", "confidence", "confirmed_by"},
     "chunks": {
