@@ -92,6 +92,50 @@ async def test_an_older_file_that_comes_back_is_cleaned_again(setup):
     assert await scalar(engine, clean) == results[0].version_id
 
 
+def pdf(content: bytes) -> httpx.Response:
+    headers = {"content-type": "application/pdf", "etag": f'"{content.decode()}"'}
+    return httpx.Response(200, headers=headers, content=content)
+
+
+# Files A, B, A: the next request must ask about A, or a 304 for B would leave A in the index.
+@respx.mock
+async def test_the_etag_belongs_to_the_file_that_was_seen_last(setup):
+    engine, fetcher, store = setup
+    respx.get("https://iitj.ac.in/robots.txt").respond(404)
+    route = respx.get(PDF_URL)
+    route.side_effect = [pdf(b"A"), pdf(b"B"), pdf(b"A"), httpx.Response(304)]
+    results = [await crawl_url(engine, fetcher, store, SOURCE, PDF_URL) for _ in range(4)]
+    assert route.calls.last.request.headers["if-none-match"] == '"A"'
+    assert results[3].version_id == results[0].version_id
+
+
+# A short outage may answer 404 twice; the same file must be searchable again afterwards.
+@respx.mock
+async def test_a_file_that_returns_after_two_404s_is_current_again(setup):
+    engine, fetcher, store = setup
+    respx.get("https://iitj.ac.in/robots.txt").respond(404)
+    route = respx.get(PDF_URL)
+    route.side_effect = [pdf(b"A"), httpx.Response(404), httpx.Response(404), pdf(b"A")]
+    for _ in range(4):
+        await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
+    # Without the etag the site sends the whole file, so we know that it is really back.
+    assert "if-none-match" not in route.calls.last.request.headers
+    assert await scalar(engine, "select status from document_versions") == "current"
+    assert await scalar(engine, "select count(*) from jobs where stage = 'clean'") == 1
+
+
+@respx.mock
+async def test_a_file_retired_by_hand_stays_retired_when_it_is_seen_again(setup):
+    engine, fetcher, store = setup
+    respx.get("https://iitj.ac.in/robots.txt").respond(404)
+    respx.get(PDF_URL).side_effect = [pdf(b"A"), pdf(b"A")]
+    await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
+    async with engine.begin() as connection:
+        await connection.execute(text("update document_versions set status = 'retired'"))
+    await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
+    assert await scalar(engine, "select status from document_versions") == "retired"
+
+
 @respx.mock
 async def test_same_bytes_with_no_etag_is_unchanged_and_queues_no_second_job(setup):
     engine, fetcher, store = setup
