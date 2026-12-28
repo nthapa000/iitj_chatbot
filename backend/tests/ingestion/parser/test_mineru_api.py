@@ -174,11 +174,21 @@ def damaged_zip() -> bytes:
     return bytes(data)
 
 
-@pytest.mark.parametrize("archive", [damaged_zip()])
+# The same archive, but marked as encrypted in the list of its files.
+def locked_zip() -> bytes:
+    data = bytearray(result_zip())
+    for at in range(len(data)):
+        if data[at : at + 4] == b"PK\x01\x02":
+            data[at + 8] |= 1
+    return bytes(data)
+
+
+@pytest.mark.parametrize("archive", [damaged_zip(), locked_zip()])
 async def test_a_result_we_cannot_use_never_escapes_as_a_crash(api_routes, archive):
     api_routes["download"].respond(200, content=archive)
-    with pytest.raises(OcrUnavailableError):
+    with pytest.raises(OcrUnavailableError) as error:
         await read(api())
+    assert error.value.reason == "ocr_failed"
 
 
 async def test_an_unexpected_answer_is_an_unavailable_api_not_a_crash(api_routes):

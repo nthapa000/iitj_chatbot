@@ -7,7 +7,6 @@ import asyncio
 import io
 import json
 import zipfile
-import zlib
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
@@ -17,7 +16,9 @@ API_URL = "https://mineru.net/api/v4"
 MODEL = "vlm"  # the model of the first API test (D-037)
 REQUEST_TIMEOUT_SECONDS = 60.0  # uploads and downloads of up to 50 MB
 POLL_SECONDS = 5.0
-LIMIT_SECONDS = 900.0  # the worker stops a job after 1,800 s, so give up well before
+# The worker stops a job after 1,800 s, so sending and waiting together stay well below that.
+SEND_LIMIT_SECONDS = 300.0
+LIMIT_SECONDS = 900.0
 MAX_ZIP_BYTES = 300_000_000
 MAX_CONTENT_BYTES = 50_000_000
 RESULT_SUFFIX = "content_list.json"
@@ -57,22 +58,22 @@ class MineruApi:
 
     # Upload the bytes and return the id of the request. Never repeated: pages would count twice.
     async def send(self, data: bytes, extension: str, is_scan: bool) -> str:
-        async with self._session() as client:
+        async with self._session(SEND_LIMIT_SECONDS) as client:
             return await self._upload(client, data, extension, is_scan)
 
     # Wait for the result of a request and return it. This only reads, so it can be done again.
     async def fetch(self, batch_id: str) -> bytes:
-        async with self._session() as client:
+        async with self._session(self._limit_seconds) as client:
             url = await self._keep_trying(lambda: self._result_url(client, batch_id))
             archive = await self._keep_trying(lambda: self._download(client, url))
         return _content_list(archive)
 
     # An HTTP client with a time limit; whatever goes wrong inside becomes an OcrUnavailableError.
     @asynccontextmanager
-    async def _session(self) -> AsyncIterator[httpx.AsyncClient]:
+    async def _session(self, limit_seconds: float) -> AsyncIterator[httpx.AsyncClient]:
         try:
             async with (
-                asyncio.timeout(self._limit_seconds),
+                asyncio.timeout(limit_seconds),
                 httpx.AsyncClient(timeout=REQUEST_TIMEOUT_SECONDS) as client,
             ):
                 yield client
@@ -170,7 +171,8 @@ def _content_list(archive: bytes) -> bytes:
             with result.open(entry) as packed:
                 data = packed.read(MAX_CONTENT_BYTES + 1)
         is_list = len(data) <= MAX_CONTENT_BYTES and isinstance(json.loads(data), list)
-    except (zipfile.BadZipFile, zlib.error, StopIteration, ValueError) as error:
+    # The archive comes from outside, so it can be broken in any way.
+    except Exception as error:
         raise OcrUnavailableError(FAILED) from error
     if not is_list:
         raise OcrUnavailableError(FAILED)

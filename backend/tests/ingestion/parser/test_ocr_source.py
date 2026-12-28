@@ -42,7 +42,8 @@ class FakeOcrApi:
 
 
 @pytest.fixture
-async def source_of(engine, tmp_path):
+async def source_of(engine, tmp_path, monkeypatch):
+    monkeypatch.setattr("ingestion.parser.ocr_source.WAIT_SECONDS", 0.05)
     async with engine.begin() as connection:
         await connection.execute(text("truncate ocr_requests"))
     store = LocalObjectStore(tmp_path)
@@ -65,8 +66,18 @@ async def test_a_file_is_sent_once_and_then_read_from_the_store(source_of):
 # The same file at two addresses can be with two workers at once.
 async def test_two_workers_never_send_the_same_file_twice(engine, source_of):
     api = FakeOcrApi()
-    await asyncio.gather(*(source_of(api).content_of(SHA, SCAN, "pdf") for _ in range(4)))
+    results = await asyncio.gather(*(source_of(api).content_of(SHA, SCAN, "pdf") for _ in range(4)))
     assert (api.sent, await pages_used(engine)) == (1, 2)
+    assert results == [([block()], None)] * 4
+
+
+# A worker that died while sending: nobody knows whether the file arrived, so it is not sent again.
+async def test_waiting_for_another_worker_ends(engine, source_of):
+    source_of(None)
+    await ocr_requests.claim(engine, SHA, 2, budget=100)
+    api = FakeOcrApi()
+    assert await source_of(api).content_of(SHA, SCAN, "pdf") == (None, "ocr_in_progress")
+    assert api.sent == 0
 
 
 async def test_a_retry_waits_for_the_file_already_sent_instead_of_sending_it_again(source_of):

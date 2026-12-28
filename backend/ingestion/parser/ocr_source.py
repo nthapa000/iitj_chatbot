@@ -1,5 +1,6 @@
 """Where the OCR output of a file comes from: the object store first, then the hosted API."""
 
+import asyncio
 import json
 import time
 
@@ -28,6 +29,8 @@ BUDGET_USED, IN_PROGRESS = "ocr_daily_budget_used", "ocr_in_progress"
 # These are problems of the API, not of one file: leave it alone for a while (DESIGN section 13).
 API_PROBLEMS = {API_DOWN, OVER_QUOTA, TOKEN_REJECTED}
 PAUSE_SECONDS = 1800.0
+# How long to wait for another worker that is just sending the same file: 2 minutes.
+WAIT_SECONDS, WAIT_TRIES = 5.0, 24
 BOX_NUMBERS = 4  # left, top, right, bottom
 
 
@@ -78,7 +81,13 @@ class OcrSource:
     async def _request(
         self, sha256: str, data: bytes, extension: str, pages: int, is_scan: bool
     ) -> str:
-        state, batch_id = await ocr_requests.claim(self._engine, sha256, pages, self._daily_pages)
+        for _ in range(WAIT_TRIES):
+            state, batch_id = await ocr_requests.claim(
+                self._engine, sha256, pages, self._daily_pages
+            )
+            if state != ocr_requests.WAIT:
+                break
+            await asyncio.sleep(WAIT_SECONDS)
         if state == ocr_requests.RESUME:
             return batch_id
         if state != ocr_requests.SEND:

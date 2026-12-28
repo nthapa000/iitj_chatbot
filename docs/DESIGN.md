@@ -370,7 +370,7 @@ Use a model only in these places; plain code everywhere else.
 | Authority and recency boost | small additive; never lets a newer notice hide a rule | p50 | set in PR 4.1 |
 | Metadata LLM confidence | >= 0.85 | p38 | deck default |
 | OCR quality to accept | >= 0.8, else fix-text queue | p27, p37 | deck default |
-| Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 900 s to wait for a result; after a failure of the API itself (down, token, quota) it is left alone for 1,800 s | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
+| Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 300 s to send a file, 900 s to wait for a result; after a failure of the API itself (down, token, quota) it is left alone for 1,800 s | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
 | MinHash near-duplicate | Jaccard >= 0.9, 128 permutations, 5-word shingles | p38, p39 | deck default |
 | Boilerplate line | seen on > 30% of a site's pages | p38 | deck default |
 | Semantic cache | similarity >= 0.95 plus entity match | p60 | E9 calibrates |
