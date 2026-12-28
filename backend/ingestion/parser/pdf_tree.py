@@ -43,9 +43,8 @@ def _table_blocks(data: bytes) -> list[Block]:
     for page in document:
         tables = page.find_tables().tables
         hidden = HiddenText(page)
-        has_hidden = bool(tables) and hidden.is_on_page()
         for table in tables:
-            rows = _visible_rows(table, hidden if has_hidden else None)
+            rows = _visible_rows(table, hidden)
             rows = [row for row in rows if any(cell.strip() for cell in row)]
             if not rows:
                 continue
@@ -58,8 +57,8 @@ def _table_blocks(data: bytes) -> list[Block]:
 
 
 # The cell texts of one table, with white and tiny text removed like everywhere else (AGENTS §3).
-def _visible_rows(table, hidden: HiddenText | None) -> list[list[str]]:
-    if hidden is None:
+def _visible_rows(table, hidden: HiddenText) -> list[list[str]]:
+    if not hidden.boxes:
         return [[text or "" for text in row] for row in table.extract()]
     rows = []
     for row, extracted in zip(table.rows, table.extract(), strict=True):

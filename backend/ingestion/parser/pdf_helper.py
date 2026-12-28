@@ -4,6 +4,7 @@ import math
 import re
 import statistics
 from dataclasses import dataclass
+from functools import cached_property
 
 import pymupdf
 
@@ -15,6 +16,8 @@ PICTURE_DPI = 50  # enough to see the colour behind a line of text
 POINTS_PER_INCH = 72
 LIGHT_GREY = 200  # from 0 black to 255 white; white text on this or lighter cannot be read
 MIN_TEXT_CHARS_PER_PAGE = 20  # fewer visible characters than this: the page has no text layer
+# Leave the pictures of the page out: copying them is slow and nothing here uses them.
+TEXT_ONLY = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
 BOLD_FLAG = 16  # PyMuPDF span flag for bold
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
 DATE = re.compile(
@@ -101,9 +104,11 @@ class HiddenText:
             return True
         return span["color"] == WHITE_COLOUR and self._is_light_behind(span["bbox"])
 
-    # True when the page has any hidden text; most pages have none and need no closer look.
-    def is_on_page(self) -> bool:
-        return any(self.hides(span) for line in _raw_lines(self.page) for span in line["spans"])
+    # Where the hidden text of the page is; most pages have none.
+    @cached_property
+    def boxes(self) -> list[pymupdf.Rect]:
+        spans = [span for line in _raw_lines(self.page) for span in line["spans"]]
+        return [pymupdf.Rect(span["bbox"]) for span in spans if self.hides(span)]
 
     # The middle grey of the box is the background: letters cover less than half of it.
     def _is_light_behind(self, bbox: tuple) -> bool:
@@ -126,12 +131,15 @@ class HiddenText:
 
 # The text lines of a page, or of one part of it, as PyMuPDF gives them.
 def _raw_lines(page: pymupdf.Page, clip: pymupdf.Rect | None = None) -> list[dict]:
-    blocks = page.get_text("dict", clip=clip)["blocks"]
+    blocks = page.get_text("dict", clip=clip, flags=TEXT_ONLY)["blocks"]
     return [line for block in blocks for line in block.get("lines", [])]
 
 
 # The text of a table cell without hidden spans; `extracted` is returned when nothing is hidden.
 def visible_cell_text(hidden: HiddenText, cell: tuple, extracted: str) -> str:
+    # Reading a part of the page again is slow, so it is done only where hidden text can be.
+    if not any(box.intersects(cell) for box in hidden.boxes):
+        return extracted
     raw_lines = _raw_lines(hidden.page, pymupdf.Rect(cell))
     if not any(hidden.hides(span) for line in raw_lines for span in line["spans"]):
         return extracted
