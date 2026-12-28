@@ -35,5 +35,4 @@ Nothing was fetched from the website, no OCR ran, and no raw file or row was rem
 - `Circular_65.pdf` (exam code of conduct), 17 Senate minutes and other scans could not be read well
   enough and wait for a better OCR run.
 - Pages that only show an embedded sheet (doctors' schedule, phone book) have no text to index.
-- Student lists and personal numbers are still in the text; PR 2.4b removes them. Nothing is indexed or
-  shown before that.
+- Student lists and personal numbers are removed by PR 2.4b, see `privacy-report.md`.

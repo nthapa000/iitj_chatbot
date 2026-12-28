@@ -411,7 +411,8 @@ Use a model only in these places; plain code everywhere else.
 
 ## 17. Privacy (NFR7, p31, p78)
 - DPDP Act 2023 alignment (not legal advice): notice and consent at first login; purpose limited to answering questions; data minimisation by masking; retention limits; right to erase (delete history); a named grievance contact in the app.
-- Masking: roll numbers, phone numbers, personal emails, Aadhaar-like numbers become placeholders before storage, model calls and telemetry. Office emails on the allow-list stay.
+- Masking: roll and application numbers, mobile numbers, personal emails and Aadhaar-like numbers become placeholders before storage, model calls and telemetry. Published `iitj.ac.in` addresses and landlines stay; student addresses do not.
+- Documents: `ingestion.clean.privacy.tree_for_index` gives the text for chunks and the index. Lists of students or applicants keep their header and lose their rows; a name beside a roll number is hidden. Only the pages of the counselling team and the empanelled hospitals keep their mobile numbers (D-063). The stored files and their parsed trees are copies of public official documents, are private to the pipeline and are never shown or sent to a model.
 | Data | Store | Kept |
 |---|---|---|
 | Messages (masked) | Postgres, monthly partitions | 180 days, then aggregates only |
