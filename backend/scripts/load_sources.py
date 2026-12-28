@@ -21,7 +21,7 @@ async def main() -> None:
         await upsert_sources(engine, sources)
     finally:
         await engine.dispose()
-    patterns = len(exclusions.url_patterns) + len(exclusions.title_patterns)
+    patterns = len(exclusions.url_patterns) + len(exclusions.index_url_patterns)
     print(
         f"sources: {len(sources)}, contact offices: {len(contacts)}, exclusion patterns: {patterns}"
     )

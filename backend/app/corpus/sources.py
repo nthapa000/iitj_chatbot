@@ -125,13 +125,12 @@ class Exclusion(BaseModel):
 
 
 class Exclusions(BaseModel):
-    """exclusions.yaml: what is never crawled, what is crawled but not indexed, and titles."""
+    """exclusions.yaml: what is never crawled, and what is crawled but not indexed."""
 
     model_config = ConfigDict(extra="forbid")
 
     url_patterns: list[Exclusion]
     index_url_patterns: list[Exclusion]
-    title_patterns: list[Exclusion]
 
 
 # Read a YAML file, turning a syntax error into a message that names the file.
