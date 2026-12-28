@@ -29,7 +29,7 @@ def digit_runs(text: str) -> set[str]:
 # True when every number, date and time of the block is printed in these lines of the PDF.
 def numbers_agree(block: Block, lines: list[Line]) -> bool:
     printed = "\n".join(line.text for line in lines)
-    counts = digit_counts(_text_without_repeats(block))
+    counts = digit_counts(block.own_text or block.text)
     # In Hindi a lone 0 is mostly the abbreviation sign, misread.
     if block.lang == "hi":
         del counts["0"]
@@ -39,20 +39,6 @@ def numbers_agree(block: Block, lines: list[Line]) -> bool:
     text = block.text.translate(TO_PLAIN)
     values = WHOLE_VALUE.findall(text) + MISREAD_NUMBER.findall(text)
     return all(value in printed for value in values)
-
-
-# The text of a block; in a table, a merged cell that is repeated beside or below counts once.
-def _text_without_repeats(block: Block) -> str:
-    if not block.rows:
-        return block.text
-    cells = []
-    above: list[str] = []
-    for row in block.rows:
-        for column, cell in enumerate(row):
-            is_repeat = cell in (row[column - 1 : column] + above[column : column + 1])
-            cells += [] if is_repeat else [cell]
-        above = row
-    return "\n".join(cells)
 
 
 # The lines of each page, so a block is only compared with the pages it is on.
@@ -103,6 +89,22 @@ def lines_with_words_of(text: str, lines: list[Line]) -> list[Line]:
 
 def _words(text: str) -> set[str]:
     return set(WORD.findall(text.lower()))
+
+
+# The lines that these tables do not hold: outside of their boxes, or inside but missing in the
+# cells, because PyMuPDF sometimes sees a whole page as one table and reads only a part of it.
+def lines_not_in_tables(lines: list[Line], tables: list[Block]) -> list[Line]:
+    words_left = [Counter(WORD.findall(table.text.lower())) for table in tables]
+    rest = []
+    for line in lines:
+        words = Counter(WORD.findall(line.text.lower()))
+        for table, left in zip(tables, words_left, strict=True):
+            if is_inside(line, table) and words <= left:
+                left.subtract(words)
+                break
+        else:
+            rest.append(line)
+    return rest
 
 
 # The centre of the line lies inside the block, on the same page.

@@ -14,6 +14,8 @@ class Block(BaseModel):
     level: int | None = None  # heading level, 1 to 6
     text: str = ""  # a list keeps its items on separate lines
     rows: list[list[str]] = Field(default_factory=list)  # table cells, header rows first
+    # A table's text with each merged cell once, for the number check; never stored.
+    own_text: str = Field(default="", exclude=True)
     header_rows: int = 0  # how many leading rows of a table are headers
     page: int = 1
     bbox: list[float] | None = None  # [x0, y0, x1, y1] as fractions of the page, 0 to 1

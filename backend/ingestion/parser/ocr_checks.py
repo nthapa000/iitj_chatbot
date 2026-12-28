@@ -13,8 +13,8 @@ from ingestion.parser.pdf_text import (
     digit_runs,
     free_lines_by_page,
     holds,
-    is_inside,
     lines_by_page,
+    lines_not_in_tables,
     lines_of_block,
     lines_with_words_of,
     numbers_agree,
@@ -26,6 +26,7 @@ OCR_ONLY_FLAG = "ocr_only"
 UNCONFIRMED_FLAG = "numbers_unconfirmed"  # the scanner read another number at this place
 MAX_EMPTY_CELLS = 0.5  # a table with more empty cells than this was not read properly
 MIN_NUMERIC_SHARE = 0.8  # a column with this share of plain numbers is a column of numbers
+MAX_LOOSE_LINES = 0.05  # PDF tables with more than this share of lines beside them are not complete
 MIN_HIDDEN_CHARS = 3  # shorter hidden pieces are bullets and spaces
 
 PLAIN_NUMBER = re.compile(r"^[\d\s,.%/:-]+$")
@@ -56,9 +57,9 @@ def check_against_pdf(
     counts: Counter[str] = Counter()
     page_lines, free_lines = lines_by_page(lines), free_lines_by_page(lines, tree.blocks)
     for group in _groups(tree.blocks):
-        if _is_hidden_text(group, hidden):
-            continue
         printed = _printed_lines(group, page_lines, free_lines)
+        if _is_hidden_text(group, hidden, printed):
+            continue
         checked, outcome = _checked_blocks(group, printed, hidden, pdf_tables)
         blocks += checked
         counts[outcome] += 1
@@ -78,7 +79,7 @@ def _checked_blocks(
     group: _Group, printed: list[Line], hidden: list[Line], pdf_tables: list[Block]
 ) -> tuple[list[Block], str]:
     block = group.parts[0]
-    has_hidden = _has_hidden(group, hidden)
+    has_hidden = _has_hidden(group, hidden, printed)
     if numbers_agree(block, printed) and not has_hidden:
         return _split_over_pages(group, printed, pdf_tables), "kept"
     if not printed and not has_hidden:
@@ -175,13 +176,14 @@ def _printed_lines(
 
 
 # A confirmed block. A table over several pages is split into the tables of the PDF, but only when
-# these hold every line; otherwise it stays whole and says how far it goes.
+# these hold nearly every line; otherwise it stays whole and says how far it goes.
 def _split_over_pages(group: _Group, printed: list[Line], pdf_tables: list[Block]) -> list[Block]:
     if len(group.parts) == 1 or group.parts[0].type != "table":
         return [_at_printed_place(_joined(group), group, printed)]
     exact = _exact_blocks(group, printed, pdf_tables)
-    is_complete = all(block.type == "table" for block in exact)
-    if is_complete and {block.page for block in exact} == group.pages:
+    loose_lines = sum(len(block.text.split("\n")) for block in exact if block.type != "table")
+    table_pages = {block.page for block in exact if block.type == "table"}
+    if table_pages == group.pages and loose_lines <= MAX_LOOSE_LINES * len(printed):
         return exact
     return [_joined(group)]
 
@@ -195,11 +197,7 @@ def _exact_blocks(group: _Group, printed: list[Line], pdf_tables: list[Block]) -
         is_table = first.type == "table"
         tables = [t for t in pdf_tables if is_table and any(_overlaps(t, part) for part in parts)]
         blocks += tables
-        rest = [
-            line
-            for line in printed
-            if line.page == page and not any(is_inside(line, table) for table in tables)
-        ]
+        rest = lines_not_in_tables([line for line in printed if line.page == page], tables)
         if rest:
             block = Block(
                 type="heading" if first.type == "heading" else "para",
@@ -241,15 +239,22 @@ def _with_flag(block: Block, flag: str) -> Block:
 
 
 # Hidden text of these pages (white, covered or tiny) that the OCR tool copied into the block.
-def _has_hidden(group: _Group, hidden: list[Line]) -> bool:
+# The shadow of a visible title is hidden too, but the reader can see the same words.
+def _has_hidden(group: _Group, hidden: list[Line], printed: list[Line]) -> bool:
     text = _squeezed(group.parts[0].text)
     pieces = [_squeezed(line.text) for line in hidden if line.page in group.pages]
-    return any(len(piece) >= MIN_HIDDEN_CHARS and piece in text for piece in pieces)
+    visible = _squeezed("".join(line.text for line in printed))
+    return any(
+        len(piece) >= MIN_HIDDEN_CHARS and piece in text and piece not in visible
+        for piece in pieces
+    )
 
 
 # The whole block is hidden text of the PDF.
-def _is_hidden_text(group: _Group, hidden: list[Line]) -> bool:
+def _is_hidden_text(group: _Group, hidden: list[Line], printed: list[Line]) -> bool:
     text = _squeezed(group.parts[0].text)
+    if text in _squeezed("".join(line.text for line in printed)):
+        return False
     pieces = [_squeezed(line.text) for line in hidden if line.page in group.pages]
     return len(text) >= MIN_HIDDEN_CHARS and any(text in piece for piece in pieces)
 

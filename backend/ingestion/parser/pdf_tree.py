@@ -8,7 +8,8 @@ import statistics
 
 from ingestion.parser.language import detect_language
 from ingestion.parser.pdf_helper import Line, open_pdf, read_pdf_facts, visible_cell_text
-from ingestion.parser.pdf_visibility import HiddenText
+from ingestion.parser.pdf_text import lines_not_in_tables
+from ingestion.parser.pdf_visibility import PageView
 from ingestion.parser.tree import Block, DocumentTree
 
 PYMUPDF_QUALITY_CAP = 0.7
@@ -22,7 +23,7 @@ CLAUSE_START = re.compile(r"^(?:\d+(?:\.\d+)+\.?|\d+\.)\s+\S")
 # Build the fallback tree of a PDF that has a text layer.
 def parse_pdf_with_pymupdf(data: bytes) -> DocumentTree:
     facts = read_pdf_facts(data)
-    tables = _table_blocks(data, {line.page for line in facts.scanner_lines})
+    tables = _table_blocks(data, facts.scan_pages)
     texts = _text_blocks(list(facts.lines), tables)
     blocks = sorted(texts + tables, key=lambda block: (block.page, block.bbox[1], block.bbox[0]))
     flags = [f"hidden_pdf:{facts.hidden_spans}"] if facts.hidden_spans else []
@@ -36,16 +37,16 @@ def parse_pdf_with_pymupdf(data: bytes) -> DocumentTree:
 
 
 # One table block per ruled table; a table that continues on the next page gets the header back.
-def _table_blocks(data: bytes, scanned_pages: set[int]) -> list[Block]:
+def _table_blocks(data: bytes, scan_pages: frozenset[int]) -> list[Block]:
     document = open_pdf(data)
     blocks: list[Block] = []
     for page in document:
-        if page.number + 1 in scanned_pages:
+        if page.number + 1 in scan_pages:
             continue
         tables = page.find_tables().tables
-        hidden = HiddenText(page)
+        view = PageView(page)
         for table in tables:
-            rows = _visible_rows(table, hidden)
+            rows = _visible_rows(table, view)
             rows = [row for row in rows if any(cell.strip() for cell in row)]
             if not rows:
                 continue
@@ -58,14 +59,14 @@ def _table_blocks(data: bytes, scanned_pages: set[int]) -> list[Block]:
 
 
 # The cell texts of one table, with white and tiny text removed like everywhere else (AGENTS §3).
-def _visible_rows(table, hidden: HiddenText) -> list[list[str]]:
-    if not hidden.boxes:
+def _visible_rows(table, view: PageView) -> list[list[str]]:
+    if not view.hidden_boxes:
         return [[text or "" for text in row] for row in table.extract()]
     rows = []
     for row, extracted in zip(table.rows, table.extract(), strict=True):
         cells = []
         for cell, text in zip(row.cells, extracted, strict=True):
-            cells.append(visible_cell_text(hidden, cell, text or "") if cell else (text or ""))
+            cells.append(visible_cell_text(view, cell, text or "") if cell else (text or ""))
         rows.append(cells)
     return rows
 
@@ -84,9 +85,9 @@ def _with_carried_header(table: Block, previous: Block | None) -> Block:
     return table
 
 
-# Headings, clauses and paragraphs from the lines that are not inside a table.
+# Headings, clauses and paragraphs from the lines that no table holds.
 def _text_blocks(lines: list[Line], tables: list[Block]) -> list[Block]:
-    lines = [line for line in lines if not _inside_a_table(line, tables)]
+    lines = lines_not_in_tables(lines, tables)
     if not lines:
         return []
     body_size = statistics.median(line.size for line in lines)
@@ -126,17 +127,6 @@ def _starts_new_paragraph(previous: Line, line: Line) -> bool:
 def _flush(blocks: list[Block], group: list[Line]) -> None:
     if group:
         blocks.append(_block_of(group, "para", None))
-
-
-# The line's centre sits inside a table of the same page: its text belongs to the table.
-def _inside_a_table(line: Line, tables: list[Block]) -> bool:
-    centre_x = (line.bbox[0] + line.bbox[2]) / 2
-    centre_y = (line.bbox[1] + line.bbox[3]) / 2
-    for table in tables:
-        x0, y0, x1, y1 = table.bbox
-        if table.page == line.page and x0 <= centre_x <= x1 and y0 <= centre_y <= y1:
-            return True
-    return False
 
 
 # One block from consecutive lines: joined text and the box that contains all of them.

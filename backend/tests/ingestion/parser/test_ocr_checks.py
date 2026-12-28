@@ -156,7 +156,8 @@ def test_a_dash_read_as_a_number_that_is_elsewhere_in_the_table_is_noticed():
 
 
 def test_a_merged_cell_does_not_count_its_number_twice():
-    ocr = tree(table([["2026", "2026"], ["Fee", "500"], ["Mess", "500"]]))
+    merged = table([["2026", "2026"], ["Fee", "500"], ["Mess", "500"]])
+    ocr = tree(merged.model_copy(update={"own_text": "2026\nFee\n500\nMess"}))
     assert check_against_pdf(ocr, [line("2026 Fee 500 Mess")], [], []).blocks == ocr.blocks
 
 
@@ -288,3 +289,36 @@ def test_a_line_of_another_block_never_confirms_a_number():
     lines = [line("Fee for the hostel room 3600"), line("Fee for the hostel mess 3800", y=0.6)]
     result = check_against_pdf(tree(para("Fee for the hostel room 3800"), other), lines, [], [])
     assert [block.text for block in result.blocks] == [part.text for part in lines]
+
+
+def test_visible_text_with_a_hidden_copy_such_as_a_shadow_is_kept():
+    ocr = tree(para("Prize 50,000"), para("Prize 50,000 for the best team"))
+    lines = [line("Prize 50,000"), line("for the best team")]
+    result = check_against_pdf(ocr, lines, [line("Prize 50,000")], [])
+    assert result.blocks == ocr.blocks
+
+
+# A dash read as 1, right beside a real 1: equal neighbours are not always one merged cell.
+def test_a_dash_read_as_the_number_beside_it_is_noticed():
+    ocr = tree(table([["Post", "SC", "PwBD"], ["Registrar", "1", "1"]]))
+    exact = table([["Post", "SC", "PwBD"], ["Registrar", "1", "-"]])
+    lines = [line("Post SC PwBD"), line("Registrar 1 -")]
+    assert check_against_pdf(ocr, lines, [], [exact]).blocks == [exact]
+
+
+def test_lines_inside_the_box_of_a_pdf_table_that_its_cells_lack_are_kept():
+    ocr = tree(table([["Item", "Head"], ["1", "Convocation 2028"]]))
+    exact = table([["Item", "Head"], ["1", "Convocation 2023"]])
+    lines = [line("1 Convocation 2023"), line("820 students got a degree")]
+    result = check_against_pdf(ocr, lines, [], [exact])
+    assert [block.text for block in result.blocks] == [exact.text, "820 students got a degree"]
+
+
+def test_a_long_table_is_still_split_when_only_a_few_lines_are_outside_of_the_pdf_tables():
+    rows = [[f"Course {number}", str(number)] for number in range(100, 140)]
+    page_1, page_2 = table(rows[:20]), table(rows[20:], page=2)
+    ocr = tree(table(rows), table([], page=2, flags=[MERGED_FLAG]), pages=2)
+    lines = [line(" ".join(row), page=1 + (index >= 20)) for index, row in enumerate(rows)]
+    result = check_against_pdf(ocr, [*lines, line("continued", page=2)], [], [page_1, page_2])
+    assert [block.type for block in result.blocks] == ["table", "table", "para"]
+    assert [block.page for block in result.blocks] == [1, 2, 2]

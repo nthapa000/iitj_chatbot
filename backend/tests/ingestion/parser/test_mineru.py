@@ -52,8 +52,11 @@ def test_merged_cells_are_repeated_so_every_row_has_all_columns():
         '<table><tr><td rowspan="2">Hostel</td><td>Mess</td></tr><tr><td>Rent</td></tr>'
         '<tr><td colspan="2">Total</td></tr></table>'
     )
-    rows = tree_from_content_list([block("table", table_body=html)], 1).blocks[0].rows
-    assert rows == [["Hostel", "Mess"], ["Hostel", "Rent"], ["Total", "Total"]]
+    table = tree_from_content_list([block("table", table_body=html)], 1).blocks[0]
+    assert table.rows == [["Hostel", "Mess"], ["Hostel", "Rent"], ["Total", "Total"]]
+    # The number check needs every cell once; the stored tree does not change.
+    assert table.own_text == "Hostel\nMess\nRent\nTotal"
+    assert "own_text" not in table.model_dump()
 
 
 def test_an_absurd_span_cannot_blow_up_memory():

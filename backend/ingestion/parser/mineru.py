@@ -76,33 +76,42 @@ def _at(item: dict) -> dict:
 
 # A table block from its HTML; one without cells was merged into the table before it.
 def _table_block(item: dict) -> Block:
-    rows = _table_rows(item.get("table_body") or "")
+    rows, own_text = _table_rows(item.get("table_body") or "")
     if not rows:
         return Block(type="table", flags=[MERGED_FLAG], **_at(item))
     text = "\n".join(" | ".join(row) for row in rows)
     header_rows = 1 if len(rows) > 1 else 0
     lang = detect_language(text)
     return Block(
-        type="table", rows=rows, header_rows=header_rows, text=text, lang=lang, **_at(item)
+        type="table",
+        rows=rows,
+        own_text=own_text,
+        header_rows=header_rows,
+        text=text,
+        lang=lang,
+        **_at(item),
     )
 
 
-# The cells of an HTML table; a merged cell is repeated in every row and column it covers.
-def _table_rows(html: str) -> list[list[str]]:
+# The cells of an HTML table, where a merged cell is repeated in every row and column it covers,
+# and the text with every cell once.
+def _table_rows(html: str) -> tuple[list[list[str]], str]:
     rows: list[list[str]] = []
+    own_cells: list[str] = []
     from_above: dict[int, tuple[int, str]] = {}  # column -> (rows still covered, text)
     for row in LexborHTMLParser(html).css("tr"):
         cells: list[str] = []
         for cell in row.css("td, th"):
             _take_from_above(cells, from_above)
             text = " ".join(cell.text(separator=" ").split())
+            own_cells.append(text)
             for _ in range(_span(cell, "colspan")):
                 from_above[len(cells)] = (_span(cell, "rowspan") - 1, text)
                 cells.append(text)
         _take_from_above(cells, from_above)
         if any(cells):
             rows.append(cells)
-    return rows
+    return rows, "\n".join(own_cells)
 
 
 # Add the cells that a merged cell in a row above still covers at this position.

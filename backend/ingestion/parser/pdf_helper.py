@@ -7,12 +7,11 @@ import pymupdf
 
 from ingestion.parser.legacy_hindi import is_legacy_font, kruti_dev_to_unicode
 from ingestion.parser.pdf_visibility import (
-    MIN_TEXT_CHARS_PER_PAGE,
-    HiddenText,
-    is_scanner_text,
+    PageView,
     raw_lines,
 )
 
+MIN_TEXT_CHARS_PER_PAGE = 20  # fewer visible characters than this: the page has no text layer
 MIN_LEGACY_SHARE = 0.1  # with less text than this in Kruti Dev, the PDF is not a legacy Hindi one
 BOLD_FLAG = 16  # PyMuPDF span flag for bold
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
@@ -61,6 +60,7 @@ class PdfFacts:
     legacy_share: float = 0.0  # share of the characters that were in Kruti Dev
     hidden_lines: tuple[Line, ...] = ()  # the hidden text itself, to find copies in OCR output
     scanner_lines: tuple[Line, ...] = ()  # what a scanner guessed; never exact, so never in `lines`
+    scan_pages: frozenset[int] = frozenset()  # 1-based; a picture of the page, not real text
 
     @property
     def has_text_layer(self) -> bool:
@@ -79,6 +79,7 @@ class _PageText:
     lines: list[Line] = field(default_factory=list)
     hidden_lines: list[Line] = field(default_factory=list)
     scanner_lines: list[Line] = field(default_factory=list)
+    is_scan: bool = False
     hidden_spans: int = 0
     legacy_spans: int = 0
     legacy_chars: int = 0
@@ -107,7 +108,10 @@ def read_pdf_facts(data: bytes) -> PdfFacts:
     page_chars = [sum(len(line.text) for line in page.lines) for page in pages]
     return PdfFacts(
         pages=len(document),
-        text_pages=sum(chars >= MIN_TEXT_CHARS_PER_PAGE for chars in page_chars),
+        text_pages=sum(
+            chars >= MIN_TEXT_CHARS_PER_PAGE and not page.is_scan
+            for chars, page in zip(page_chars, pages, strict=True)
+        ),
         hidden_spans=sum(page.hidden_spans for page in pages),
         lines=lines,
         numbers=tuple(hit for line in lines for hit in _find_numbers(line)),
@@ -115,18 +119,19 @@ def read_pdf_facts(data: bytes) -> PdfFacts:
         legacy_share=sum(page.legacy_chars for page in pages) / max(sum(page_chars), 1),
         hidden_lines=tuple(line for page in pages for line in page.hidden_lines),
         scanner_lines=tuple(line for page in pages for line in page.scanner_lines),
+        scan_pages=frozenset(number for number, page in enumerate(pages, 1) if page.is_scan),
     )
 
 
 # The text of a table cell without hidden spans; `extracted` is returned when nothing is hidden.
-def visible_cell_text(hidden: HiddenText, cell: tuple, extracted: str) -> str:
+def visible_cell_text(view: PageView, cell: tuple, extracted: str) -> str:
     # Reading a part of the page again is slow, so it is done only where hidden text can be.
-    if not any(box.intersects(cell) for box in hidden.boxes):
+    if not any(box.intersects(cell) for box in view.hidden_boxes):
         return extracted
-    lines = raw_lines(hidden.page, pymupdf.Rect(cell))
-    if not any(hidden.hides(span) for line in lines for span in line["spans"]):
+    lines = raw_lines(view.page, pymupdf.Rect(cell))
+    if not any(view.hides(span) for line in lines for span in line["spans"]):
         return extracted
-    visible = [[span for span in line["spans"] if not hidden.hides(span)] for line in lines]
+    visible = [[span for span in line["spans"] if not view.hides(span)] for line in lines]
     return " ".join(text.strip() for text in (line_text(spans)[0] for spans in visible)).strip()
 
 
@@ -140,25 +145,22 @@ def line_text(spans: list[dict]) -> tuple[str, int]:
     return "".join(pieces), converted
 
 
-# Sort the lines of one page: visible, hidden, or guessed by a scanner.
+# Sort the text of one page: visible, hidden, or guessed by a scanner.
 def _page_text(page: pymupdf.Page) -> _PageText:
-    found = _PageText()
-    if is_scanner_text(page):
-        for raw_line in raw_lines(page):
-            _add_line(found.scanner_lines, page, raw_line, raw_line["spans"])
-        return found
-    hidden_text = HiddenText(page)
+    view = PageView(page)
+    found = _PageText(is_scan=view.is_scan)
     for raw_line in raw_lines(page):
-        spans = [(span, hidden_text.hides(span)) for span in raw_line["spans"]]
-        visible = [span for span, is_hidden in spans if not is_hidden]
+        guessed = [span for span in raw_line["spans"] if view.is_guess(span)]
+        real = [(span, view.hides(span)) for span in raw_line["spans"] if span not in guessed]
+        visible = [span for span, is_hidden in real if not is_hidden]
+        hidden = [span for span, is_hidden in real if is_hidden]
         legacy = [span["text"].strip() for span in visible if is_legacy_font(span.get("font", ""))]
-        found.hidden_spans += len(spans) - len(visible)
+        found.hidden_spans += len(hidden)
         found.legacy_spans += sum(map(bool, legacy))
         found.legacy_chars += sum(map(len, legacy))
         _add_line(found.lines, page, raw_line, visible)
-        _add_line(
-            found.hidden_lines, page, raw_line, [span for span, is_hidden in spans if is_hidden]
-        )
+        _add_line(found.hidden_lines, page, raw_line, hidden)
+        _add_line(found.scanner_lines, page, raw_line, guessed)
     return found
 
 
