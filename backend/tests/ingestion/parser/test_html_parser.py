@@ -73,3 +73,32 @@ def test_page_with_no_text_gives_an_empty_tree_with_zero_quality():
 def test_parsing_the_same_html_twice_gives_the_same_tree():
     html = load("fee_table_excerpt.html")
     assert parse_html(html) == parse_html(html)
+
+
+# The admission pages put every item of a list into its own column.
+def test_list_items_inside_other_tags_and_loose_text_in_a_list_are_kept_once():
+    html = """<ul><div class="row"><div><li>Chemistry</li></div><div><li>Physics
+      <ul><li>B.S. in Physics</li></ul></li></div></div>Room 105 <b>today</b><li>  </li></ul>"""
+    assert texts(parse_html(html), "list") == ["Chemistry\nPhysics B.S. in Physics\nRoom 105 today"]
+
+
+def test_a_table_inside_a_list_stays_a_table():
+    html = "<ul><li>Fees<table><tr><td>Tuition</td><td>1,000</td></tr></table></li></ul>"
+    blocks = parse_html(html).blocks
+    assert [block.type for block in blocks] == ["para", "table"]
+    assert blocks[1].rows == [["Tuition", "1,000"]]
+
+
+# The question of a FAQ is the button that opens its answer; other buttons are controls.
+def test_a_question_inside_an_accordion_button_is_kept():
+    html = """<h2 class="accordion-header"><button class="accordion-button collapsed">How long can
+      the programme take?</button></h2><div>6 years.</div><button class="btn">Search</button>"""
+    tree = parse_html(html)
+    assert [block.text for block in tree.blocks] == ["How long can the programme take?", "6 years."]
+
+
+def test_site_menus_are_dropped_and_the_page_title_stays():
+    html = """<div class="top-bg">Skip to content</div><div id="cssmenu"><ul><li>Contact</li></ul>
+      </div><div id="maincontent"><h2>Contact</h2><p>Room 12</p></div>
+      <div class="footer-bg">Web Policy</div>"""
+    assert [block.text for block in parse_html(html).blocks] == ["Contact", "Room 12"]
