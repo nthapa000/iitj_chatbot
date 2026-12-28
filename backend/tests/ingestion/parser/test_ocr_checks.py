@@ -322,3 +322,9 @@ def test_a_long_table_is_still_split_when_only_a_few_lines_are_outside_of_the_pd
     result = check_against_pdf(ocr, [*lines, line("continued", page=2)], [], [page_1, page_2])
     assert [block.type for block in result.blocks] == ["table", "table", "para"]
     assert [block.page for block in result.blocks] == [1, 2, 2]
+
+
+def test_a_block_without_a_box_is_checked_against_the_lines_with_its_words():
+    ocr = tree(Block(type="para", text="Hostel fee 3800", page=1))
+    result = check_against_pdf(ocr, [line("Hostel fee 3600")], [], [])
+    assert [block.text for block in result.blocks] == ["Hostel fee 3600"]

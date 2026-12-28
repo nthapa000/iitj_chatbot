@@ -112,7 +112,10 @@ def is_inside(line: Line, block: Block) -> bool:
     return line.page == block.page and holds(block.bbox, line.bbox, BOX_MARGIN)
 
 
-def holds(outer: list[float], inner: list[float], margin: float = 0.0) -> bool:
+# The centre of one box lies inside the other; a block of the hosted API can have no box.
+def holds(outer: list[float] | None, inner: list[float] | None, margin: float = 0.0) -> bool:
+    if not outer or not inner:
+        return False
     centre_x, centre_y = (inner[0] + inner[2]) / 2, (inner[1] + inner[3]) / 2
     inside_x = outer[0] - margin <= centre_x <= outer[2] + margin
     return inside_x and outer[1] - margin <= centre_y <= outer[3] + margin

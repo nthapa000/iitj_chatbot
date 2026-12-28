@@ -144,3 +144,55 @@ async def test_one_file_bigger_than_the_whole_budget_is_refused(engine):
     async with engine.begin() as connection:
         await connection.execute(text("truncate ocr_usage"))
     assert not await take_pages(engine, 101, budget=100)
+
+
+@pytest.mark.parametrize("step", ["poll", "download"])
+@pytest.mark.parametrize(
+    "outage", [httpx.ConnectTimeout("slow"), httpx.Response(429), httpx.Response(503)]
+)
+async def test_a_short_outage_while_waiting_does_not_lose_the_paid_result(api_routes, step, outage):
+    healthy = {
+        "poll": polled("done", full_zip_url=ZIP_URL),
+        "download": httpx.Response(200, content=result_zip()),
+    }
+    api_routes[step].mock(side_effect=[outage, healthy[step]])
+    assert json.loads(await api().read(b"%PDF", "pdf", is_scan=False)) == CONTENT
+    assert api_routes["create"].call_count == 1
+
+
+@pytest.mark.parametrize("step", ["create", "upload"])
+async def test_a_file_is_never_sent_twice(api_routes, step):
+    api_routes[step].mock(side_effect=httpx.ReadTimeout("slow"))
+    with pytest.raises(OcrUnavailableError):
+        await api().read(b"%PDF", "pdf", is_scan=False)
+    assert api_routes[step].call_count == 1
+
+
+async def test_a_rejected_token_while_polling_stops_at_once(api_routes):
+    api_routes["poll"].mock(side_effect=[httpx.Response(401)])
+    with pytest.raises(OcrUnavailableError) as error:
+        await api().read(b"%PDF", "pdf", is_scan=False)
+    assert error.value.reason == "ocr_token_rejected"
+
+
+# A valid zip whose packed bytes are broken raises zlib.error, not BadZipFile.
+def damaged_zip() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("abc_content_list.json", json.dumps(CONTENT * 50))
+    data = bytearray(buffer.getvalue())
+    data[60:75] = b"\xff" * 15
+    return bytes(data)
+
+
+@pytest.mark.parametrize("archive", [damaged_zip(), result_zip(data='["no blocks"]')])
+async def test_a_result_we_cannot_use_never_escapes_as_a_crash(api_routes, archive):
+    api_routes["download"].respond(200, content=archive)
+    with pytest.raises(OcrUnavailableError):
+        await api().read(b"%PDF", "pdf", is_scan=False)
+
+
+async def test_an_unexpected_answer_is_an_unavailable_api_not_a_crash(api_routes):
+    api_routes["poll"].mock(side_effect=[polled("done", full_zip_url=None)])
+    with pytest.raises(OcrUnavailableError):
+        await api().read(b"%PDF", "pdf", is_scan=False)
