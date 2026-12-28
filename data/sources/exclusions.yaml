@@ -14,9 +14,9 @@ url_patterns:
 index_url_patterns:
   - pattern: '(?i)^https?://(old|libraryopac|gallery|erp|erponline|idp|mm|supportcc|supportdt|ad)\.iitj\.ac\.in'
     reason: old site, library catalogue (D-040), photo gallery and login pages
-  - pattern: '(?i)^https?://intranet\.iitj\.ac\.in(:\d+)?/correspondences'
-    reason: staff orders and forms of the intranet
-  - pattern: '(?i)//(www\.)?iitj\.ac\.in/m/(?!index/idrps-idrcs$)'
+  - pattern: '(?i)^https?://intranet\.iitj\.ac\.in(:\d+)?/correspondences(?!/assets/uploads/main_website/(academics/|dia/Change-Password|registrar/Circular_Guidelines|establishment-nf/(Notification_134|OM.31)))'
+    reason: staff orders and forms; circulars of the Office of Academics, hall booking rules, two holiday changes and the password guide stay (D-062)
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/m/(?!index/idrps-idrcs(\?|$))'
     reason: menus of the mobile site; only the page about merged programmes has text of its own
   - pattern: '(?i)//(www\.)?iitj\.ac\.in/(people|poeople)/?\?'
     reason: lists of role names without a person
@@ -32,6 +32,16 @@ index_url_patterns:
     reason: tenders, purchase and vendor documents
   - pattern: '(?i)/PageImages/Gallery/[\d-]+/(STI-2425-IIT-JODHPUR|STI-202526-report)'
     reason: reports with a table of students and their mobile numbers
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/AtoZ(\?|/|$)'
+    reason: a list of all page names
+  - pattern: '(?i)//library\.iitj\.ac\.in/ssp/subjects/databases\.php\?(?!letter=all$)'
+    reason: filtered copies of the list of databases, which is kept once in full
+  - pattern: '(?i)//ir\.iitj\.ac\.in/(statistics|forgot|register|info/|community-list|browse/(subject|srsc|advisor|researcher))'
+    reason: counters, forms and menus of the thesis repository
+  - pattern: '(?i)//(onlinedegree|jckif)\.iitj\.ac\.in/(terms|privacy-policy)'
+    reason: terms of private companies, not rules of the institute
+  - pattern: '(?i)^https?://khel-khel-mein-vigyan\.iitj\.ac\.in/(?!the-(magic-pulley|mysterious-balloon)-english)'
+    reason: children's stories, unreadable in most languages
 
 title_patterns:
   - pattern: '(?i)\b(merit|allotment|result|selection)\s+list\b'

@@ -59,6 +59,18 @@ BOARD = ["School Faculty Board", "Chairperson: Director of the institute", "Head
         (["Office of Academics", "Facilities & Labs", "Our Labs", LABS], "default_page"),
         (["Office of Academics", "Administration", *BOARD], "default_page"),
         (["Civil Engineering", "Alumni", "Coming soon..."], "no_content"),
+        (["Office of Academics", "Fee", "Fee for PG programmes: click here"], "no_content"),
+        (["शैक्षणिक कार्यालय", "शुल्क", "शुल्क संरचना के लिए यहाँ क्लिक करें"], "no_content"),
+        (
+            [
+                "Library",
+                "Rooms",
+                "Contents will be updated soon. Our two labs are on the first floor of block B.",
+            ],
+            None,
+        ),
+        (["Sports", "Events", "Lorem ipsum dolor sit amet, consectetur elit"], "error_page"),
+        (["Indian Institute of Technology, Jodhpur", "News", "Old news. " * 90], "default_page"),
         ([], "no_content"),
         (["Health Center", "Services", "The Health Center offers many services."], None),
         (
@@ -77,6 +89,13 @@ def test_a_default_text_is_kept_on_its_own_page():
     assert reason_of(tree, "https://www.iitj.ac.in/ccei/en/Facilities-Labs") is None
 
 
+# Five annual reports quote the same sentence somewhere in 200,000 characters.
+def test_a_document_that_quotes_a_default_text_is_kept():
+    report = page("Annual Report", LABS, method="mineru")
+    assert reason_of(report, "https://iitj.ac.in/PageImages/Gallery/03-2025/AR-2018-19.pdf") is None
+    assert reason_of(page("Office", "Title", LABS, "More about our labs. " * 100)) is None
+
+
 # Other hosts and files have no title lines, so all their text counts.
 def test_a_short_file_or_page_of_another_host_is_kept():
     tree = page("Holiday on 28 May 2026 instead of 27 May", method="mineru")
@@ -85,6 +104,7 @@ def test_a_short_file_or_page_of_another_host_is_kept():
     assert reason_of(tree, "https://onlinedegree.iitj.ac.in/faq") is None
 
 
+MAIN_SITE_FILES = "https://intranet.iitj.ac.in/correspondences/assets/uploads/main_website/"
 CONTENT = ["Office", "Title", "A long enough text that could be indexed."]
 
 
@@ -97,10 +117,16 @@ CONTENT = ["Office", "Title", "A long enough text that could be indexed."]
         "https://old.iitj.ac.in/uploaded_docs/rti/x.pdf",
         "https://www.iitj.ac.in/People?dept=physics",
         "https://iitj.ac.in/m/Index/newsevents?lg=en",
+        "https://iitj.ac.in/AtoZ?lg=en",
+        "https://library.iitj.ac.in/ssp/subjects/databases.php?letter=A",
+        "https://ir.iitj.ac.in/statistics/items/1",
+        "https://onlinedegree.iitj.ac.in/terms",
         "https://iitj.ac.in/PageImages/Recruitment/10-2025/Syllabus.pdf",
         "https://iitj.ac.in/Recruitment/Details?type=3052&AdvID=29",
         "https://iitj.ac.in/PageImages/Gallery/06-2026/Advt-65-3-638.pdf",
         "https://intranet.iitj.ac.in/correspondences/assets/uploads/1.pdf",
+        MAIN_SITE_FILES + "administration/104. Transfer Order.pdf",
+        MAIN_SITE_FILES + "dia/SoftwareUserManuals/MATLABInstallationActivationUserManual.pdf",
         "https://iitj.ac.in/PageImages/Gallery/05-2026/RTI-ResponsesApril-2025-March-2026-6.pdf",
     ],
 )
@@ -111,7 +137,12 @@ def test_addresses_outside_the_index_are_excluded(url):
 @pytest.mark.parametrize(
     "url",
     [
-        "https://iitj.ac.in/m/Index/idrps-idrcs",
+        "https://iitj.ac.in/m/Index/idrps-idrcs?lg=en",
+        "https://library.iitj.ac.in/ssp/subjects/databases.php?letter=All",
+        "https://ir.iitj.ac.in/browse/title",
+        MAIN_SITE_FILES + "academics/Circular 66_Revised Ph.D. Student Progress.pdf",
+        MAIN_SITE_FILES + "registrar/Circular_Guidelines for Booking and Use.pdf",
+        MAIN_SITE_FILES + "establishment-nf/Notification_134.pdf",
         "https://iitj.ac.in/PageImages/Gallery/01-2026/Advt-MDes-XR-Design-AY202627-639.pdf",
         "https://intranet.iitj.ac.in/acad_website/intra/2025_onwords/05_UG-CSE.pdf",
         "https://library.iitj.ac.in/databases.php",

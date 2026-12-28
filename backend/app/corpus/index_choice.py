@@ -46,10 +46,12 @@ SETTLE_STATUS = """
         from page, newest
     )
     update document_versions v set status = wanted.status
-    from wanted where v.version_id = wanted.version_id and v.status <> wanted.status
+    from wanted
+    where v.version_id = wanted.version_id and v.status not in ('retired', wanted.status)
 """
-# Of several copies we cite the plainest address, and of one address the version stored first, so
-# that a page whose bytes changed but not its text keeps its chunks.
+# Of several copies we cite the newest upload on the main site ("/07-2025/" in the address), then
+# the plainest address. Of one address it is the version stored first, so that a page whose bytes
+# changed but not its text keeps its chunks.
 INDEXABLE = """
     with usable as (
         select v.version_id, v.text_sha256, v.source_url, v.created_at,
@@ -62,7 +64,10 @@ INDEXABLE = """
     where not exists (
         select 1 from usable english where english.url_key = page.translation_key
     )
-    order by page.text_sha256, page.source_url like '%?%', page.source_url like '%//www.%',
+    order by page.text_sha256, page.url_key not like 'iitj.ac.in%',
+             substring(page.source_url from '/[0-9]{2}-([0-9]{4})/') desc nulls last,
+             substring(page.source_url from '/([0-9]{2})-[0-9]{4}/') desc nulls last,
+             page.source_url like '%?%', page.source_url like '%//www.%',
              length(page.source_url), page.source_url, page.created_at, page.version_id
 """
 

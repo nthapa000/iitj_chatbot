@@ -1,5 +1,7 @@
 """Tests for which stored versions belong in the index: each text once, newest content, English."""
 
+import asyncio
+
 import pytest
 from sqlalchemy import text
 
@@ -49,9 +51,12 @@ async def status_of(engine, version_id: str) -> str:
         return (await connection.execute(query, {"id": version_id})).scalar_one()
 
 
-async def test_the_same_text_at_two_addresses_is_indexed_once(engine, save):
-    await save("https://www.iitj.ac.in/PageImages/Gallery/07-2025/circular-copy.pdf", "text")
-    best = await save("https://iitj.ac.in/PageImages/Gallery/01-2025/circular.pdf", "text")
+# The 2019 regulations are stored at nine addresses; the oldest is called "bioreg".
+async def test_the_same_text_is_indexed_once_at_its_newest_address_on_the_main_site(engine, save):
+    await save("https://intranet.iitj.ac.in/acad/09-2026/a.pdf", "text")
+    await save("https://iitj.ac.in/PageImages/Gallery/12-2024/bioreg.pdf", "text")
+    await save("https://www.iitj.ac.in/PageImages/Gallery/07-2025/regulations.pdf", "text")
+    best = await save("https://iitj.ac.in/PageImages/Gallery/07-2025/regulations.pdf", "text")
     other = await save("https://iitj.ac.in/PageImages/Gallery/01-2026/circular-2026.pdf", "other")
     assert await indexable_versions(engine) == {best, other}
 
@@ -107,6 +112,20 @@ async def test_when_the_indexed_copy_is_retired_the_next_copy_takes_over(engine,
     assert await indexable_versions(engine) == {copy}
     await record_clean(engine, copy, text_sha256="2025 fees", skip_reason=None)
     assert await indexable_versions(engine) == {copy}
+
+
+# The clean job waits for the row that is being retired, and must then see the new status.
+async def test_a_retirement_at_the_same_moment_is_not_overwritten(engine, save):
+    old = await save("https://www.iitj.ac.in/academics/en/fees", "2025 fees")
+    retire = text("update document_versions set status = 'retired' where version_id = :id")
+    async with engine.connect() as connection:
+        await connection.execute(retire, {"id": old})
+        cleaning = asyncio.create_task(save(FEES, "2026 fees"))
+        await asyncio.sleep(0.5)
+        assert not cleaning.done()
+        await connection.commit()
+    await cleaning
+    assert await status_of(engine, old) == "retired"
 
 
 async def test_cleaning_twice_changes_nothing(engine, save):

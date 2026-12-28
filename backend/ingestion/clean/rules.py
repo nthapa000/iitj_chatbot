@@ -16,8 +16,23 @@ MAX_ERROR_PAGE_CHARS = 600  # a longer text that quotes an error message is a re
 NOISE = re.compile(
     r"^(last updated\b.*|arrow_downward.*|today\s*:\s*\d+|\d( \d){3,})$", re.IGNORECASE
 )
-ERROR_MESSAGES = ("this page can't be displayed", "something went wrong", "peoples not found")
+# Also the sample text of unfinished pages (English and Hindi) and the login page of the repository.
+ERROR_MESSAGES = (
+    "this page can't be displayed",
+    "something went wrong",
+    "peoples not found",
+    "loading page...",
+    "please log in to dspace",
+    "lorem ipsum",
+    "लोरेम इप्सम",
+)
+# A page that only says this, with fewer letters around it than MIN_STUB_LETTERS, has no answer.
+STUB = re.compile(r"(please )?click here|यहा[ंँ] क्लिक करें|contents? will be updated? soon|coming soon")
+MIN_STUB_LETTERS = 25
 NO_DATA = "data not available"
+MAX_DEFAULT_PAGE_CHARS = 1500  # they have under 900; annual reports quote the same sentence
+# The title of the page that the site shows for a department name it does not know (any more).
+UNKNOWN_OFFICE = "Indian Institute of Technology, Jodhpur"
 # The site answers some wrong addresses with one of these two pages, which are true only at home.
 DEFAULT_PAGES = {
     "iit jodhpur has established good number of teaching": "/ccei/en/facilities-labs",
@@ -51,17 +66,40 @@ def skip_reason(url: str, tree: DocumentTree, exclusions: Exclusions) -> str | N
 
 def _missing_content(url: str, tree: DocumentTree) -> str | None:
     lines = [line for block in tree.blocks for line in block.text.split("\n")]
-    everything = " ".join(" ".join(lines).lower().split())
+    is_main_page = tree.method == "html" and _host(url) == MAIN_HOST
+    if is_main_page and lines and lines[0].strip() == UNKNOWN_OFFICE:
+        return "default_page"
+    everything = _one_line(lines)
+    content = _one_line(lines[TITLE_LINES:]) if is_main_page else everything
     has_error = any(message in everything for message in ERROR_MESSAGES)
-    if tree.method == "html" and urlsplit(url).netloc.removeprefix("www.") == MAIN_HOST:
-        lines = lines[TITLE_LINES:]
-    content = " ".join(" ".join(lines).lower().split())
     if content == NO_DATA or (has_error and len(everything) < MAX_ERROR_PAGE_CHARS):
         return "error_page"
-    for text, home in DEFAULT_PAGES.items():
-        if text in content and url_key(url) != MAIN_HOST + home:
-            return "default_page"
-    return "no_content" if len(content) < MIN_CONTENT_CHARS else None
+    if tree.method == "html" and _is_default_page(url, content):
+        return "default_page"
+    return "no_content" if len(content) < MIN_CONTENT_CHARS or _is_stub(content) else None
+
+
+def _host(url: str) -> str:
+    return urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+# The lines as one lowercase text with single spaces.
+def _one_line(lines: list[str]) -> str:
+    return " ".join(" ".join(lines).lower().split())
+
+
+def _is_default_page(url: str, content: str) -> bool:
+    if len(content) >= MAX_DEFAULT_PAGE_CHARS:
+        return False
+    return any(
+        text in content and url_key(url) != MAIN_HOST + home for text, home in DEFAULT_PAGES.items()
+    )
+
+
+# Letters are counted, not characters, because Hindi writes its vowels as separate signs.
+def _is_stub(content: str) -> bool:
+    rest = STUB.sub("", content)
+    return rest != content and sum(char.isalpha() for char in rest) < MIN_STUB_LETTERS
 
 
 def _exclusion(url: str, exclusions: Exclusions) -> str | None:
