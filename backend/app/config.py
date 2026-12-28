@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     crawler_max_file_mb: int = 50
     schedule_secret: SecretStr = SecretStr(DEV_SECRET)
 
+    # Parsing: the hosted MinerU API; without a token new files wait for the next GPU batch
+    mineru_api_token: SecretStr = SecretStr("")
+    mineru_daily_pages: int = 1000
+
     # Telemetry
     otel_service_name: str = "askiitj-api"
     otel_exporter_otlp_endpoint: str = ""

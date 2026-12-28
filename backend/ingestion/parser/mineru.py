@@ -68,8 +68,10 @@ def _caption_block(item: dict, content: list[str] | None) -> list[Block]:
     return [block.model_copy(update={"flags": [CAPTION_FLAG]}) for block in blocks]
 
 
-# The page (from 1) and the box as fractions of the page, kept inside the page.
+# The page (from 1) and the box as fractions of the page; an Office file can have no boxes.
 def _at(item: dict) -> dict:
+    if not item.get("bbox"):
+        return {"page": item["page_idx"] + 1}
     bbox = [min(max(value / BOX_SCALE, 0.0), 1.0) for value in item["bbox"]]
     return {"page": item["page_idx"] + 1, "bbox": bbox}
 
