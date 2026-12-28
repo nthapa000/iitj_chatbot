@@ -54,6 +54,7 @@ class PdfFacts:
     lines: tuple[Line, ...]
     numbers: tuple[NumberHit, ...]
     legacy_spans: int = 0  # Kruti Dev spans converted to Unicode Hindi
+    hidden_lines: tuple[Line, ...] = ()  # the hidden text itself, to find copies in OCR output
 
     @property
     def has_text_layer(self) -> bool:
@@ -68,15 +69,18 @@ def read_pdf_facts(data: bytes) -> PdfFacts:
         raise PdfUnreadableError(str(error)) from error
     if document.needs_pass:
         raise PdfUnreadableError("password protected")
-    lines, hidden, legacy, text_pages = [], 0, 0, 0
+    lines, hidden_lines, hidden, legacy, text_pages = [], [], 0, 0, 0
     for page in document:
-        page_lines, page_hidden, page_legacy = _page_lines(page)
+        page_lines, page_hidden, page_legacy, page_hidden_lines = _page_lines(page)
         lines += page_lines
         hidden += page_hidden
+        hidden_lines += page_hidden_lines
         legacy += page_legacy
         text_pages += sum(len(line.text) for line in page_lines) >= MIN_TEXT_CHARS_PER_PAGE
     numbers = [hit for line in lines for hit in _find_numbers(line)]
-    return PdfFacts(len(document), text_pages, hidden, tuple(lines), tuple(numbers), legacy)
+    return PdfFacts(
+        len(document), text_pages, hidden, tuple(lines), tuple(numbers), legacy, tuple(hidden_lines)
+    )
 
 
 # White text and text under 2 pt are drawn but nobody can read them: treat them as hidden.
@@ -107,10 +111,11 @@ def line_text(spans: list[dict]) -> tuple[str, int]:
     return "".join(pieces), converted
 
 
-# The visible lines of one page, how many hidden spans were skipped, and Kruti spans converted.
-def _page_lines(page: pymupdf.Page) -> tuple[list[Line], int, int]:
+# The visible lines of one page, how many hidden spans were skipped, Kruti spans converted, and
+# the hidden lines.
+def _page_lines(page: pymupdf.Page) -> tuple[list[Line], int, int, list[Line]]:
     width, height = page.rect.width, page.rect.height
-    lines, hidden, legacy = [], 0, 0
+    lines, hidden_lines, hidden, legacy = [], [], 0, 0
     for block in page.get_text("dict")["blocks"]:
         for raw_line in block.get("lines", []):
             spans = raw_line["spans"]
@@ -119,14 +124,19 @@ def _page_lines(page: pymupdf.Page) -> tuple[list[Line], int, int]:
             text, converted = line_text(visible)
             legacy += converted
             text = text.strip()
-            if not text:
-                continue
             x0, y0, x1, y1 = raw_line["bbox"]
             bbox = (x0 / width, y0 / height, x1 / width, y1 / height)
+            hidden_text = "".join(span["text"] for span in spans if _is_hidden_span(span)).strip()
+            if hidden_text:
+                hidden_lines.append(
+                    Line(hidden_text, page.number + 1, _rounded(bbox), 0, False, height)
+                )
+            if not text:
+                continue
             size = max(span["size"] for span in visible)
             bold = any(span["flags"] & BOLD_FLAG for span in visible)
             lines.append(Line(text, page.number + 1, _rounded(bbox), size, bold, height))
-    return lines, hidden, legacy
+    return lines, hidden, legacy, hidden_lines
 
 
 # Four fractions with 4 decimals: stable in stored JSON and equal across runs.
