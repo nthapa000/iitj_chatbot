@@ -102,3 +102,39 @@ def test_site_menus_are_dropped_and_the_page_title_stays():
       </div><div id="maincontent"><h2>Contact</h2><p>Room 12</p></div>
       <div class="footer-bg">Web Policy</div>"""
     assert [block.text for block in parse_html(html).blocks] == ["Contact", "Room 12"]
+
+
+# The eligibility table prints the GATE rule once, for two programmes.
+def test_a_cell_merged_over_rows_belongs_to_every_row_it_covers():
+    html = """<table><tr><th>Degree</th><th>GATE</th><th>CGPA</th></tr>
+      <tr><td>B.Tech</td><td rowspan="2">Valid score</td><td>6.0</td></tr>
+      <tr><td>M.Sc</td><td>6.5</td></tr><tr><td>MCA</td><td>None</td><td>7.0</td></tr></table>"""
+    assert parse_html(html).blocks[0].rows[1:] == [
+        ["B.Tech", "Valid score", "6.0"],
+        ["M.Sc", "Valid score", "6.5"],
+        ["MCA", "None", "7.0"],
+    ]
+
+
+# A header is repeated over its columns; a long note over a whole table is written once.
+def test_a_cell_merged_over_columns_keeps_the_later_cells_in_their_columns():
+    html = """<table><tr><th>Category</th><th colspan="2">Early Bird</th><th>Regular</th></tr>
+      <tr><td colspan="4">All fees include GST</td></tr>
+      <tr><td colspan="3">Student</td><td>3,500</td></tr></table>"""
+    assert parse_html(html).blocks[0].rows == [
+        ["Category", "Early Bird", "Early Bird", "Regular"],
+        ["All fees include GST", "", "", ""],
+        ["Student", "", "", "3,500"],
+    ]
+
+
+def test_a_table_inside_a_cell_is_written_once():
+    html = """<table><tr><td>Hostel</td><td><table><tr><td>Rent</td><td>12,000</td></tr></table>
+      </td></tr></table>"""
+    assert parse_html(html).blocks[0].rows == [["Hostel", "Rent 12,000"]]
+
+
+def test_icon_names_are_dropped_and_a_line_break_separates_words():
+    html = """<p><span class="material-icons">biotech</span> Soft matter</p>
+      <span>Bruker<br>Model: D8</span>"""
+    assert texts(parse_html(html), "para") == ["Soft matter", "Bruker Model: D8"]

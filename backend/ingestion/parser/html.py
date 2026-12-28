@@ -8,6 +8,7 @@ from selectolax.lexbor import LexborNode as Node
 
 from ingestion.crawler.pages import LOGIN_MARKER
 from ingestion.parser.language import detect_language
+from ingestion.parser.table_spans import FromAbove, span, take_from_above
 from ingestion.parser.tree import Block, DocumentTree
 
 # Never content: scripts and styles, the site menu and footer, and form controls.
@@ -22,6 +23,10 @@ HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.IGNO
 TEXT_NODE = "-text"
 # The menus and the footer of iitj.ac.in, on every page (D-061).
 MENU_ID, MENU_CLASSES = "cssmenu", {"top-bg", "footer-bg"}
+ICON_CLASS = "material-icons"  # the text of such an element is the name of a picture
+TABLE_PARTS = ("thead", "tbody", "tfoot")
+# Titles over several columns stand in the first rows; further down it is a note, written once.
+TITLE_ROWS = 2
 
 
 @dataclass
@@ -55,8 +60,9 @@ def _is_skipped(node: Node) -> bool:
     classes = node.attributes.get("class") or ""
     if node.tag == "button" and "accordion" in classes:
         return False
-    is_menu = node.attributes.get("id") == MENU_ID or bool(MENU_CLASSES & set(classes.split()))
-    return is_menu or node.tag in SKIPPED_TAGS or _is_hidden(node)
+    names = set(classes.split())
+    is_menu = node.attributes.get("id") == MENU_ID or bool(MENU_CLASSES & names)
+    return is_menu or ICON_CLASS in names or node.tag in SKIPPED_TAGS or _is_hidden(node)
 
 
 # An element is inline text when it is not a block tag and has no block tag inside it.
@@ -70,6 +76,8 @@ def _is_inline(node: Node) -> bool:
 def _text_of(node: Node) -> str:
     if node.tag == TEXT_NODE:
         return node.text(strip=False)
+    if node.tag == "br":
+        return " "
     if _is_skipped(node):
         return ""
     separator = "" if _is_inline(node) else " "
@@ -144,14 +152,41 @@ def _walk_block(node: Node, walk: _Walk) -> None:
         _walk_children(node, walk)
 
 
+# The rows of the table itself; those of a table inside a cell belong to that cell.
+def _own_rows(table: Node) -> list[Node]:
+    rows = []
+    for child in _children(table):
+        if child.tag in TABLE_PARTS:
+            rows += [row for row in _children(child) if row.tag == "tr"]
+        elif child.tag == "tr":
+            rows.append(child)
+    return rows
+
+
+# One row with its merged cells filled in, so that every value stands in its own column.
+def _row_texts(cells: list[Node], from_above: FromAbove, is_title: bool) -> list[str]:
+    texts: list[str] = []
+    for cell in cells:
+        take_from_above(texts, from_above)
+        text = _clean(_text_of(cell))
+        for column in range(span(cell, "colspan")):
+            value = text if column == 0 or is_title else ""
+            from_above[len(texts)] = (span(cell, "rowspan") - 1, value)
+            texts.append(value)
+    take_from_above(texts, from_above)
+    return texts
+
+
 # A table block: the cell text of every row, and how many leading rows are all header cells.
 def _add_table(table: Node, walk: _Walk) -> None:
     rows, header_rows, still_header = [], 0, True
-    for row in table.css("tr"):
-        cells = [cell for cell in row.css("td, th") if not _is_hidden(cell)]
+    from_above: FromAbove = {}
+    for row in _own_rows(table):
+        cells = [c for c in _children(row) if c.tag in ("td", "th") and not _is_hidden(c)]
         if not cells:
             continue
-        rows.append([_clean(_text_of(cell)) for cell in cells])
+        is_title = len(rows) < TITLE_ROWS and len(cells) > 1
+        rows.append(_row_texts(cells, from_above, is_title))
         still_header = still_header and all(cell.tag == "th" for cell in cells)
         header_rows += still_header
     if rows:

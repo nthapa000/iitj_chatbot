@@ -1,14 +1,13 @@
 """Turn the output of MinerU (`content_list.json`) into our document tree (ADR 0004)."""
 
 from selectolax.lexbor import LexborHTMLParser
-from selectolax.lexbor import LexborNode as Node
 
 from ingestion.parser.language import detect_language
+from ingestion.parser.table_spans import FromAbove, span, take_from_above
 from ingestion.parser.tree import Block, DocumentTree
 
 BOX_SCALE = 1000  # MinerU boxes run from 0 to 1000 on both sides of the page
 MAX_HEADING_LEVEL = 6
-MAX_SPAN = 100  # a merged cell never covers more than this; a wrong value cannot fill the memory
 # Page furniture: repeated on every page, never an answer.
 SKIPPED_TYPES = {"header", "footer", "page_number", "aside_text"}
 # MinerU moves a table or paragraph that goes on in the next column or page into its first part;
@@ -100,31 +99,17 @@ def _table_block(item: dict) -> Block:
 def _table_rows(html: str) -> tuple[list[list[str]], str]:
     rows: list[list[str]] = []
     own_cells: list[str] = []
-    from_above: dict[int, tuple[int, str]] = {}  # column -> (rows still covered, text)
+    from_above: FromAbove = {}  # column -> (rows still covered, text)
     for row in LexborHTMLParser(html).css("tr"):
         cells: list[str] = []
         for cell in row.css("td, th"):
-            _take_from_above(cells, from_above)
+            take_from_above(cells, from_above)
             text = " ".join(cell.text(separator=" ").split())
             own_cells.append(text)
-            for _ in range(_span(cell, "colspan")):
-                from_above[len(cells)] = (_span(cell, "rowspan") - 1, text)
+            for _ in range(span(cell, "colspan")):
+                from_above[len(cells)] = (span(cell, "rowspan") - 1, text)
                 cells.append(text)
-        _take_from_above(cells, from_above)
+        take_from_above(cells, from_above)
         if any(cells):
             rows.append(cells)
     return rows, "\n".join(own_cells)
-
-
-# Add the cells that a merged cell in a row above still covers at this position.
-def _take_from_above(cells: list[str], from_above: dict[int, tuple[int, str]]) -> None:
-    while from_above.get(len(cells), (0, ""))[0] > 0:
-        left, text = from_above[len(cells)]
-        from_above[len(cells)] = (left - 1, text)
-        cells.append(text)
-
-
-# How many rows or columns a cell covers, from 1 to MAX_SPAN.
-def _span(cell: Node, name: str) -> int:
-    value = cell.attributes.get(name) or ""
-    return min(max(int(value), 1), MAX_SPAN) if value.isdecimal() else 1

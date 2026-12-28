@@ -13,28 +13,33 @@ GLUED_ORDINAL = re.compile(r"(\d)(st|nd|rd|th)(?=[A-Z][a-z])")
 
 
 # Clean one run of text: join hyphenated words, split glued ordinals, collapse all whitespace.
-def normalise_text(text: str) -> str:
+# A web page has no line ends, so a hyphen before a space is a real one there.
+def normalise_text(text: str, join_hyphens: bool = True) -> str:
     text = " ".join(text.split())
-    text = HYPHEN_BREAK.sub(r"\1", text)
+    if join_hyphens:
+        text = HYPHEN_BREAK.sub(r"\1", text)
     return GLUED_ORDINAL.sub(r"\1\2 ", text)
 
 
 # Clean a list: each line separately, so the items stay on their own lines.
-def _normalise_lines(text: str) -> str:
-    lines = (normalise_text(line) for line in text.split("\n"))
+def _normalise_lines(text: str, join_hyphens: bool) -> str:
+    lines = (normalise_text(line, join_hyphens) for line in text.split("\n"))
     return "\n".join(line for line in lines if line)
 
 
 # Clean one block; a table's text is rebuilt from its cleaned cells.
-def _normalise_block(block: Block) -> Block:
+def _normalise_block(block: Block, join_hyphens: bool) -> Block:
     if block.type == "table":
-        rows = [[normalise_text(cell) for cell in row] for row in block.rows]
+        rows = [[normalise_text(cell, join_hyphens) for cell in row] for row in block.rows]
         text = "\n".join(" | ".join(row) for row in rows)
         return block.model_copy(update={"rows": rows, "text": text, "lang": detect_language(text)})
-    text = _normalise_lines(block.text) if block.type == "list" else normalise_text(block.text)
+    clean = _normalise_lines if block.type == "list" else normalise_text
+    text = clean(block.text, join_hyphens)
     return block.model_copy(update={"text": text, "lang": detect_language(text)})
 
 
 # Clean every block of a tree; running it twice gives the same tree.
 def normalise_tree(tree: DocumentTree) -> DocumentTree:
-    return tree.model_copy(update={"blocks": [_normalise_block(block) for block in tree.blocks]})
+    join_hyphens = tree.method != "html"
+    blocks = [_normalise_block(block, join_hyphens) for block in tree.blocks]
+    return tree.model_copy(update={"blocks": blocks})
