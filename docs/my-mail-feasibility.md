@@ -24,7 +24,7 @@ https://accounts.google.com/o/oauth2/v2/auth?client_id=CLIENT_ID&redirect_uri=ht
 | You see | Meaning |
 |---|---|
 | A warning that the app is not verified, then a consent page, then a "can't reach localhost" page whose address contains `code=` | **Allowed.** The localhost error is expected: nothing is running there |
-| `admin_policy_enforced`, or "blocked by your administrator" | **Blocked by IITJ.** Only IT can allow it; P11 waits for them |
+| `admin_policy_enforced`, or "blocked by your administrator" | **Blocked by IITJ.** Only IT can allow it, by trusting our app or owning an Internal one (see the draft mail); P11 waits for them |
 | `access_denied` | You pressed cancel, or you are not in the test user list |
 | `redirect_uri_mismatch` | The redirect address in Part 1 step 7 has a typo |
 
@@ -34,6 +34,8 @@ The code in the address is useless without the secret and expires by itself. Clo
 Our design keeps access for one hour only, then renews it quietly. Open the same link with `&prompt=none` added at the end.
 - The address contains `code=`: **works.**
 - The address contains `error=consent_required` or `error=interaction_required`: **does not work.** The student would have to click once an hour, and we rethink the design in ADR 0007.
+
+The unverified-app warning of a test app may cause that error by itself, so an error here is a hint, not proof.
 
 Try it again after 8 days. In Testing mode Google ends consent after 7 days, so it should then fail; that confirms the weekly reconnect for pilot testers.
 
@@ -46,6 +48,8 @@ In Gmail, open about 10 official mails of different kinds, use the three-dot men
 - Outside senders students need, for example Google Classroom or the placement portal.
 
 ## Results
+This repository is public. Fill in a private copy of this table; put only "allowed" or "blocked" into Git.
+
 | Check | Result | Date |
 |---|---|---|
 | College account can create a project; under which organisation | | |
@@ -75,14 +79,15 @@ Remove the test app at https://myaccount.google.com/connections. Keep the projec
 > **How it would work**
 > - Each student chooses to connect, on Google's own consent page, and can disconnect at any time.
 > - Access is read-only (`gmail.readonly`). The app cannot send, change or delete mail.
-> - Email content is not stored. For each question, a few matching mails are read, used for the answer and discarded.
-> - We would store only the consent record, any senders the student adds, the ids of mails already checked, and a list of deadlines (title, date, type and the id of the mail).
+> - Emails are never stored. For each question, a few matching mails are read, used for the answer and discarded.
+> - We would store only the consent record, any senders the student adds, the ids of mails already checked, and a list of deadlines. A deadline is a short title taken from the mail with phone and roll numbers removed, its date, its type and the id of the mail.
 > - The mails used for an answer are sent to an external AI provider, with phone and roll numbers removed but names not removed. We would use a provider setting that does not train on this data.
 >
 > **What I am asking**
 > 1. Does the institute allow students to grant a third-party app read-only Gmail access?
-> 2. Could a Google Cloud project owned by the institute host this as an "Internal" app, limited to iitj.ac.in accounts?
-> 3. Is there a security or data-protection review I should complete, and whose approval is needed?
+> 2. Could you mark our app (its client ID) as "Trusted" in the Workspace API controls, so that students are allowed to connect it?
+> 3. If you prefer an app owned by the institute: could a Google Cloud project of the institute host this as an "Internal" app, limited to iitj.ac.in accounts, and would internal apps be trusted for Gmail?
+> 4. Is there a security or data-protection review I should complete, and whose approval is needed?
 >
 > Until I hear from you, I would limit any trial to a small group of volunteers. If you would prefer that no trial takes place, please tell me and I will not run one.
 >

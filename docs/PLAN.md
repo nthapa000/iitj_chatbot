@@ -54,11 +54,11 @@ flowchart LR
   P91 --> P92[9.2]
   P63 --> P92
   SA[Step A] --> P111[11.1] --> P112[11.2] --> P113[11.3] --> P114[11.4] --> P115[11.5]
-  P61 --> P112
-  P63 --> P112
+  P61 --> P111
+  P63 --> P111
   P42 --> P113
-  P53 --> P113
-  P83 --> P115
+  P54 --> P113
+  P83 --> P111
 ```
 - PR 1.4 can run in parallel with P2 if you want production early; P6 can start once PR 5.2 is merged.
 
@@ -609,7 +609,7 @@ Every requirement and component, and the PRs that build it.
 ---
 
 ## P11 My Mail (after P6 and PR 8.3)
-**Goal:** each student can connect their own college mailbox, ask questions about it and see their deadlines, while we store no mail. Owner request, STATUS D-053. Every PR here is riskiest: plan mode first, `/security-review` before merging.
+**Goal:** each student can connect their own college mailbox, ask questions about it and see their deadlines. We never store a mail; only a short masked title, date, kind and mail id of each deadline is kept. Owner request, STATUS D-053. Every PR here is riskiest: plan mode first, `/security-review` before merging.
 
 **How it works:** sign in, press "Connect my mail" (separate consent, read-only), then ask. Code turns the question into a Gmail search, reads up to 8 official mails in memory, answers with a link to each mail, checks every number and date against it, and forgets the mails.
 
@@ -626,21 +626,21 @@ Every requirement and component, and the PRs that build it.
 
 **Starting values (move to DESIGN §13 in 11.1):** 8 mails per question; 5 s for Gmail in total; 12-month search window; deadline scan of the last 30 days, 20 new mails per refresh and 40 a day, with its own token budget; deadlines removed 30 days after their date.
 
-**Step A, feasibility check (owner, any time, no product code):** follow `docs/my-mail-feasibility.md`. It finds out whether IITJ allows an app to ask for Gmail access, and asks IT for an "Internal" app. If IITJ blocks it, the phase waits.
+**Step A, feasibility check (owner, any time, no product code):** follow `docs/my-mail-feasibility.md`. It finds out whether IITJ allows an app to ask for Gmail access, and asks IT for approval: marking our app as "Trusted" (the smaller favour) or owning an "Internal" app. If IITJ blocks it, the phase waits.
 
-**Who can use it:** pilot with at most 100 listed testers who reconnect every 7 days (Google's Testing mode). Opening it to everyone is a separate decision and needs an Internal app owned by the institute, or Google's verification plus a yearly security assessment.
+**Who can use it:** pilot with at most 100 listed testers who reconnect every 7 days (Google's Testing mode). Opening it to everyone is a separate decision and needs an app that IT trusts or owns (ADR 0007 decides which, after IT answers), or Google's verification plus a yearly security assessment.
 
 ### PR 11.1 · Contracts for My Mail · S
-- **Branch:** `p11/11.1-mail-contracts`, `contract-change`. **Depends on:** step A.
+- **Branch:** `p11/11.1-mail-contracts`, `contract-change`. **Depends on:** step A, 6.1, 6.3, 8.3 (user deletion and the privacy notice exist before any student data is stored).
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
 | 11.1.1 | ADR 0007: live search instead of copying mail, token in a cookie, launch route, step A results | `docs(adr): choose live mailbox search without storing mail` | ADR Accepted | [ ] |
-| 11.1.2 | DESIGN: scope, FR14, FR15, C17, endpoints, tables, flow, guarantee "no mail content is stored, cached or logged", AI row, parameters, caching, security, privacy, configuration. AGENTS: module map, a narrow exception to §3 rules 1 and 3, `mailbox` added to rule 13 | `docs(design): add the mailbox contracts` | every name used in 11.2 to 11.5 is defined | [ ] |
+| 11.1.2 | DESIGN: scope, FR14, FR15, C17, endpoints, tables, flow, guarantee "a mail is never stored, cached or logged; only a short masked title, date, kind and mail id of a deadline is kept", AI row, parameters, caching, security, privacy, configuration. AGENTS: module map, a narrow exception to §3 rules 1 and 3, `mailbox` added to rule 13 | `docs(design): add the mailbox contracts` | every name used in 11.2 to 11.5 is defined | [ ] |
 | 11.1.3 | `cryptography` library; `MAIL_PROVIDER` (`off`, `fake`, `gmail`; `off` by default and the kill switch), `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `MAIL_COOKIE_KEY`; import-linter contract | `build(mailbox): add settings and import contract` | `make lint` | [ ] |
 
 ### PR 11.2 · Connect and disconnect · M (riskiest)
-- **Branch:** `p11/11.2-connect-mail`. **Depends on:** 6.1, 6.3, 11.1. The Google project is separate from sign-in, so its limits never affect login.
+- **Branch:** `p11/11.2-connect-mail`. **Depends on:** 11.1. The Google project is separate from sign-in, so its limits never affect login.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
@@ -650,7 +650,7 @@ Every requirement and component, and the PRs that build it.
 | 11.2.4 | Consent screen, which says that mails go masked to the AI provider and that names are not masked; settings page | `feat(web): add connect my mail` | e2e with the fake; hidden when `MAIL_PROVIDER=off` | [ ] |
 
 ### PR 11.3 · Ask my mail · L (riskiest)
-- **Branch:** `p11/11.3-ask-my-mail`. **Depends on:** 4.2, 5.3, 11.2.
+- **Branch:** `p11/11.3-ask-my-mail`. **Depends on:** 4.2, 5.4 (answer metrics for the `mail` suite), 11.2.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
@@ -671,7 +671,7 @@ Every requirement and component, and the PRs that build it.
 | 11.4.3 | Deadlines page, each item linked to its mail | `feat(web): add my deadlines page` | e2e: loading, empty, error, list | [ ] |
 
 ### PR 11.5 · Safety and pilot · M (riskiest)
-- **Branch:** `p11/11.5-mail-pilot`. **Depends on:** 8.3, 11.4.
+- **Branch:** `p11/11.5-mail-pilot`. **Depends on:** 11.4.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|

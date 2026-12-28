@@ -467,6 +467,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Affects:** 2.3.5 (import), 2.3.7 (API client; adds its daily page budget variable), 2.3.8 (checks), PR 2.5 (chunking reads the chosen tree). The licence risk (AGPL weights and PyMuPDF) is revisited before public launch. The owner adds `MINERU_API_TOKEN` to Vercel with `vercel env add`.
 
 ### D-053 · P11 plan · by nthapa000
+- **Changed after the review of PR #11 (2026-12-28):** P11 starts after PR 8.3, so user deletion exists before student data is stored; the promise says what is kept (a masked deadline title and date); IT is also asked to trust the app, which is a smaller favour than owning it.
 - **Decision:** add phase P11 "My Mail": a student can connect their own college mailbox (read-only, separate consent) and ask about it. Owner's choices: live search with no mail stored; official senders by default and the student can add more; the first release has mail questions and a "My deadlines" page. Left out for now: joined mail-and-rules answers, daily digest, attachments, sending mail.
 - **Agent's choices, to confirm in ADR 0007:** a 1-hour token in an encrypted cookie and no refresh token; a Google project separate from sign-in; mail answers are not saved in history; pilot with up to 100 testers, then an "Internal" app owned by the institute.
 - **Why:** it turns a general assistant into one that knows the student's own dates. Storing no mail keeps the harm small if our database leaks.
