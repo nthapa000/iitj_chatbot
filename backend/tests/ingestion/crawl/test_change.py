@@ -124,16 +124,26 @@ async def test_a_file_that_returns_after_two_404s_is_current_again(setup):
     assert await scalar(engine, "select count(*) from jobs where stage = 'clean'") == 1
 
 
+# "4" is a 404, "H" is a retirement by hand. Two 404s retire every version of the document.
 @respx.mock
-async def test_a_file_retired_by_hand_stays_retired_when_it_is_seen_again(setup):
+@pytest.mark.parametrize(
+    ("steps", "status_of_a"),
+    [("AB44A", "current"), ("AB44BA", "current"), ("AHA", "retired"), ("AH44A", "retired")]
+    + [("A4H4A", "retired")],
+)
+async def test_only_a_file_retired_by_404s_comes_back(setup, steps, status_of_a):
     engine, fetcher, store = setup
     respx.get("https://iitj.ac.in/robots.txt").respond(404)
-    respx.get(PDF_URL).side_effect = [pdf(b"A"), pdf(b"A")]
-    await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
-    async with engine.begin() as connection:
-        await connection.execute(text("update document_versions set status = 'retired'"))
-    await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
-    assert await scalar(engine, "select status from document_versions") == "retired"
+    route = respx.get(PDF_URL)
+    for step in steps:
+        if step == "H":
+            async with engine.begin() as connection:
+                await connection.execute(text("update document_versions set status = 'retired'"))
+            continue
+        route.side_effect = [httpx.Response(404) if step == "4" else pdf(step.encode())]
+        result = await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
+    query = f"select status from document_versions where version_id = '{result.version_id}'"
+    assert await scalar(engine, query) == status_of_a
 
 
 @respx.mock

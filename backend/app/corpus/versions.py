@@ -149,7 +149,7 @@ async def record_fetch(engine: AsyncEngine, source: SourceEntry, file: FetchedFi
 async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
     find_newest = text(
         """
-        select v.doc_id, v.version_id,
+        select v.doc_id,
                coalesce((v.stage_status -> 'crawl' ->> 'not_found')::int, 0) as seen
         from documents d join document_versions v on v.doc_id = d.doc_id
         where d.canonical_url = :url
@@ -163,16 +163,17 @@ async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
         set stage_status = stage_status || jsonb_build_object(
             'crawl', coalesce(stage_status -> 'crawl', '{}'::jsonb)
                      || jsonb_build_object('not_found', cast(:count as integer)))
-        where version_id = :version_id
+        where doc_id = :doc_id and status <> 'retired'
         """
     )
     async with engine.begin() as connection:
         row = (await connection.execute(find_newest, {"url": url})).one_or_none()
         if row is None:
             return NotFoundResult(0, False)
-        doc_id, version_id, seen = row
+        doc_id, seen = row
         count = seen + 1
-        await connection.execute(save_count, {"count": count, "version_id": version_id})
+        # On every version that is not retired yet: so we know later which ones the 404s retired.
+        await connection.execute(save_count, {"count": count, "doc_id": doc_id})
         retired = count >= NOT_FOUND_LIMIT
         if retired:
             await connection.execute(
