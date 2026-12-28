@@ -14,7 +14,8 @@ MAX_ERROR_PAGE_CHARS = 600  # a longer text that quotes an error message is a re
 
 # Lines that change on every visit or are icons: the date of the office's site, visitor counters.
 NOISE = re.compile(
-    r"^(last updated\b.*|arrow_downward.*|today\s*:\s*\d+|\d( \d){3,})$", re.IGNORECASE
+    r"^(last updated\b.*|arrow_downward.*|today\s*:\s*\d+|\d( \d){3,}|[\ufe0e\ufe0f]+)$",
+    re.IGNORECASE,
 )
 # Also the sample text of unfinished pages (English and Hindi) and the login page of the repository.
 ERROR_MESSAGES = (

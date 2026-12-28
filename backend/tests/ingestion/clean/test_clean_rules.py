@@ -6,6 +6,7 @@ import pytest
 
 from app.corpus.public import load_exclusions
 from ingestion.clean.rules import clean_tree, skip_reason
+from ingestion.parser.html import parse_html
 from ingestion.parser.tree import Block, DocumentTree
 
 EXCLUSIONS = load_exclusions(Path(__file__).parents[4] / "data" / "sources" / "exclusions.yaml")
@@ -33,6 +34,13 @@ def test_lines_that_change_on_every_visit_are_dropped():
     )
     texts = [block.text for block in clean_tree(tree).blocks]
     assert texts == ["Health Center", "Open today: 9 am to 5 pm"]
+
+
+# The arrow icon of the site is followed by an invisible character, which is not a paragraph.
+def test_the_arrow_at_the_end_of_a_page_leaves_nothing_behind():
+    html = """<h2>Fee</h2><p>Due in July</p>
+      <span class="material-icons">arrow_downward</span>\ufe0f"""
+    assert [block.text for block in clean_tree(parse_html(html)).blocks] == ["Fee", "Due in July"]
 
 
 def test_one_line_of_a_list_is_dropped_and_tables_and_files_are_left_alone():
