@@ -10,7 +10,9 @@ from app.corpus.public import FetchedFile, SourceEntry, record_fetch, upsert_sou
 from ingestion.crawler.pages import LOGIN_MARKER
 from ingestion.jobs import queue
 from ingestion.objectstore import LocalObjectStore
-from ingestion.parser.handler import OCR_ENGINES, make_parse_handler
+from ingestion.parser.handler import make_parse_handler
+from ingestion.parser.mineru_api import OcrUnavailableError
+from ingestion.parser.ocr_source import OCR_ENGINES
 from tests.ingestion.parser.pdf_builders import BLACK, build_pdf, build_scan_pdf
 
 SOURCE = SourceEntry(
@@ -272,3 +274,74 @@ async def test_a_legacy_hindi_pdf_ignores_the_ocr_output(setup, monkeypatch):
     row, _ = await parsed_with_ocr(setup, build_pdf([FEE_PDF]), [mineru_block("izos'k")])
     assert row[0] == "pymupdf"
     assert any(flag.startswith("legacy_hindi_converted") for flag in row[3]["flags"])
+
+
+# Stands in for the MinerU API: gives the content list, or fails with the reason.
+class FakeOcrApi:
+    def __init__(self, content: list[dict] | None = None, reason: str = "") -> None:
+        self.content, self.reason, self.calls = content, reason, []
+
+    async def send(self, data: bytes, extension: str, is_scan: bool) -> str:
+        self.calls.append((extension, is_scan))
+        if self.content is None:
+            raise OcrUnavailableError(self.reason)
+        return "batch-1"
+
+    async def fetch(self, batch_id: str) -> bytes:
+        return json.dumps(self.content).encode()
+
+
+# Parse a new file with the API switched on; `times` runs the same job again.
+async def parsed_with_api(setup, data, extension, api, budget=100, times=1):
+    engine, store, _ = setup
+    async with engine.begin() as connection:
+        await connection.execute(text("truncate ocr_requests"))
+    version_id = await stored_version(engine, store, data, extension)
+    handler = make_parse_handler(engine, store, api, budget)
+    for _ in range(times):
+        await handler(job(version_id))
+    return await version_row(engine, version_id)
+
+
+async def test_a_new_scan_is_read_by_the_api_once(setup):
+    api = FakeOcrApi([mineru_block("Notice", 1), mineru_block("Last date", 2)])
+    row = await parsed_with_api(setup, build_scan_pdf(2), "pdf", api, times=2)
+    assert (row[0], row[2], row[3]["status"]) == ("mineru", 2, "done")
+    assert api.calls == [("pdf", True)]
+
+
+async def test_a_new_word_file_is_read_by_the_api(setup):
+    content = [{"type": "text", "text": "Leave form", "page_idx": 1}]
+    row = await parsed_with_api(setup, b"PK docx", "docx", FakeOcrApi(content))
+    assert (row[0], row[2]) == (None, 2)
+    content.append({"type": "text", "text": "Page one", "page_idx": 0})
+    row = await parsed_with_api(setup, b"PK docx two", "docx", FakeOcrApi(content))
+    assert (row[0], row[2], row[3]["status"]) == ("mineru", 2, "done")
+
+
+async def test_a_text_pdf_still_gets_a_tree_when_the_api_is_down(setup):
+    api = FakeOcrApi(reason="ocr_api_down")
+    row = await parsed_with_api(setup, build_pdf([FEE_PDF]), "pdf", api)
+    assert (row[0], row[3]["status"], row[3]["ocr"]) == ("pymupdf", "done", "ocr_api_down")
+
+
+async def test_a_scan_waits_when_the_token_is_expired(setup):
+    api = FakeOcrApi(reason="ocr_token_rejected")
+    row = await parsed_with_api(setup, build_scan_pdf(1), "pdf", api)
+    expected = {"status": "needs_review", "reason": "scan_waits_for_ocr"}
+    assert row[3] == {**expected, "ocr": "ocr_token_rejected"}
+
+
+async def test_nothing_is_sent_when_the_daily_budget_is_used_up(setup):
+    api = FakeOcrApi([mineru_block("Notice")])
+    row = await parsed_with_api(setup, build_scan_pdf(3), "pdf", api, budget=2)
+    assert api.calls == []
+    assert row[3]["ocr"] == "ocr_daily_budget_used"
+
+
+async def test_a_legacy_hindi_or_damaged_pdf_is_not_sent_to_the_api(setup, monkeypatch):
+    api = FakeOcrApi([mineru_block("izos'k")])
+    await parsed_with_api(setup, b"not a pdf", "pdf", api)
+    monkeypatch.setattr("ingestion.parser.pdf_helper.is_legacy_font", lambda font: True)
+    await parsed_with_api(setup, build_pdf([FEE_PDF]), "pdf", api)
+    assert api.calls == []

@@ -72,6 +72,7 @@ The first deploy serves the fake stub chat, so it needs only the stores and two 
 | `DATABASE_URL` | Neon URL, **starting `postgresql+psycopg://`** | the app uses the URL as given and needs the psycopg 3 driver name |
 | `REDIS_URL` | Upstash URL (`rediss://...`) | `/readyz` pings it |
 | `QDRANT_REQUIRED` | `false` | no vector store yet (D-021); `/readyz` skips Qdrant. Set to `true` before PR 4.2 |
+| `MINERU_API_TOKEN` | the token from the MinerU API page; valid 90 days, so note the date | only the worker (PR 2.6.7) uses it. Empty means the API is off: new text PDFs get the simpler PyMuPDF tree, scans and Office files wait in `needs_review`. `MINERU_DAILY_PAGES` keeps its default |
 | `QDRANT_URL`, `QDRANT_API_KEY` | not set for now | Qdrant Cloud's free tier needs a card; the vector store is decided before PR 4.2 |
 
 Do **not** set `VITE_API_URL` (empty means "same origin", which is what `vercel.json` gives), `LLM_PROVIDER` or any `LLM_*` key yet (rate limits and the daily budget come in PR 5.2.4; AGENTS §9.7).

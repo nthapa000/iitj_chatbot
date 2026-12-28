@@ -82,7 +82,8 @@ def _checked_blocks(
     has_hidden = _has_hidden(group, hidden, printed)
     if numbers_agree(block, printed) and not has_hidden:
         return _split_over_pages(group, printed, pdf_tables), "kept"
-    if not printed and not has_hidden:
+    # Only a box can tell that the block is in a picture, where the PDF has no text to compare.
+    if not printed and not has_hidden and block.bbox:
         return [_with_flag(_joined(group), OCR_ONLY_FLAG)], "kept"
     # The PDF text of Hindi is often broken, so it never replaces what the OCR read.
     if not printed or block.lang == "hi":

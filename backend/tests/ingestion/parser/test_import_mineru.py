@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from app.corpus.public import FetchedFile, SourceEntry, record_fetch, upsert_sources
 from ingestion.objectstore import LocalObjectStore
-from ingestion.parser.handler import OCR_ENGINES
+from ingestion.parser.ocr_source import OCR_ENGINES
 from scripts.import_mineru import import_bulk_output
 
 SOURCE = SourceEntry(

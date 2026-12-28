@@ -50,7 +50,7 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 | cache | `backend/app/cache/` | Redis `cache:*`, `tag:*`; Qdrant `semcache` | C13 |
 | llm_gateway | `backend/app/llm_gateway/` | every hosted model call: chat, embeddings, rerank | C11 gateway |
 | corpus | `backend/app/corpus/` | `sources`, `documents`, `document_versions`, `version_links`, `chunks`, `retire_overrides` | C3 data |
-| ingestion | `backend/ingestion/<stage>/` | `jobs`; Qdrant writes; Blob `raw/` | C0 to C6 |
+| ingestion | `backend/ingestion/<stage>/` | `jobs`, `ocr_requests`; Qdrant writes; Blob `raw/`, `ocr/`, `parsed/` | C0 to C6 |
 | evals | `backend/evals/`, `data/golden/` | golden set, gates, baselines | C15 |
 | web | `frontend/src/` | UI | p16 to p18 |
 - A module reads and writes only its own tables and keys, and imports other modules only through their `public.py`. References across modules are plain ids without foreign keys. import-linter enforces it in CI (from PR 1.1).
