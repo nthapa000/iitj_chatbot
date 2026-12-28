@@ -7,6 +7,7 @@
 ## Context
 - Ingestion is a pipeline of small, restartable jobs in a Postgres table, claimed with `FOR UPDATE SKIP LOCKED` (p34, p35). Hundreds of jobs a day; a few are slow (OCR of scanned PDFs can take minutes).
 - Parsing needs system packages: Tesseract with Hindi and English data, and possibly a layout parser.
+- Update (ADR 0004): OCR is MinerU on the college GPU and its hosted API, so the image needs no Tesseract; the Tesseract mentions below are superseded.
 - Crawls run every 15 minutes (notices), daily (pages) and weekly (full).
 
 ## Proposed decision

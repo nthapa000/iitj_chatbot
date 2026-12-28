@@ -75,7 +75,7 @@ Fixtures live in `data/fixtures/` with a `README.md` listing each file's officia
 ## 5. Legacy Hindi fonts and OCR (p27)
 - Old fonts such as Kruti Dev draw Devanagari shapes on Latin codes, so extracted text is Latin gibberish.
 - Detect: many rare Latin bigrams ("Hk", "izk", ";" inside words). Convert with a mapping table to Unicode Hindi.
-- Scanned page with no text layer: render the page, OCR with Tesseract `hin+eng`, keep a confidence score. Below 0.8 the version goes to the fix-text queue (status `needs_review`) and is not activated.
+- Scanned page with no text layer: read it with MinerU (ADR 0004), marked lower confidence. Below 0.8 the version goes to the fix-text queue (status `needs_review`) and is not activated.
 - Why it matters: gibberish chunks waste index space and never match a Hindi question (NFR10).
 
 ## 6. What we do not index (p28)

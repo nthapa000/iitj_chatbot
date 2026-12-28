@@ -71,3 +71,7 @@ locust_report*.html
 *.swp
 .DS_Store
 Thumbs.db
+
+# Large OCR downloads from the college server
+mineru_out.zip
+mineru_extras.zip
