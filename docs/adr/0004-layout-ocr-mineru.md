@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
-- **Links:** DESIGN §5, §12, §20 · PLAN PR 2.3.4, 2.3.5 to 2.3.8 · deck p24, p27, p37 · STATUS D-037, D-049, D-051, D-052 · evidence `docs/evidence/ocr-comparison.md`
+- **Links:** DESIGN §5, §12, §20 · PLAN PR 2.3.4, 2.3.5 to 2.3.8 · deck p24, p27, p37 · STATUS D-037, D-049, D-051, D-052, D-055 · evidence `docs/evidence/ocr-comparison.md`
 
 ## Context
 - 2,505 stored PDFs: about 1,870 with a text layer, 193 in a legacy Hindi font (Kruti Dev), about 440 scanned or mostly scanned. Tables, headings and clause numbers are the chunk boundaries and citation anchors, so the reader of PDFs decides answer quality (deck p37).
@@ -12,9 +12,9 @@
 
 ## Decision
 We use MinerU as the layout reader for PDFs: the open model on the college GPU for the bulk run (done) and for later batches, and the hosted MinerU API for every new or changed PDF and Office file after launch. MinerU is a tool we call, not a library we import and not a model behind `llm_gateway`; its output is imported into the document tree (PR 2.3.5). Which tree a PDF uses is decided by plain code (D-052):
-1. **Text-layer PDF:** the MinerU tree. Every number in a MinerU block must be in the PDF's own text of the same page (for a table joined over several pages: of the pages it covers). A block that fails, or that holds hidden text, is replaced by the exact PDF table or lines at the same place. Hindi blocks are never replaced, because the PDF text of Hindi is often broken: a Hindi block that fails is left out and counted. A block with no PDF text under it (an image) is kept and marked `ocr_only`. The other direction gives the quality: the share of the PDF's numbers that MinerU also read, where letterheads, footers and page numbers count as read (PR 2.3.8).
-2. **Kruti Dev PDF** (flag `legacy_hindi_converted`): the PyMuPDF tree with our converter, because MinerU's text is Latin gibberish there.
-3. **Scan, or mostly scanned (quality at or below 0.35):** the MinerU tree, marked lower confidence; nothing can be cross-checked.
+1. **Text-layer PDF:** the MinerU tree. Every number in a MinerU block must be printed at the block's own place in the PDF, as often as the block has it; dates, times and decimals must match as a whole, and letters inside a number ("5oo") fail. A block's place is its box, on every page it goes on to, plus lines that no other block covers and that have its words (the box of a list covers only its first item); a caption is found by its words. A block that fails, or that holds hidden text, is replaced by the exact PDF lines at that place, and by the PDF table where there is one. Hindi blocks are never replaced, because the PDF text of Hindi is often broken: a Hindi block that fails is left out and counted. A block with no PDF text under it (an image) is kept and marked `ocr_only`. The other direction gives the quality: the share of the PDF's numbers that MinerU also read, where letterheads, footers and page numbers count as read (PR 2.3.8).
+2. **Kruti Dev PDF** (flag `legacy_hindi_converted`, at least 10% of its letters): the PyMuPDF tree with our converter, because MinerU's text is Latin gibberish there.
+3. **Scan, or mostly scanned (quality at or below 0.35):** the MinerU tree, marked lower confidence; nothing can be cross-checked. Text that a scanner guessed is not exact: it never confirms or replaces anything, it can only mark a block `numbers_unconfirmed`.
 4. **MinerU failed, or blank page:** the PyMuPDF tree, or `needs_review` when there is none.
 
 ## Alternatives considered
