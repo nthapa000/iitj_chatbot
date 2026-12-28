@@ -260,7 +260,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `chunks`: `chunk_id` PK, `version_id` FK, `kind` (clause, table_row, table, notice, faq, page), `section_path` text[], `page`, `bbox` float[4], `context_header`, `text`, `tokens`, `prev_id`, `next_id`, `parent_id`, `index_version`.
 - `retire_overrides`: `doc_id` or `version_id`, `action` (pin, retire), `by_admin`, `reason`, `created_at`.
 
-**Jobs (module `ingestion`):** `jobs`: `job_id` PK, `version_id` or `url`, `stage` (crawl, parse, clean, chunk, context, index), `status` (ready, running, done, failed, dead), `attempts`, `priority`, `run_after`, `error`, `created_at`, `updated_at`. Claimed with `FOR UPDATE SKIP LOCKED` (p35). Retry 3 times with backoff, then `dead` (shows in the source-health report). `ocr_usage`: `day` PK, `pages` (pages sent to the hosted OCR API that day; checked and counted in one statement).
+**Jobs (module `ingestion`):** `jobs`: `job_id` PK, `version_id` or `url`, `stage` (crawl, parse, clean, chunk, context, index), `status` (ready, running, done, failed, dead), `attempts`, `priority`, `run_after`, `error`, `created_at`, `updated_at`. Claimed with `FOR UPDATE SKIP LOCKED` (p35). Retry 3 times with backoff, then `dead` (shows in the source-health report). `ocr_requests`: `sha256` PK, `day` (when the file was last sent to the hosted OCR API), `pages` (counted for the daily budget), `batch_id` (null while it is being sent; a retry on the same day waits for this result instead of sending the file again).
 
 **Users and answers (modules `identity`, `chat`):**
 - `users`: `user_id` PK, `email_hash`, `role` (student, admin), `program`, `mode`, `joined`, `cohort_source` (self, erp), `consent_at`, `created_at`.
@@ -370,7 +370,7 @@ Use a model only in these places; plain code everywhere else.
 | Authority and recency boost | small additive; never lets a newer notice hide a rule | p50 | set in PR 4.1 |
 | Metadata LLM confidence | >= 0.85 | p38 | deck default |
 | OCR quality to accept | >= 0.8, else fix-text queue | p27, p37 | deck default |
-| Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 900 s per file | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
+| Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 900 s to wait for a result; after a failure of the API itself (down, token, quota) it is left alone for 1,800 s | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
 | MinHash near-duplicate | Jaccard >= 0.9, 128 permutations, 5-word shingles | p38, p39 | deck default |
 | Boilerplate line | seen on > 30% of a site's pages | p38 | deck default |
 | Semantic cache | similarity >= 0.95 plus entity match | p60 | E9 calibrates |
