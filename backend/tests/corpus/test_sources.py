@@ -138,8 +138,7 @@ def test_a_bad_regex_in_exclusions_is_refused(tmp_path) -> None:
     path = write_yaml(
         tmp_path,
         "e.yaml",
-        "url_patterns:\n  - pattern: '(unclosed'\n    reason: test\n"
-        "index_url_patterns: []\ntitle_patterns: []\n",
+        "url_patterns:\n  - pattern: '(unclosed'\n    reason: test\nindex_url_patterns: []\n",
     )
 
     with pytest.raises(ValueError, match="unclosed"):

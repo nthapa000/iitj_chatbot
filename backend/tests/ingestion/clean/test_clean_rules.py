@@ -160,3 +160,48 @@ def test_addresses_outside_the_index_are_excluded(url):
 )
 def test_useful_addresses_stay(url):
     assert reason_of(page(*CONTENT), url) is None
+
+
+TENDERS = "https://iitj.ac.in/PageImages/Tenders/06-2026/"
+
+
+# Food and transport on campus matter to students; equipment and building works do not (D-038).
+@pytest.mark.parametrize(
+    ("url", "text", "reason"),
+    [
+        (TENDERS + "Tender-for-running-Mess-Services.pdf", "Notice inviting tender", None),
+        (TENDERS + "Corrigendum-1.pdf", "Hiring of buses and cabs for students", None),
+        (TENDERS + "UPS-for-12-nos-of-Hostel.pdf", "Notice inviting tender", "excluded"),
+        (TENDERS + "Corrigendum-2.pdf", "Businesses must assess the message", "excluded"),
+        (PAGE + "/Quotations-from-Banks.pdf", "Notice inviting quotations", None),
+        (PAGE + "/a.pdf", "Gross salary of staff for August", "excluded"),
+        (PAGE + "/Staff%20Members%20Salary%20Jan-2024.pdf", "Staff members, Jan 2024", "excluded"),
+        (PAGE + "/b.pdf", "Rules " * 80 + "The gross salary of parents must be stated", None),
+    ],
+)
+def test_tenders_and_salary_lists_are_excluded_by_topic(url, text, reason):
+    assert reason_of(page(text + " of the institute", method="mineru"), url) == reason
+
+
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("school-of-liberal-arts/en/phd-scholars", "excluded"),
+        ("mathematics/en/msc-students", "excluded"),
+        ("iswc/en/student-team", "excluded"),
+        ("school-of-design/en/2024-2026", "excluded"),
+        ("computer-science-engineering/en/students", None),
+        ("office-of-students/en/scholarships", None),
+        ("office-of-international-relations/en/international-students", None),
+        ("office-of-students/en/information-for-pwd-students", None),
+    ],
+)
+def test_student_directories_are_excluded(path, reason):
+    assert reason_of(page(*CONTENT), "https://iitj.ac.in/" + path) == reason
+
+
+def test_an_old_hindi_report_is_left_out_and_the_english_one_stays():
+    report = "https://iitj.ac.in/PageImages/Gallery/03-2025/AR2014-15%20(Hindi).pdf"
+    assert reason_of(page(*CONTENT, method="mineru"), report) == "excluded"
+    english = report.replace("Hindi", "English")
+    assert reason_of(page(*CONTENT, method="mineru"), english) is None

@@ -10,7 +10,8 @@ url_patterns:
   - pattern: '(?i)/PageImages/RTI/'
     reason: RTI replies can name applicants
 
-# Crawled and stored, but not indexed (PR 2.4). Only the cleaner reads these.
+# Crawled and stored, but not indexed (PR 2.4). Only the cleaner reads these. Rules about the topic
+# of a file (tenders, salary lists) are in backend/ingestion/clean/rules.py.
 index_url_patterns:
   - pattern: '(?i)^https?://(old|libraryopac|gallery|erp|erponline|idp|mm|supportcc|supportdt|ad)\.iitj\.ac\.in'
     reason: old site, library catalogue (D-040), photo gallery and login pages
@@ -30,8 +31,8 @@ index_url_patterns:
     reason: RTI replies can name applicants
   - pattern: '(?i)/download\?dept=office-of-stores-purchase'
     reason: tenders, purchase and vendor documents
-  - pattern: '(?i)/PageImages/Gallery/[\d-]+/(STI-2425-IIT-JODHPUR|STI-202526-report)'
-    reason: reports with a table of students and their mobile numbers
+  - pattern: '(?i)/PageImages/Gallery/[\d-]+/(STI-2425-IIT-JODHPUR|STI-202526-report|STI-Report)'
+    reason: reports with lists of students or beneficiaries, their mobile numbers and castes
   - pattern: '(?i)//(www\.)?iitj\.ac\.in/AtoZ(\?|/|$)'
     reason: a list of all page names
   - pattern: '(?i)//library\.iitj\.ac\.in/ssp/subjects/databases\.php\?(?!letter=all$)'
@@ -42,13 +43,13 @@ index_url_patterns:
     reason: terms of private companies, not rules of the institute
   - pattern: '(?i)^https?://khel-khel-mein-vigyan\.iitj\.ac\.in/(?!the-(magic-pulley|mysterious-balloon)-english)'
     reason: children's stories, unreadable in most languages
-
-title_patterns:
-  - pattern: '(?i)\b(merit|allotment|result|selection)\s+list\b'
-    reason: lists with student or candidate names
-  - pattern: '(?i)\b(tender|quotation|vendor|purchase order)\b'
-    reason: purchase documents
-  - pattern: '(?i)\b(recruitment|walk-in|advertisement for)\b'
-    reason: recruitment advertisements
-  - pattern: '(?i)\bpress clipping'
-    reason: media coverage, not an official source
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/(?!computer-science-engineering/en/students(\?|$))[^/]+/(en|hi)/((b\.?tech|m\.?tech|mtech-phd|msc|phd)-(students?|scholars?)|students?|student-(team|volunteers?)|20\d\d-20\d\d|छात्र|%E0%A4%9B%E0%A4%BE%E0%A4%A4%E0%A5%8D%E0%A4%B0)/?(\?|$)'
+    reason: lists of students by name; the page of the Computer Science department has rules for interns instead
+  - pattern: '(?i)/(staff|faculty)(-|%20)members(-|%20)salary'
+    reason: lists of staff salaries whose text does not say so
+  - pattern: '(?i)/(TopUniversityDetails_5D|Higher(%20| )Studies(%20| )NIRF(%20| )Final|723f90b1-9ffc-413d-9151-054fa8b9921b|68669de3-19af-4fe3-9348-67112e2160bf)\.pdf'
+    reason: lists of former students by name, each at two addresses
+  - pattern: '/PageImages/Pages/03-2025/e0abb8d9-f5be-42a0-a1e8-6d409cbc2482\.pdf'
+    reason: minutes that are mostly about single students
+  - pattern: '(?i)/AR201[2-7]-1[3-8](%20| )\(Hindi\)\.pdf'
+    reason: old annual reports with whole batches by name in an unreadable font; the English report of the same year is indexed

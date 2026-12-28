@@ -81,10 +81,10 @@ Fixtures live in `data/fixtures/` with a `README.md` listing each file's officia
 ## 6. What we do not index (p28)
 | Group | Examples | Rule |
 |---|---|---|
-| Personal data | allotment, result or merit lists with names; individual phone numbers inside reports; RTI applicant details | excluded by URL and title patterns; PII scrubber on every chunk |
-| Not useful to students | tenders, purchase, vendor documents, recruitment ads, press clippings, photo galleries | excluded by URL and title patterns |
+| Personal data | allotment, result or merit lists with names; individual phone numbers inside reports; RTI applicant details | lists keep their header and lose their rows; student directory pages and RTI replies are excluded by address; PII scrubber on every document before chunking (D-063) |
+| Not useful to students | tenders, purchase, vendor documents, recruitment ads, press clippings, photo galleries | excluded by URL patterns; tenders and salary lists by the first lines of the file |
 | Kept but down-weighted | NIRF and annual reports (authority 4); superseded versions | statistics only, never rules; superseded hidden from other cohorts |
-The PII scrubber masks phone numbers and personal emails in every chunk; office emails are allow-listed (p28).
+The PII scrubber masks mobile, roll and application numbers and personal emails in every document before it is cut into chunks; `iitj.ac.in` addresses of offices and staff stay (p28), and so do the mobile numbers on the pages of the counselling team and the empanelled hospitals. Tenders are left out unless they are about the mess, canteens or transport (D-038).
 
 ## 7. Processed records (p29)
 **document_version** (Postgres, DESIGN §9.1):

@@ -42,6 +42,13 @@ DEFAULT_PAGES = {
     "स्कूल संकाय बोर्ड अध्यक्ष: संस्थान के निदेशक": "/ccei/hi/administration",
 }
 
+# Topics that an address cannot tell. The first text of a file holds its subject.
+TENDER_ADDRESS = re.compile(r"/PageImages/Tenders/|//(www\.)?iitj\.ac\.in/tenders\b", re.I)
+CAMPUS_LIFE = re.compile(r"(?<![a-z])(mess|canteens?|transport|bus|buses|cabs?|vehicles?)(?![a-z])")
+TENDER_SUBJECT_CHARS = 400
+SALARY_LIST = re.compile(r"gross (salary|pay)\b|salary of (faculty|staff)|total earnings")
+SALARY_TITLE_CHARS = 300
+
 
 # Drop the noise lines of a web page. Files are left as they are.
 def clean_tree(tree: DocumentTree) -> DocumentTree:
@@ -62,7 +69,7 @@ def _clean_block(block: Block) -> Block:
 # Why a cleaned document is not indexed, or None. A page without content has no text to compare
 # with other pages; an excluded one has, so its other addresses can still be indexed.
 def skip_reason(url: str, tree: DocumentTree, exclusions: Exclusions) -> str | None:
-    return _missing_content(url, tree) or _exclusion(url, exclusions)
+    return _missing_content(url, tree) or _exclusion(url, tree, exclusions)
 
 
 def _missing_content(url: str, tree: DocumentTree) -> str | None:
@@ -103,6 +110,15 @@ def _is_stub(content: str) -> bool:
     return rest != content and sum(char.isalpha() for char in rest) < MIN_STUB_LETTERS
 
 
-def _exclusion(url: str, exclusions: Exclusions) -> str | None:
+def _exclusion(url: str, tree: DocumentTree, exclusions: Exclusions) -> str | None:
     rules = [*exclusions.url_patterns, *exclusions.index_url_patterns]
-    return EXCLUDED if any(re.search(rule.pattern, url) for rule in rules) else None
+    is_excluded = any(re.search(rule.pattern, url) for rule in rules)
+    return EXCLUDED if is_excluded or _is_other_topic(url, tree) else None
+
+
+# Tenders that do not touch the daily life of students (D-038), and lists of staff salaries.
+def _is_other_topic(url: str, tree: DocumentTree) -> bool:
+    start = _one_line([block.text for block in tree.blocks])[:TENDER_SUBJECT_CHARS]
+    if TENDER_ADDRESS.search(url):
+        return not CAMPUS_LIFE.search(url.rsplit("/", 1)[-1].lower() + " " + start)
+    return tree.method != "html" and bool(SALARY_LIST.search(start[:SALARY_TITLE_CHARS]))
