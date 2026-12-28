@@ -3,34 +3,34 @@
 | status | method | reason | versions |
 |---|---|---|---|
 | done | html |  | 30050 |
-| done | mineru |  | 3439 |
+| done | mineru |  | 3443 |
 | needs_review | - | ocr_quality_too_low | 102 |
 | needs_review | - | waits_for_layout_ocr | 89 |
-| done | pymupdf |  | 68 |
+| done | pymupdf |  | 64 |
 | needs_review | - | empty_page | 6 |
 
 ## The 10 lowest-quality parsed documents
 
 - 0.46 pymupdf https://iitj.ac.in/PageImages/Gallery/07-2026/Low_Resolution_IITJ_GlanceHindi_Final.pdf
-  - 287 blocks, 3 tables, 40 pages
+  - 296 blocks, 3 tables, 40 pages
 - 0.60 pymupdf https://iitj.ac.in/PageImages/Gallery/01-2025/Summer-Internship-Report-2024-638738374222493451.pdf
   - 58 blocks, 6 tables, 7 pages
 - 0.60 pymupdf https://www.iitj.ac.in/PageImages/Gallery/01-2025/Summer-Internship-Report-2024-638738374222493451.pdf
   - 58 blocks, 6 tables, 7 pages
 - 0.61 pymupdf https://iitj.ac.in/PageImages/Gallery/01-2025/Summer-Internship-report-2023-638738373906398009.pdf
-  - 65 blocks, 1 tables, 8 pages
+  - 68 blocks, 1 tables, 8 pages
 - 0.61 pymupdf https://www.iitj.ac.in/PageImages/Gallery/01-2025/Summer-Internship-report-2023-638738373906398009.pdf
-  - 65 blocks, 1 tables, 8 pages
+  - 68 blocks, 1 tables, 8 pages
 - 0.66 pymupdf https://iitj.ac.in/PageImages/Gallery/01-2025/FINAL-PLACEMENT-BROCHURE-2022-24-638739189649932201.pdf
-  - 179 blocks, 90 tables, 19 pages
+  - 231 blocks, 90 tables, 19 pages
 - 0.66 pymupdf https://www.iitj.ac.in/PageImages/Gallery/01-2025/FINAL-PLACEMENT-BROCHURE-2022-24-638739189649932201.pdf
-  - 179 blocks, 90 tables, 19 pages
+  - 231 blocks, 90 tables, 19 pages
 - 0.66 pymupdf https://iitj.ac.in/PageImages/Gallery/03-2025/AR_2018_19%20(Hindi).pdf
-  - 614 blocks, 170 tables, 138 pages
+  - 700 blocks, 170 tables, 138 pages
 - 0.66 pymupdf https://www.iitj.ac.in/PageImages/Gallery/03-2025/AR_2018_19%20(Hindi).pdf
-  - 614 blocks, 170 tables, 138 pages
+  - 700 blocks, 170 tables, 138 pages
 - 0.67 pymupdf https://iitj.ac.in/PageImages/Gallery/07-2026/Low_Resolution_IITJ_GlanceEnglish_Final.pdf
-  - 400 blocks, 5 tables, 40 pages
+  - 404 blocks, 5 tables, 40 pages
 
 ## First 10 documents with flags
 
@@ -48,13 +48,14 @@
 ## With the bulk OCR output (PR 2.3b, 2026-12-28)
 
 The MinerU output of the college GPU run (all 2,505 stored PDFs, none damaged) is imported and every
-PDF is parsed again: 3,609 versions, 0 failed jobs, 40 minutes on the laptop with 8 processes. The
+PDF is parsed again: 3,609 versions, 0 failed jobs, 40 to 60 minutes on the laptop with 8 processes.
+After the last two review fixes only the 1,324 versions they can change were parsed once more. The
 table at the top counts versions; the ones here count each file once.
 
 | Tree used | Files | Pages | Mean quality |
 |---|---|---|---|
-| MinerU, checked against the PDF or marked as a scan | 2,402 | 26,858 | 0.977 |
-| PyMuPDF (13 in the old Hindi font, 27 where the OCR lost too many numbers) | 40 | 1,580 | 0.684 |
+| MinerU, checked against the PDF or marked as a scan | 2,404 | 26,869 | 0.977 |
+| PyMuPDF (13 in the old Hindi font, 25 where the OCR lost too many numbers) | 38 | 1,569 | 0.682 |
 | none, `needs_review`: scans the OCR read badly | 63 | 586 | - |
 
 Before the import, 441 PDFs waited in `needs_review`; now 63 do. The longest are a 66-page contract
@@ -62,10 +63,10 @@ and two 48-page "IITJ at a glance" booklets; one is the house allotment rules (3
 
 | Flag | Files | Blocks |
 |---|---|---|
-| `replaced_by_pdf_text`: a number was not printed at that place, the PDF text is used | 518 | 3,934 |
-| `ocr_only`: a scan, nothing can confirm the numbers | 424 | - |
+| `replaced_by_pdf_text`: a number was not printed at that place, the PDF text is used | 526 | 3,639 |
+| `ocr_only`: a scan, nothing can confirm the numbers | 426 | - |
 | `broken_tables` in scans | 44 | 87 |
-| `dropped_number_mismatch`: a Hindi block with a wrong number, left out | 26 | 262 |
+| `dropped_number_mismatch`: a Hindi block with a wrong number, left out | 24 | 215 |
 
 **Old check against the stricter one (D-055),** on a random sample of 170 PDFs of up to 150 pages
 (130 of them checked trees with 28,390 lines of PDF text):
@@ -74,6 +75,11 @@ and two 48-page "IITJ at a glance" booklets; one is the house allotment rules (3
 |---|---|---|
 | Blocks with a number that is not printed there | 159 | 72 |
 | Lines of the PDF that are missing in the tree | 384 | 318 (1.1%) |
+
+This sample was measured before the fixes of the second review. On another 64 files these fixes left
+both numbers about the same (18 blocks before and after; 160 and 166 missing lines). They repair rare
+but serious cases: scans with a footer, shadowed titles, page-wide tables, a dash read as 1. A
+124-page report in the old Hindi font lost 925 lines before them and loses none now.
 
 In the files we opened, most of the missing lines were never read by MinerU (for example the course
 table on page 43 of one syllabus). The quality score sees that only when numbers are lost.
