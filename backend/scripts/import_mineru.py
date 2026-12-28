@@ -1,6 +1,7 @@
 """Import the MinerU output of the bulk GPU run and queue the files for parsing (PLAN 2.3.5).
 
-Usage (from backend/): uv run python scripts/import_mineru.py <mineru_out.zip> <mineru_extras.zip>
+Usage (from backend/):
+    PYTHONPATH=. uv run python scripts/import_mineru.py <mineru_out.zip> <mineru_extras.zip>
 The zips are read in place (never extracted). Importing twice changes nothing; `make worker` then
 builds the trees.
 """
