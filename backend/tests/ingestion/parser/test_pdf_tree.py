@@ -1,7 +1,7 @@
 """Tests for the PyMuPDF fallback tree: headings, clause numbers, tables with carried headers."""
 
 import pymupdf
-from pdf_builders import BLACK, build_pdf
+from pdf_builders import BLACK, WHITE, build_pdf
 
 from ingestion.parser.pdf_tree import parse_pdf_with_pymupdf
 
@@ -122,3 +122,41 @@ def test_text_inside_a_table_is_not_repeated_as_paragraphs():
     tree = parse_pdf_with_pymupdf(data)
     paragraphs = " ".join(block.text for block in tree.blocks if block.type == "para")
     assert "Tuition fee" not in paragraphs
+
+
+# Reading the page again for every cell took minutes on long tables; most pages hide nothing.
+def test_cells_are_not_checked_for_hidden_text_on_a_page_without_any(monkeypatch):
+    def fail(*_):
+        raise AssertionError("checked a cell on a page without hidden text")
+
+    monkeypatch.setattr("ingestion.parser.pdf_tree.visible_cell_text", fail)
+    document = pymupdf.open()
+    page = document.new_page()
+    for x in (72, 200, 328):
+        page.draw_line((x, 72), (x, 132))
+    for y in (72, 102, 132):
+        page.draw_line((72, y), (328, y))
+    page.insert_text((80, 92), "Course")
+    page.insert_text((210, 92), "Fee")
+    tree = parse_pdf_with_pymupdf(document.tobytes())
+    assert tree.blocks[0].rows == [["Course", "Fee"]]
+
+
+# Many fee tables have a white header on a coloured row: everyone can read it, so it must stay.
+def test_a_white_header_on_a_coloured_row_stays_in_the_table():
+    document = pymupdf.open()
+    page = document.new_page()
+    page.draw_rect(pymupdf.Rect(72, 72, 328, 102), color=None, fill=(0, 0.1, 0.4))
+    for x in (72, 200, 328):
+        page.draw_line((x, 72), (x, 132))
+    for y in (72, 102, 132):
+        page.draw_line((72, y), (328, y))
+    for x, y, text, colour in (
+        (80, 92, "Course", WHITE),
+        (210, 92, "Fee", WHITE),
+        (80, 122, "MTech", BLACK),
+        (210, 122, "secret", WHITE),
+    ):
+        page.insert_text((x, y), text, color=colour)
+    tree = parse_pdf_with_pymupdf(document.tobytes())
+    assert tree.blocks[0].rows == [["Course", "Fee"], ["MTech", ""]]

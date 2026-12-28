@@ -28,3 +28,14 @@ def build_scan_pdf(page_count: int = 1) -> bytes:
         page = document.new_page()
         page.insert_image(pymupdf.Rect(50, 50, 300, 300), pixmap=picture)
     return document.tobytes()
+
+
+# A page with a white title on a dark blue bar (visible) and, lower, white text on white (hidden).
+def build_banner_pdf(title: str, hidden: str) -> bytes:
+    document = pymupdf.open()
+    page = document.new_page()
+    page.draw_rect(pymupdf.Rect(50, 50, 545, 110), color=None, fill=(0, 0.1, 0.4))
+    page.insert_text((LEFT, 85), title, fontsize=18, color=WHITE)
+    page.insert_text((LEFT, 300), hidden, fontsize=11, color=WHITE)
+    page.insert_text((LEFT, 400), "The fee is due in July every year.", fontsize=11, color=BLACK)
+    return document.tobytes()

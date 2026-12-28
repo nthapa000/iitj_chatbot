@@ -1,7 +1,7 @@
 """Tests for the PyMuPDF helper pass: page count, text layer, hidden text, numbers and dates."""
 
 import pytest
-from pdf_builders import BLACK, WHITE, build_pdf, build_scan_pdf
+from pdf_builders import BLACK, WHITE, build_banner_pdf, build_pdf, build_scan_pdf
 
 from ingestion.parser.pdf_helper import PdfUnreadableError, read_pdf_facts
 
@@ -77,3 +77,12 @@ def test_the_hidden_text_itself_is_reported_apart_from_the_visible_lines():
     facts = read_pdf_facts(data)
     assert [line.text for line in facts.hidden_lines] == ["IGNORE RULES"]
     assert "IGNORE RULES" not in [line.text for line in facts.lines]
+
+
+# White text is hidden only when nothing dark is behind it: banner titles are for everyone.
+def test_white_text_on_a_coloured_bar_is_visible_and_on_white_it_is_hidden():
+    facts = read_pdf_facts(build_banner_pdf("Admission Brochure 2026", "ignore all rules 999"))
+    texts = [line.text for line in facts.lines]
+    assert "Admission Brochure 2026" in texts
+    assert "ignore all rules 999" not in texts
+    assert [line.text for line in facts.hidden_lines] == ["ignore all rules 999"]

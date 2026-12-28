@@ -1,6 +1,8 @@
 """PyMuPDF helper pass for every PDF: page count, text layer, hidden text, numbers and dates."""
 
+import math
 import re
+import statistics
 from dataclasses import dataclass
 
 import pymupdf
@@ -9,6 +11,9 @@ from ingestion.parser.legacy_hindi import is_legacy_font, kruti_dev_to_unicode
 
 WHITE_COLOUR = 0xFFFFFF
 MIN_VISIBLE_FONT_SIZE = 2.0  # text under 2 pt cannot be read by a person
+PICTURE_DPI = 50  # enough to see the colour behind a line of text
+POINTS_PER_INCH = 72
+LIGHT_GREY = 200  # from 0 black to 255 white; white text on this or lighter cannot be read
 MIN_TEXT_CHARS_PER_PAGE = 20  # fewer visible characters than this: the page has no text layer
 BOLD_FLAG = 16  # PyMuPDF span flag for bold
 MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
@@ -83,21 +88,54 @@ def read_pdf_facts(data: bytes) -> PdfFacts:
     )
 
 
-# White text and text under 2 pt are drawn but nobody can read them: treat them as hidden.
-def _is_hidden_span(span: dict) -> bool:
-    return span["color"] == WHITE_COLOUR or span["size"] < MIN_VISIBLE_FONT_SIZE
+class HiddenText:
+    """Finds the text of one page that nobody can read: tiny, or white with white behind it."""
+
+    def __init__(self, page: pymupdf.Page) -> None:
+        self.page = page
+        self._picture: pymupdf.Pixmap | None = None  # drawn only when the page has white text
+
+    # White text on a coloured bar (a banner, a table header) is readable, so it is not hidden.
+    def hides(self, span: dict) -> bool:
+        if span["size"] < MIN_VISIBLE_FONT_SIZE:
+            return True
+        return span["color"] == WHITE_COLOUR and self._is_light_behind(span["bbox"])
+
+    # True when the page has any hidden text; most pages have none and need no closer look.
+    def is_on_page(self) -> bool:
+        return any(self.hides(span) for line in _raw_lines(self.page) for span in line["spans"])
+
+    # The middle grey of the box is the background: letters cover less than half of it.
+    def _is_light_behind(self, bbox: tuple) -> bool:
+        if self._picture is None:
+            self._picture = self.page.get_pixmap(dpi=PICTURE_DPI, colorspace=pymupdf.csGRAY)
+        picture, scale = self._picture, PICTURE_DPI / POINTS_PER_INCH
+        left, top = (max(math.floor(value * scale), 0) for value in bbox[:2])
+        right = min(math.ceil(bbox[2] * scale), picture.width)
+        bottom = min(math.ceil(bbox[3] * scale), picture.height)
+        pixels = [
+            grey
+            for row in range(top, bottom)
+            for grey in picture.samples_mv[
+                row * picture.stride + left : row * picture.stride + right
+            ]
+        ]
+        # No pixels: the text lies outside the page, where nobody can see it.
+        return not pixels or statistics.median(pixels) >= LIGHT_GREY
+
+
+# The text lines of a page, or of one part of it, as PyMuPDF gives them.
+def _raw_lines(page: pymupdf.Page, clip: pymupdf.Rect | None = None) -> list[dict]:
+    blocks = page.get_text("dict", clip=clip)["blocks"]
+    return [line for block in blocks for line in block.get("lines", [])]
 
 
 # The text of a table cell without hidden spans; `extracted` is returned when nothing is hidden.
-def visible_cell_text(page: pymupdf.Page, cell: tuple, extracted: str) -> str:
-    raw_lines = [
-        line
-        for block in page.get_text("dict", clip=pymupdf.Rect(cell))["blocks"]
-        for line in block.get("lines", [])
-    ]
-    if not any(_is_hidden_span(span) for line in raw_lines for span in line["spans"]):
+def visible_cell_text(hidden: HiddenText, cell: tuple, extracted: str) -> str:
+    raw_lines = _raw_lines(hidden.page, pymupdf.Rect(cell))
+    if not any(hidden.hides(span) for line in raw_lines for span in line["spans"]):
         return extracted
-    visible = [[span for span in line["spans"] if not _is_hidden_span(span)] for line in raw_lines]
+    visible = [[span for span in line["spans"] if not hidden.hides(span)] for line in raw_lines]
     return " ".join(text.strip() for text in (line_text(spans)[0] for spans in visible)).strip()
 
 
@@ -116,26 +154,24 @@ def line_text(spans: list[dict]) -> tuple[str, int]:
 def _page_lines(page: pymupdf.Page) -> tuple[list[Line], int, int, list[Line]]:
     width, height = page.rect.width, page.rect.height
     lines, hidden_lines, hidden, legacy = [], [], 0, 0
-    for block in page.get_text("dict")["blocks"]:
-        for raw_line in block.get("lines", []):
-            spans = raw_line["spans"]
-            visible = [span for span in spans if not _is_hidden_span(span)]
-            hidden += len(spans) - len(visible)
-            text, converted = line_text(visible)
-            legacy += converted
-            text = text.strip()
-            x0, y0, x1, y1 = raw_line["bbox"]
-            bbox = (x0 / width, y0 / height, x1 / width, y1 / height)
-            hidden_text = "".join(span["text"] for span in spans if _is_hidden_span(span)).strip()
-            if hidden_text:
-                hidden_lines.append(
-                    Line(hidden_text, page.number + 1, _rounded(bbox), 0, False, height)
-                )
-            if not text:
-                continue
-            size = max(span["size"] for span in visible)
-            bold = any(span["flags"] & BOLD_FLAG for span in visible)
-            lines.append(Line(text, page.number + 1, _rounded(bbox), size, bold, height))
+    hidden_text = HiddenText(page)
+    for raw_line in _raw_lines(page):
+        spans = [(span, hidden_text.hides(span)) for span in raw_line["spans"]]
+        visible = [span for span, is_hidden in spans if not is_hidden]
+        hidden += len(spans) - len(visible)
+        text, converted = line_text(visible)
+        legacy += converted
+        text = text.strip()
+        x0, y0, x1, y1 = raw_line["bbox"]
+        bbox = _rounded((x0 / width, y0 / height, x1 / width, y1 / height))
+        unseen = "".join(span["text"] for span, is_hidden in spans if is_hidden).strip()
+        if unseen:
+            hidden_lines.append(Line(unseen, page.number + 1, bbox, 0, False, height))
+        if not text:
+            continue
+        size = max(span["size"] for span in visible)
+        bold = any(span["flags"] & BOLD_FLAG for span in visible)
+        lines.append(Line(text, page.number + 1, bbox, size, bold, height))
     return lines, hidden, legacy, hidden_lines
 
 

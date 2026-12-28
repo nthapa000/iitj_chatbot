@@ -9,7 +9,7 @@ import statistics
 import pymupdf
 
 from ingestion.parser.language import detect_language
-from ingestion.parser.pdf_helper import Line, read_pdf_facts, visible_cell_text
+from ingestion.parser.pdf_helper import HiddenText, Line, read_pdf_facts, visible_cell_text
 from ingestion.parser.tree import Block, DocumentTree
 
 PYMUPDF_QUALITY_CAP = 0.7
@@ -41,8 +41,11 @@ def _table_blocks(data: bytes) -> list[Block]:
     document = pymupdf.open(stream=data, filetype="pdf")
     blocks: list[Block] = []
     for page in document:
-        for table in page.find_tables().tables:
-            rows = _visible_rows(page, table)
+        tables = page.find_tables().tables
+        hidden = HiddenText(page)
+        has_hidden = bool(tables) and hidden.is_on_page()
+        for table in tables:
+            rows = _visible_rows(table, hidden if has_hidden else None)
             rows = [row for row in rows if any(cell.strip() for cell in row)]
             if not rows:
                 continue
@@ -55,12 +58,14 @@ def _table_blocks(data: bytes) -> list[Block]:
 
 
 # The cell texts of one table, with white and tiny text removed like everywhere else (AGENTS §3).
-def _visible_rows(page: pymupdf.Page, table) -> list[list[str]]:
+def _visible_rows(table, hidden: HiddenText | None) -> list[list[str]]:
+    if hidden is None:
+        return [[text or "" for text in row] for row in table.extract()]
     rows = []
     for row, extracted in zip(table.rows, table.extract(), strict=True):
         cells = []
         for cell, text in zip(row.cells, extracted, strict=True):
-            cells.append(visible_cell_text(page, cell, text or "") if cell else (text or ""))
+            cells.append(visible_cell_text(hidden, cell, text or "") if cell else (text or ""))
         rows.append(cells)
     return rows
 
