@@ -15,6 +15,6 @@ Start **$ARGUMENTS**.
    - **Eval impact:** whether this PR must run `/eval` (AGENTS.md §3d) and which suite.
    Wait for my approval.
 6. Build piece by piece, test first (AGENTS.md §3a): failing test, then code, then the module's tests. After each piece show the changed files and the suggested commit message, then continue unless I say stop. **Do not commit.**
-7. Log every decision in `docs/STATUS.md` under Decisions (`D-NNN`). If it is architectural, propose `/adr`.
+7. Log every decision in `docs/DECISIONS.md` (`D-NNN`). If it is architectural, propose `/adr`.
 8. When the whole PR scope is done and its tests and eval gates pass, tick the sub-tasks in `docs/PLAN.md`, update `docs/STATUS.md`, and remind me of the PR cycle (AGENTS.md §4a).
 Rules: the module map and frozen files (AGENTS.md §2), the RAG rules (§3), the AI rules (§3c), the eval loop (§3d), simple readable code, one short comment above every function and small block, exact contract names, no commits, pushes or deploys unless I say so.

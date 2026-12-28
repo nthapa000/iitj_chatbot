@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-An ADR records one architectural choice: the context, what we decided, what we rejected, and the consequences. Small choices go to the decision log in `docs/STATUS.md`; choices that shape the architecture, cost or vendors also get an ADR. Write one with `/adr <title>`.
+An ADR records one architectural choice: the context, what we decided, what we rejected, and the consequences. Small choices go to the decision log in `docs/DECISIONS.md`; choices that shape the architecture, cost or vendors also get an ADR. Write one with `/adr <title>`.
 
 - Numbering: four digits, never reused. `0000-template.md` is the template.
 - Status: `Proposed`, `Accepted`, `Superseded by NNNN`. An accepted ADR is never edited, except to mark it superseded.

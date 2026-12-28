@@ -218,7 +218,7 @@ flipped to pass: fee-0031, rules-0102, ...   flipped to fail: hostel-0012
 | E8 | Is a bigger LLM worth it? | small vs larger model | faithfulness and cost per answer | 5.4 |
 | E9 | Where should the semantic cache threshold sit? | 0.93 / 0.95 / 0.97 | false-hit rate on add-vs-drop pairs, hit rate | 7.1 |
 | E10 | Does small-to-big expansion help? | on vs off | correctness on multi-clause rules, tokens | 5.2 |
-Each experiment: hypothesis first, dev split only, result in `docs/evidence/experiments.md`, decision in `docs/STATUS.md`.
+Each experiment: hypothesis first, dev split only, result in `docs/evidence/experiments.md`, decision in `docs/DECISIONS.md`.
 
 ## 10. Learning exercises (break it on purpose)
 Run on a scratch branch, never merge, and write two lines per exercise in `docs/evidence/learning-notes.md`.

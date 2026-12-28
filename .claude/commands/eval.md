@@ -6,7 +6,7 @@ Run the eval for **$ARGUMENTS** (default: `retrieval`, `split=dev`, `mode=real` 
 
 0. If `backend/evals/` has no runner yet, say which PR in `docs/PLAN.md` builds it (3.2 for retrieval, 5.4 for answers) and stop.
 1. **Guard rails before running:**
-   - Never use the test split unless I wrote "test split" in this message (AGENTS.md §3d). If I did, log the run as a decision in `docs/STATUS.md`.
+   - Never use the test split unless I wrote "test split" in this message (AGENTS.md §3d). If I did, log the run as a decision in `docs/DECISIONS.md`.
    - For `mode=real`, estimate the cost first: cases x (input tokens x input price + output tokens x output price), plus judge calls and rerank calls (EVALS.md §8). Show it and ask before running.
    - Print the versions that will be evaluated: git sha, index version (Qdrant alias target), prompt versions, model names, embed and rerank providers.
 2. Run `make eval s=<suite> split=<split>` and read `backend/evals/out/<run>/report.json` and `results.jsonl`.

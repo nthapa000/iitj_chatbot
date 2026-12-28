@@ -11,7 +11,7 @@ Review pull request **#$ARGUMENTS** as a strict, independent reviewer who did no
    gh pr checks $ARGUMENTS
    ```
    Read the PR's entry in `docs/PLAN.md`, the DESIGN sections it names, `docs/ARCHITECTURE.md`, and for eval-affecting PRs `docs/EVALS.md` §6 and the eval comparison in the PR body.
-   Read the **Decisions** in `docs/STATUS.md`. Do not re-raise anything already logged there as a decision or a deferral, and do not report work that a later PR in `docs/PLAN.md` already covers (name that PR if you mention it at all).
+   Read `docs/DECISIONS.md`. Do not re-raise anything already logged there as a decision or a deferral, and do not report work that a later PR in `docs/PLAN.md` already covers (name that PR if you mention it at all).
    If this PR was reviewed before (earlier review comments exist), check first that those findings were fixed, then review only the commits added since.
 2. Check, in this order, and cite `file:line` for every finding:
    - **Scope** (only the modules and sub-tasks this PR names; frozen files only in a `contract-change` PR that also updates DESIGN.md)
@@ -24,7 +24,7 @@ Review pull request **#$ARGUMENTS** as a strict, independent reviewer who did no
    - **Deploy impact** (env vars in `.env.example`, expand-only migrations, Vercel config, rollback path)
    - **Readability** (could I explain it in an interview in 30 seconds?) and **comments**: report only as **Nit**, never as Blocking or Should fix
    - **Commits** (AGENTS.md §7: Conventional subject and why): report only as **Nit**, except `Signed-off-by`, `Co-Authored-By` or any AI attribution, which is Should fix
-   - **Decisions** (new choices logged in `docs/STATUS.md`; architectural ones have an ADR)
+   - **Decisions** (new choices logged in `docs/DECISIONS.md`; architectural ones have an ADR)
 3. Before reporting a finding, verify it: read the code, or run the test or command that shows it, and cite `file:line`. Do not report a suspicion; check that a suggested fix would actually work.
 4. Classify findings, and keep the groups apart in the review text:
    - **Blocking** or **Should fix**: only if at least one is true: it breaks a real deploy or real behaviour; it leaks a secret or personal data; it contradicts a DESIGN contract or an AGENTS.md §3 rule; a test fails or depends on the developer's machine; fixing it later would need a `contract-change` PR. Report at most 5 of these per round, most serious first.

@@ -232,21 +232,21 @@ Every requirement and component, and the PRs that build it.
 - **Done when:** every crawled file has a tree, a method and a quality score; low-quality files are flagged, not indexed; new PDFs are parsed through the MinerU API with a working fallback.
 
 ### PR 2.4 · Clean, metadata and versions · L (riskiest)
-- **Branch:** `p2/2.4-clean-metadata`
+- **Split (D-057):** three PRs, one after the other: **2.4a** `p2/2.4a-clean`, **2.4b** `p2/2.4b-privacy`, **2.4c** `p2/2.4c-versions`. All are `contract-change`.
 - **Goal:** clean text, then label it: what it is, who it applies to, since when, and what it replaces.
 - **Covers:** C3, FR2, FR12, NFR7. **Depends on:** 2.3.
 - **Learn first:** deck p38, p39 (MinHash), p40 (versions and cohorts).
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 2.4.1 | Boilerplate removal by line fingerprints (on more than 30% of a site's pages) | `feat(clean): remove boilerplate by line fingerprint` | footer and login marker gone, body kept | [ ] |
-| 2.4.2 | Exact dedup and MinHash near-dup (0.9); en/hi translation links | `feat(clean): add exact and near-duplicate detection` | re-uploaded circular is linked, not duplicated | [ ] |
-| 2.4.3 | Metadata rules: doc_type, authority, published (with URL month), `applies_to` from titles, office; closing or valid-until date for notices, so an expired deadline is never shown as open (needs a DESIGN §9 field through a `contract-change` PR, D-038) | `feat(clean): extract metadata with rules` | table-driven tests over real titles; the bank notice closes on 10 Nov 2026 | [ ] |
-| 2.4.4 | Small-LLM fallback for gaps (`metadata.v1.md`, MetadataGuess; below 0.85 = generic + review flag) | `feat(clean): fill metadata gaps with a small llm` | fake and `down` provider paths | [ ] |
-| 2.4.5 | Version graph (supersedes, amends, translation_of), "in supersession of" detector, status transitions, cohort resolution | `feat(corpus): add version graph and cohort resolution` | deck p40: joined July 2021 gives July 2020 regs + 2024-25 amendment; July 2025 gives 2022 PG regs + amendment | [ ] |
-| 2.4.6 | PII scrubber with office contacts kept (office emails and landlines from an allow-list); exclusions by topic (D-038): equipment, works and vendor tenders and recruitment are excluded; student-service tenders (mess, canteen, hostel, transport) and institute finance notices are kept as low-authority `notice`; merit, selection and result lists keep the notice and link but drop the names (DATASET §6 and AGENTS §3 rule 7 wording through a `contract-change` PR) | `feat(clean): mask personal data and drop excluded documents` | personal phone masked, office email kept, equipment tender excluded, mess tender kept, list notice kept without names | [ ] |
+| 2.4.1 | (2.4a) HTML parser keeps text in nested lists and FAQ buttons and drops the site menus; pages without content are skipped (error, default and empty pages, excluded addresses); line fingerprints for the other hosts (on more than 50% of the pages of a host with 20 pages or more) | `feat(clean): remove menus and pages without content` | footer and login marker gone, body kept, event text kept | [ ] |
+| 2.4.2 | (2.4a) Same cleaned text means one indexed document (D-059); Hindi pages linked to their English page; a page is a new version only when its cleaned text changed | `feat(clean): index each text once` | re-uploaded circular is linked, not duplicated; two years of one notice stay two documents | [ ] |
+| 2.4.3 | (2.4c) Rules for doc_type, authority, title, office and published date (letterhead only), with the page that links to a file; `closes_on` for one clear deadline, so an expired deadline is never shown as open (D-038) | `feat(clean): label documents with rules` | table-driven tests over real titles; the bank notice closes on 10 Nov 2026 | [ ] |
+| 2.4.4 | Small-LLM fallback for gaps: postponed until the accuracy check shows a need (D-060) | `feat(clean): fill metadata gaps with a small llm` | fake and `down` provider paths | [ ] |
+| 2.4.5 | (2.4c) Rule register (`data/sources/rule_register.yaml`, D-058), version status, "in supersession of" detector, `resolve_rules` | `feat(corpus): resolve the rules of a cohort` | MTech July 2021 gets the 2019 regulations, the 26.10.2020 notification and Circulars 51 and 52; MTech July 2025 gets the 2022 PG regulations and the circulars; BTech July 2025 gets branch change at 8.5; MBA gets none | [ ] |
+| 2.4.6 | (2.4b) Personal data masked, office contacts kept; student lists lose their rows; exclusions by topic (D-038): equipment, works and vendor tenders, recruitment, salary lists and RTI replies out, mess, canteen and transport tenders and bank notices kept as low-authority `notice` | `feat(clean): mask personal data` | personal phone masked, office email kept, equipment tender excluded, mess tender kept, list notice kept without names | [ ] |
 - **Eval:** metadata accuracy on 50 hand-labelled documents, recorded in `docs/evidence/metadata-accuracy.md`.
-- **Done when:** each version has doc_type, authority, `applies_to` (or generic + flag), links and clean text.
+- **Done when:** each version has doc_type, authority, `applies_to` (or generic, or waiting for review), links and clean text.
 
 ### PR 2.5 · Chunking and context headers · M
 - **Branch:** `p2/2.5-chunking`
@@ -469,7 +469,7 @@ Every requirement and component, and the PRs that build it.
 ### PR 6.5 · List lookup by exact number · M (riskiest)
 - **Branch:** `p6/6.5-list-lookup`
 - **Goal:** anyone, guests and outside applicants included, can check whether their own roll or application number is on a published list (shortlist, selection, result) and get the official link.
-- **Covers:** new feature (STATUS D-038). **Depends on:** 2.3, 2.4, 6.1.
+- **Covers:** new feature (D-038). **Depends on:** 2.3, 2.4, 6.1.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
