@@ -115,7 +115,7 @@ async def _store_new_content(
             doc_type="office_page" if kind == "text/html" else "notice",
             sha256=hashlib.sha256(result.body).hexdigest(),
             raw_uri=raw_uri,
-            published=info.uploaded,
+            published=None,  # the clean stage reads it; the upload month is often a year late
             etag=result.etag,
             last_modified=result.last_modified,
         ),
