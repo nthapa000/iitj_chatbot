@@ -1,0 +1,115 @@
+"""Which stored versions belong in the index: every text once, the newest content of a page, and
+the English page instead of its Hindi copy (D-059).
+
+The choice is one query over a few stored facts. So it never gets out of date, and when a document
+is retired, the next copy takes its place.
+"""
+
+from dataclasses import dataclass
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.corpus.url_keys import english_key, url_key
+
+FIND = """
+    select d.doc_id, v.source_url, v.stage_status -> 'parse' ->> 'parsed_uri' as parsed_uri,
+           v.sha256
+    from document_versions v join documents d on d.doc_id = v.doc_id
+    where v.version_id = :version_id
+"""
+SAVE_KEYS = """
+    update documents set url_key = :url_key, translation_key = :translation_key
+    where doc_id = :doc_id
+"""
+SAVE_FACTS = """
+    update document_versions
+    set text_sha256 = :text_sha256, skip_reason = :skip_reason,
+        stage_status = stage_status || '{"clean": {"status": "done"}}'::jsonb
+    where version_id = :version_id
+"""
+# Two versions of one page that are cleaned at the same moment take turns.
+LOCK_PAGE = "select pg_advisory_xact_lock(hashtext(:url_key))"
+# The text seen last is the current one. Versions without text take no part, so an error page never
+# replaces content, and a retired version never comes back by itself.
+SETTLE_STATUS = """
+    with page as (
+        select v.version_id, v.text_sha256, v.fetched_at
+        from document_versions v join documents d on d.doc_id = v.doc_id
+        where d.url_key = :url_key and v.status <> 'retired' and v.text_sha256 is not null
+    ),
+    newest as (select text_sha256 from page order by fetched_at desc, version_id limit 1),
+    wanted as (
+        select page.version_id,
+               case when page.text_sha256 = newest.text_sha256 then 'current' else 'superseded' end
+                   as status
+        from page, newest
+    )
+    update document_versions v set status = wanted.status
+    from wanted
+    where v.version_id = wanted.version_id and v.status not in ('retired', wanted.status)
+"""
+# Of several copies we cite the newest upload on the main site ("/07-2025/" in the address), then
+# the plainest address. Of one address it is the version stored first, so that a page whose bytes
+# changed but not its text keeps its chunks.
+INDEXABLE = """
+    with usable as (
+        select v.version_id, v.text_sha256, v.source_url, v.created_at,
+               d.url_key, d.translation_key
+        from document_versions v join documents d on d.doc_id = v.doc_id
+        where v.status = 'current' and v.text_sha256 is not null and v.skip_reason is null
+    )
+    select distinct on (page.text_sha256) page.version_id
+    from usable page
+    where not exists (
+        select 1 from usable english where english.url_key = page.translation_key
+    )
+    order by page.text_sha256, page.url_key not like 'iitj.ac.in%',
+             substring(page.source_url from '/[0-9]{2}-([0-9]{4})/') desc nulls last,
+             substring(page.source_url from '/([0-9]{2})-[0-9]{4}/') desc nulls last,
+             page.source_url like '%?%', page.source_url like '%//www.%',
+             length(page.source_url), page.source_url, page.created_at, page.version_id
+"""
+
+
+@dataclass(frozen=True)
+class ParsedVersion:
+    """A version as the clean stage needs it; `parsed_uri` is None when it has no document tree."""
+
+    doc_id: str
+    source_url: str
+    parsed_uri: str | None
+    sha256: str
+
+
+# Find the document tree and the address of a version.
+async def get_parsed_version(engine: AsyncEngine, version_id: str) -> ParsedVersion | None:
+    async with engine.connect() as connection:
+        row = (await connection.execute(text(FIND), {"version_id": version_id})).one_or_none()
+    return None if row is None else ParsedVersion(*row)
+
+
+# Store what the clean stage found out, and decide which version of the page is the current one.
+async def record_clean(
+    engine: AsyncEngine, version_id: str, *, text_sha256: str | None, skip_reason: str | None
+) -> None:
+    version = await get_parsed_version(engine, version_id)
+    if version is None:
+        raise LookupError(f"unknown version {version_id}")
+    keys = {
+        "doc_id": version.doc_id,
+        "url_key": url_key(version.source_url),
+        "translation_key": english_key(version.source_url),
+    }
+    facts = {"version_id": version_id, "text_sha256": text_sha256, "skip_reason": skip_reason}
+    async with engine.begin() as connection:
+        await connection.execute(text(LOCK_PAGE), keys)
+        await connection.execute(text(SAVE_KEYS), keys)
+        await connection.execute(text(SAVE_FACTS), facts)
+        await connection.execute(text(SETTLE_STATUS), keys)
+
+
+# The ids of all versions that belong in the index.
+async def indexable_versions(engine: AsyncEngine) -> set[str]:
+    async with engine.connect() as connection:
+        return set((await connection.execute(text(INDEXABLE))).scalars())

@@ -12,7 +12,7 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 2. **No AI co-author.** Never add `Co-Authored-By: Claude ...`, "Generated with ...", an AI vendor email, or any AI attribution to commits, PR text, issues or review comments. The human who commits is the only author.
 3. **Commit messages follow Conventional Commits** (§7): a typed subject and a short why. No `Signed-off-by` line. There is no CHANGELOG.md: the history is the change log.
 4. **Stay inside the current PR.** Edit only the modules and paths the PR in `docs/PLAN.md` names (module map in §2). Frozen files change only in a `contract-change` PR. If you notice something outside the PR, mention it; do not fix it.
-5. **Every decision is logged** in `docs/STATUS.md` under "Decisions" (`D-NNN`), including decisions the agent makes. Architectural decisions also get an ADR (`/adr`). A decision that changes a contract (DESIGN §8, §9, §12, §13, §19, §20) becomes a `contract-change` PR.
+5. **Every decision is logged** in `docs/DECISIONS.md` (`D-NNN`), including decisions the agent makes. Architectural decisions also get an ADR (`/adr`). A decision that changes a contract (DESIGN §8, §9, §12, §13, §19, §20) becomes a `contract-change` PR.
 6. **Small comments everywhere.** One short comment line above every function, class and small logical block (5 to 10 lines) saying what it does and why. Comments, type hints and other conventions apply only to the lines you write or change.
 7. **Touch only the files and lines the current task needs.** No reformatting, renaming or "while I'm here" fixes. **Tests first** (§3a).
 8. **Simple, conventional, readable code. Simplicity has priority whenever the simple version works correctly.**
@@ -24,7 +24,7 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 10. **Never read or print secrets:** `.env` files (except `.env.example`), `vercel env` values, API keys, tokens. Work with variable names only.
 
 ## 1. Read first (every new session)
-1. `docs/STATUS.md`: where we are, the next PR, blockers, recent decisions.
+1. `docs/STATUS.md`: where we are, the next PR, blockers; the newest entries of `docs/DECISIONS.md`.
 2. The current PR in `docs/PLAN.md` and the DESIGN sections it names; `docs/ARCHITECTURE.md` for the map.
 3. If the PR touches parsing, chunking, retrieval, rerank, prompts, models or guardrails: `docs/EVALS.md` and the newest baseline in `backend/evals/baselines/`.
 4. Session-start check, summarised in five lines or fewer:

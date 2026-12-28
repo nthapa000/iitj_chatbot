@@ -37,6 +37,7 @@ class CrawlState:
     etag: str | None
     last_modified: str | None
     raw_uri: str | None
+    not_found: int  # how many 404s in a row since then
 
 
 @dataclass
@@ -66,17 +67,18 @@ def version_id_for(doc_id: str, sha256: str) -> str:
     return f"{doc_id}-{sha256[:12]}"
 
 
-# Find the newest version of the document at this URL, with its stored etag and Last-Modified.
+# Find the version this URL showed last, with its stored etag and Last-Modified.
 async def get_crawl_state(engine: AsyncEngine, url: str) -> CrawlState | None:
     query = text(
         """
         select v.doc_id, v.version_id, v.sha256,
                v.stage_status -> 'crawl' ->> 'etag' as etag,
                v.stage_status -> 'crawl' ->> 'last_modified' as last_modified,
-               v.raw_uri
+               v.raw_uri,
+               coalesce((v.stage_status -> 'crawl' ->> 'not_found')::int, 0) as not_found
         from documents d join document_versions v on v.doc_id = d.doc_id
         where d.canonical_url = :url
-        order by v.created_at desc, v.version_id desc
+        order by v.fetched_at desc, v.version_id desc
         limit 1
         """
     )
@@ -85,7 +87,8 @@ async def get_crawl_state(engine: AsyncEngine, url: str) -> CrawlState | None:
     return None if row is None else CrawlState(*row)
 
 
-# Save the document (once) and the version (once per hash); a repeat only refreshes the etag.
+# Save the document (once) and the version (once per hash); a repeat refreshes the etag, and brings
+# back a version that only 404s had retired. One retired by hand stays retired.
 async def record_fetch(engine: AsyncEngine, source: SourceEntry, file: FetchedFile) -> RecordResult:
     doc_id = document_id_for(file.url)
     version_id = version_id_for(doc_id, file.sha256)
@@ -119,7 +122,12 @@ async def record_fetch(engine: AsyncEngine, source: SourceEntry, file: FetchedFi
                         cast(:crawl_state as jsonb), now())
                 on conflict (doc_id, sha256) do update
                     set stage_status = document_versions.stage_status || excluded.stage_status,
-                        fetched_at = now()
+                        fetched_at = now(),
+                        status = case
+                            when document_versions.status = 'retired' and
+                                 (document_versions.stage_status -> 'crawl' ->> 'not_found')::int
+                                     >= :not_found_limit
+                            then 'current' else document_versions.status end
                 returning (xmax = 0) as is_new
                 """
             ),
@@ -131,20 +139,21 @@ async def record_fetch(engine: AsyncEngine, source: SourceEntry, file: FetchedFi
                 "url": file.url,
                 "published": file.published,
                 "crawl_state": crawl_state,
+                "not_found_limit": NOT_FOUND_LIMIT,
             },
         )
     return RecordResult(doc_id, version_id, inserted.scalar_one())
 
 
-# Count a 404 on the newest version; the second in a row retires every version (no deletes).
+# Count a 404 on the version seen last; the second in a row retires every version (no deletes).
 async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
     find_newest = text(
         """
-        select v.doc_id, v.version_id,
+        select v.doc_id,
                coalesce((v.stage_status -> 'crawl' ->> 'not_found')::int, 0) as seen
         from documents d join document_versions v on v.doc_id = d.doc_id
         where d.canonical_url = :url
-        order by v.created_at desc, v.version_id desc
+        order by v.fetched_at desc, v.version_id desc
         limit 1
         """
     )
@@ -154,16 +163,17 @@ async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
         set stage_status = stage_status || jsonb_build_object(
             'crawl', coalesce(stage_status -> 'crawl', '{}'::jsonb)
                      || jsonb_build_object('not_found', cast(:count as integer)))
-        where version_id = :version_id
+        where doc_id = :doc_id and status <> 'retired'
         """
     )
     async with engine.begin() as connection:
         row = (await connection.execute(find_newest, {"url": url})).one_or_none()
         if row is None:
             return NotFoundResult(0, False)
-        doc_id, version_id, seen = row
+        doc_id, seen = row
         count = seen + 1
-        await connection.execute(save_count, {"count": count, "version_id": version_id})
+        # On every version that is not retired yet: so we know later which ones the 404s retired.
+        await connection.execute(save_count, {"count": count, "doc_id": doc_id})
         retired = count >= NOT_FOUND_LIMIT
         if retired:
             await connection.execute(

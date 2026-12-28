@@ -24,5 +24,5 @@
 - [ ] No secrets, `.env` content, real student data or personal data in code, fixtures, golden set or logs
 - [ ] Code is simple; short comment above each new function and block
 - [ ] Commits follow AGENTS.md §7; no sign-off line, no AI co-author
-- [ ] `docs/STATUS.md` updated, decisions logged; ADR added if architectural
+- [ ] `docs/STATUS.md` updated, decisions logged in `docs/DECISIONS.md`; ADR added if architectural
 - [ ] Self-review done with `/review-pr` in a fresh session

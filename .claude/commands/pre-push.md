@@ -15,7 +15,7 @@ Run the pre-push checklist on my current branch and report PASS / FAIL / N/A per
 10. **Simplicity, conventions, readability, comments:** simplest correct solution; conventions (AGENTS.md §3b); meaningful names; functions about 30 lines at most; at most 2 levels of nesting; no magic numbers (thresholds come from config or DESIGN §13); one short comment above every new function, class and small block.
 11. **Deploy impact:** new env vars are in `.env.example` and listed in the PR for `vercel env add`; migrations are expand-only (AGENTS.md §9); Vercel config changes explained.
 12. **Commit check (AGENTS.md §7):** `git log --format='%h %an%n%B' origin/main..HEAD`. Each commit has a Conventional Commit subject and a short why. **No `Signed-off-by`, no `Co-Authored-By`, no AI attribution.** Suggest the exact reword if not.
-13. **Status check:** `docs/STATUS.md` lists this PR, and every decision from this branch is in Decisions; sub-tasks are ticked in `docs/PLAN.md`.
+13. **Status check:** `docs/STATUS.md` lists this PR, and every decision from this branch is in `docs/DECISIONS.md`; sub-tasks are ticked in `docs/PLAN.md`.
 14. **Fresh with main:** `git log --oneline HEAD..origin/main` is empty, or tell me to rebase first.
 15. Draft the PR title and a filled `.github/pull_request_template.md` body (`Closes #n` if there is an issue).
 Then show me the exact commands, `git push -u origin <branch>` and `gh pr create --title "..." --body-file <tmpfile>`, followed by the rest of the PR cycle (AGENTS.md §4a: self-review with `/review-pr` in a fresh session). **Do not run them.** I run them, or I tell you to (AGENTS.md hard rule 1).

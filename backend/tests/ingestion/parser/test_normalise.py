@@ -56,6 +56,13 @@ def test_table_cells_are_cleaned_and_the_table_text_is_rebuilt():
     assert cleaned.text == "Fee head | Amount\nTuition fee | 1,25,000"
 
 
+# A web page has no line ends, so its hyphens are real; joining broke an application link.
+def test_a_hyphen_of_a_web_page_is_kept():
+    link = "For Indian- https://erponline.iitj.ac.in/Admission"
+    tree = DocumentTree(blocks=[Block(type="para", text=link)], method="html", quality=1.0)
+    assert normalise_tree(tree).blocks[0].text == link
+
+
 def test_language_is_set_again_for_each_block_after_cleaning():
     tree = DocumentTree(
         blocks=[Block(type="para", text="शैक्षणिक   कैलेंडर"), Block(type="para", text="Calendar")],

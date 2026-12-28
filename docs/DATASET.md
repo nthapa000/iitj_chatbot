@@ -65,7 +65,7 @@ Authority decides who wins a conflict (DESIGN §7.3). `sources.yaml` sets the de
 | Supersession in text | "In supersession of all earlier Office Order(s)" | C3 supersession detector | order excerpt |
 | Different calendars by mode | regular vs executive calendars | `mode` cohort filter | two calendar rows |
 | Tricky date rows | "Wednesday's Time Table will be followed", 14 Aug 2026 (a Friday) | C4 keeps full rows; golden trick-date cases | calendar row |
-| Boilerplate on every page | login-redirect marker, copyright footer | C3 boilerplate fingerprinting; skip login pages | two HTML pages |
+| Boilerplate on every page | login-redirect marker, copyright footer | C2 drops the site menus, C3 the lines that change on every visit (D-061); login pages skipped | two HTML pages |
 | File URLs hide metadata | `/Gallery/07-2026/Fee-structure-for-AY-2026-27-Regular-<id>.pdf` | C1 URL decoder: upload month, title slug, id | URL list |
 | Same title, new id | re-uploaded PDF | C1 sha256 compare | two near-identical PDFs |
 | `/en/` and `/hi/` mirrors | same page, two languages | C3 translation link | page pair |
@@ -129,8 +129,8 @@ The exam the system must pass. Schema, categories, building, splits and gates ar
 | Legacy Hindi fonts | "Hkkjrh; izkS\|ksfxdh ..." | C2 detector + converter |
 | Scanned PDFs | office orders, circulars | C2 OCR + quality score + fix-text queue |
 | Tables that must be joined | fee heads + Annexure-I tuition rows | C2 table extraction, C4 row chunks with headers |
-| Boilerplate on every page | login-redirect marker, footer | C3 boilerplate fingerprinting |
-| Duplicates and mirrors | `/en/` and `/hi/`, same PDF in 3 folders | C3 hashing + MinHash |
+| Boilerplate on every page | login-redirect marker, footer | dropped by C2 and C3 (D-061) |
+| Duplicates and mirrors | `/en/` and `/hi/`, same PDF in 3 folders | C3 hash of the cleaned text; Hindi pages left out when an English one has text (D-059) |
 | Tricky date semantics | "Wednesday's Time Table will be followed" on a Friday | C4 full-row chunks; golden trick-date cases |
 
 ## 11. Crawl etiquette

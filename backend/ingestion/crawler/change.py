@@ -64,10 +64,12 @@ async def crawl_url(
     url: str,
 ) -> CrawlResult:
     state = await get_crawl_state(engine, url)
+    # After a 404 we ask for the whole file, so that a return is recorded like a new visit.
+    known = state if state and not state.not_found else None
     result = await fetcher.fetch(
         url,
-        etag=state.etag if state else None,
-        last_modified=state.last_modified if state else None,
+        etag=known.etag if known else None,
+        last_modified=known.last_modified if known else None,
     )
     if result.status == 304 and state:
         return CrawlResult(url, CrawlOutcome.UNCHANGED_304, state.version_id, state.raw_uri)
@@ -75,7 +77,12 @@ async def crawl_url(
         return await _not_found(engine, url)
     if result.status != 200:
         raise FetchFailedError(f"{url} answered {result.status}")
-    return await _store_new_content(engine, store, source, result)
+    stored = await _store_new_content(engine, store, source, result)
+    # An older or missing file came back: the clean stage settles again which version is current.
+    came_back = state and (state.not_found or stored.version_id != state.version_id)
+    if came_back and stored.outcome is CrawlOutcome.UNCHANGED_HASH:
+        await queue.enqueue(engine, "clean", version_id=stored.version_id)
+    return stored
 
 
 # Count a missing page; the second one in a row retires its document.

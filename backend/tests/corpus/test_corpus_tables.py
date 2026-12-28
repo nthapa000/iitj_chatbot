@@ -10,11 +10,12 @@ DESIGN_COLUMNS = {
     },
     "documents": {
         "doc_id", "source_id", "title", "doc_type", "authority", "owner_office", "canonical_url",
+        "url_key", "translation_key",
     },
     "document_versions": {
         "version_id", "doc_id", "sha256", "raw_uri", "source_url", "published", "effective_from",
         "applies_to", "status", "lang", "translation_of", "parse_method", "parse_quality",
-        "pages", "stage_status", "fetched_at", "created_at",
+        "pages", "stage_status", "fetched_at", "created_at", "text_sha256", "skip_reason",
     },
     "version_links": {"from_version", "to_version", "type", "confidence", "confirmed_by"},
     "chunks": {

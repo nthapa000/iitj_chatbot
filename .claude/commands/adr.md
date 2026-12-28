@@ -15,5 +15,5 @@ Write an ADR for **$ARGUMENTS**.
    - **Links:** DESIGN section, PLAN PR, deck page, evidence file
 4. Add a row to the index table in `docs/adr/README.md`.
 5. If it replaces an older ADR, set the old one's status to `Superseded by <NNNN>` (the only edit allowed to an accepted ADR).
-6. Add a matching `D-NNN` decision in `docs/STATUS.md` that points to the ADR, and list the DESIGN.md sections that must change (a `contract-change` PR if they are frozen).
+6. Add a matching `D-NNN` decision in `docs/DECISIONS.md` that points to the ADR, and list the DESIGN.md sections that must change (a `contract-change` PR if they are frozen).
 Show me the files. Do not commit.

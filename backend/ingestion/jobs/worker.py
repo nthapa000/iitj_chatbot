@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import DatabaseSettings, Settings
 from app.shared.public import mask
+from ingestion.clean.handler import clean_handler_from_settings
 from ingestion.crawler.handler import crawl_handler_from_settings
 from ingestion.jobs import queue
 from ingestion.parser.handler import parse_handler_from_settings
@@ -97,11 +98,12 @@ async def main() -> None:
     for signal_number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signal_number, lambda *_: loop.call_soon_threadsafe(stop.set))
     try:
-        # Crawl and parse are registered here; PR 2.4 to 2.6 add clean, chunk and index.
+        # PR 2.5 and 2.6 add chunk and index.
         settings = Settings()
         handlers = {
             "crawl": crawl_handler_from_settings(engine, settings),
             "parse": parse_handler_from_settings(engine, settings),
+            "clean": clean_handler_from_settings(engine, settings),
         }
         await run_worker(engine, handlers, stop)
     finally:

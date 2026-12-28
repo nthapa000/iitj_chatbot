@@ -11,7 +11,7 @@ Run a session sync for this solo project.
    git log --oneline HEAD..origin/main
    gh pr list --state open --json number,title,headRefName,statusCheckRollup 2>/dev/null
    ```
-2. Read `docs/STATUS.md` (In progress, Next, Blockers, last 5 decisions) and find the current PR in `docs/PLAN.md`.
+2. Read `docs/STATUS.md` (In progress, Next, Blockers), the last 5 entries of `docs/DECISIONS.md` and find the current PR in `docs/PLAN.md`.
 3. Report in a short table:
    - current branch, and whether its PR is already merged (if so, say: switch to main and start the next PR)
    - open PRs and their CI state

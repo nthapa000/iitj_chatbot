@@ -34,7 +34,8 @@ The web app (`make web`) arrives in PR 1.3.
 | `docs/DESIGN.md` | design source of truth: requirements, deck vs build, contracts, data model, AI features, parameters |
 | `docs/ARCHITECTURE.md` | one-page map of components and deployment |
 | `docs/PLAN.md` | build plan: phases, PRs, sub-tasks |
-| `docs/STATUS.md` | progress and decision log |
+| `docs/STATUS.md` | progress |
+| `docs/DECISIONS.md` | decision log |
 | `docs/EVALS.md` | evaluation handbook: metrics with worked examples, golden set, gates |
 | `docs/DATASET.md` | sources, inventory, raw quirks, processed records, exclusions |
 | `docs/DEPLOYMENT.md` | Vercel deployment for beginners, checklists, rollback |
