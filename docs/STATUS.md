@@ -13,7 +13,7 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.4a (clean and copies, branch `p2/2.4a-clean`, `contract-change`): in progress (D-057 to D-060).
+- PR 2.4a (clean and copies, #14, `contract-change`): built and reviewed twice (D-057 to D-062); numbers in `docs/evidence/clean-report.md`. Known: `test_many_writers_of_the_same_parsed_key_never_collide` sometimes fails on Windows (a file lock in `objectstore.py`, from PR 2.3a; Linux is fine).
 - PR 2.3c is merged (#13, `b63db44`, deployed): the hosted MinerU API for new files, off until it has a token, tested against fake answers only (D-056).
 - PR 2.3b is merged (#12, `41b4d2a`, deployed): the bulk OCR output is imported and every number is checked (D-055); report in `docs/evidence/parse-report.md`.
 - PR 2.3.4 is merged (#10, `406402f`, deployed): MinerU against PyMuPDF over 2,505 PDFs, ADR 0004, rules in D-052.
@@ -26,6 +26,7 @@
 - PR 0.1: accounts (0.1.3) is still open (0.1.4, the crawl permission, is closed by D-027); 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
+- Migrations `0004` and `0005` must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
 - PR 2.4b (personal data), 2.4c (labels and versions), then 2.5. Decide the vector store (pgvector in Neon if the index fits, owner choice 2026-12-28) before PR 2.6. Housekeeping from PR 1.4 still open.
 
 ## Blockers and open questions

@@ -31,7 +31,7 @@ flowchart LR
 | C0 | Scheduler | `backend/ingestion/scheduler/` | Vercel Schedules enqueue crawl plans (deck: scheduler service) | PR 2.2 |
 | C1 | Crawler and change detection | `backend/ingestion/crawler/` | allow-list, robots, 1 req/s, ETag, sha256 | PR 2.2 |
 | C2 | Parsing | `backend/ingestion/parser/` | PyMuPDF, HTML main text, tables, MinerU layout OCR (ADR 0004), Kruti Dev fix | PR 2.3 |
-| C3 | Clean, dedup, metadata, versions | `backend/ingestion/clean/`, `backend/app/corpus/` | boilerplate, MinHash, rules then small LLM, version graph | PR 2.4 |
+| C3 | Clean, dedup, metadata, versions | `backend/ingestion/clean/`, `backend/app/corpus/` | each text once (exact hash), pages without content skipped, rules then small LLM, version graph | PR 2.4 |
 | C4 | Chunking | `backend/ingestion/chunking/` | clause, table row, notice chunks; small to big | PR 2.5 |
 | C5 | Contextual enrichment | `backend/ingestion/chunking/` | template header plus optional LLM sentence | PR 2.5 |
 | C6 | Embed and index | `backend/ingestion/indexing/` | hosted embeddings + in-process sparse, Qdrant Cloud, blue-green alias (deck: bge-m3 on GPU) | PR 2.6 |

@@ -18,7 +18,7 @@
 - Regular and online/executive students; English, Hindi and Hinglish; web and mobile web (PWA).
 - The full production loop: ingestion, retrieval, answering, product UI, caching, observability, evaluation, deployment.
 
-**Out of scope (v1, from p5):** personal data (lives in ERP; we deep-link), taking actions, intranet-only documents, legal or medical advice.
+**Out of scope (v1, from p5):** personal data (lives in ERP; we deep-link), taking actions, intranet-only documents (the few that open without a login and matter to students are in, D-062), legal or medical advice.
 
 **Deferred by the owner:** admin console FR11 to FR13 (annotated "not current priority" on p6). Until PLAN P10, the same jobs are done with CLI scripts (`make retire`, `make pin`, review script, content-gap report).
 
@@ -137,7 +137,7 @@ backend/
     scheduler/              # C0: crawl plans
     crawler/                # C1: fetch and change detection
     parser/                 # C2: document tree, OCR, Hindi fix
-    clean/                  # C3: boilerplate, dedup, metadata, PII scrub
+    clean/                  # C3: noise lines, skip reasons, text hash, metadata, PII scrub
     chunking/               # C4 chunks and C5 context headers
     indexing/               # C6: embed, sparse, Qdrant, blue-green
     jobs/                   # Postgres job queue and worker loop
@@ -254,8 +254,9 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 ### 9.1 Postgres (Neon), from p66 to p68
 **Corpus (module `corpus`):**
 - `sources`: `source_id` PK, `base_url`, `office`, `crawl_plan` (notices, pages, full), `seeds` JSONB, `authority_default`, `robots_ok`, `enabled`, `last_crawl_at`.
-- `documents`: `doc_id` PK, `source_id`, `title`, `doc_type`, `authority`, `owner_office`, `canonical_url`.
-- `document_versions`: `version_id` PK, `doc_id` FK, `sha256`, `raw_uri`, `source_url`, `published`, `effective_from`, `applies_to` JSONB, `status`, `lang`, `translation_of`, `parse_method`, `parse_quality`, `pages`, `stage_status` JSONB (per stage: pending, done, failed, needs_review), `fetched_at`, `created_at`.
+- `documents`: `doc_id` PK, `source_id`, `title`, `doc_type`, `authority`, `owner_office`, `canonical_url`, `url_key` (equal for every spelling of one address), `translation_key` (the `url_key` of the English page of a Hindi page).
+- `document_versions`: `version_id` PK, `doc_id` FK, `sha256`, `raw_uri`, `source_url`, `published`, `effective_from`, `applies_to` JSONB, `status`, `lang`, `translation_of`, `parse_method`, `parse_quality`, `pages`, `stage_status` JSONB (per stage: pending, done, failed, needs_review), `fetched_at`, `created_at`, `text_sha256` (hash of the cleaned text; null when there is nothing to index), `skip_reason` (error_page, default_page, no_content, not_parsed, excluded).
+- **What is indexed** is one query over these facts, never a stored flag: `current`, has text, no `skip_reason`, no usable English page for a Hindi one, and each text once (D-059, D-061).
 - `version_links`: `from_version`, `to_version`, `type` (supersedes, amends, translation_of), `confidence`, `confirmed_by`.
 - `chunks`: `chunk_id` PK, `version_id` FK, `kind` (clause, table_row, table, notice, faq, page), `section_path` text[], `page`, `bbox` float[4], `context_header`, `text`, `tokens`, `prev_id`, `next_id`, `parent_id`, `index_version`.
 - `retire_overrides`: `doc_id` or `version_id`, `action` (pin, retire), `by_admin`, `reason`, `created_at`.
@@ -371,8 +372,8 @@ Use a model only in these places; plain code everywhere else.
 | Metadata LLM confidence | >= 0.85 | p38 | deck default |
 | OCR quality to accept | >= 0.8, else fix-text queue | p27, p37 | deck default |
 | Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 300 s to send a file, 900 s to wait for a result; after a failure of the API itself (down, token, quota) it is left alone for 1,800 s | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
-| MinHash near-duplicate | Jaccard >= 0.9, 128 permutations, 5-word shingles | p38, p39 | deck default |
-| Boilerplate line | seen on > 30% of a site's pages | p38 | deck default |
+| Duplicate | exactly the same cleaned text (sha256, case and spacing ignored); files with under 200 characters are never merged | p38, p39 | D-059: 88 of 103 pairs at Jaccard 0.9 differ in a number |
+| Boilerplate line | menus dropped by the parser, a short list of patterns for lines that change on every visit | p38 | D-061: the 30% rule also deletes real event text |
 | Semantic cache | similarity >= 0.95 plus entity match | p60 | E9 calibrates |
 | Memory | last 4 turns, summary ~200 tokens every 4 turns, TTL 2 h | p61 | deck default |
 | Answer length | <= 120 words | p55 | deck default |

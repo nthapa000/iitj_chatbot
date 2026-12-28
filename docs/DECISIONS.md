@@ -488,3 +488,20 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 ### D-060 · PR 2.4 · by nthapa000 (approved with the plan)
 - **Decision:** the small-model step for labels (2.4.4) is postponed until the accuracy check on 50 documents shows a need.
 - **Evidence:** plain rules label 92 to 96% of the PDFs in samples correctly; what is left is mostly lab and project pages, never a student rule.
+
+### D-061 · PR 2.4a · by the agent
+- **Decision:** four simpler parts than the plan of PR 2.4 described.
+  1. No counting of repeated lines per host. The parser drops the two site menus by their id and class, and a short list of patterns drops the date and visitor-counter lines.
+  2. No second copy of cleaned files. Cleaning is quick and gives the same result each time, so chunking (PR 2.5) cleans the stored tree again.
+  3. Which versions are indexed is one query over stored facts (`text_sha256`, `skip_reason`, `status`, the address keys), not stored links between copies. When the indexed copy is retired, the next copy takes over by itself.
+  4. The Hindi link is `documents.translation_key`, the address key of the English page.
+- **Why:** once the menus and the excluded hosts are gone, only a handful of lines still repeat, and a counting rule also deleted real event text in the study.
+- **Also:** files with under 200 characters of text are never merged, because two posters can share their few readable words. When the site puts an older file back, the crawler queues a clean job so that it becomes the current version again.
+
+### D-062 · PR 2.4a · by the agent (after the review and an audit of the real documents)
+- **Intranet:** 65 curricula and 7 other files that open without a login are indexed: the Office of Academics folder (Circular 66 replaces the yearly PhD meeting, and no public page has its text), the hall booking rules, two holiday changes and the password guide. Staff orders stay out. The software guides stay out too, because they show internal server addresses. The approved plan named only curricula and academic circulars; the last four files are an addition. Their links may open on campus only.
+- **Which copy is cited:** the newest upload on `iitj.ac.in`, then the plainest address. The 2019 regulations are stored at nine addresses and were cited as `bioreg`.
+- **A file that returns:** two 404s retire a document, and the same file coming back makes it current again. A document retired by hand stays retired (AGENTS §3 rule 5).
+- **Web tables:** a cell merged over rows is copied into each row it covers. A cell merged over columns is copied only in the first two rows, because a long note over a whole table would be repeated up to 12 times.
+- **Also left out:** the A to Z list, filtered copies of the library's database list, menus of the thesis repository, two companies' terms pages, children's stories that cannot be read, and pages with only sample text or "click here".
+- **Known and left as they are:** text in closed tabs of three pages, tab labels that are buttons (nine pages), quotes and dashes in two old curricula, pages that only show an embedded sheet (doctors' schedule, phone book), and 12 Hindi reports that are indexed next to their English file.
