@@ -3,11 +3,12 @@
 from app.shared.clock import today
 from app.shared.db import get_session
 from app.shared.errors import AppError, ErrorCode
-from app.shared.masking import mask
+from app.shared.masking import ROLL_SHAPE, mask
 from app.shared.redis import get_redis
 from app.shared.request_id import get_request_id
 
 __all__ = [
+    "ROLL_SHAPE",
     "AppError",
     "ErrorCode",
     "get_redis",
