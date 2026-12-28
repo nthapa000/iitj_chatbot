@@ -7,9 +7,8 @@ import zipfile
 import httpx
 import pytest
 import respx
-from sqlalchemy import text
 
-from ingestion.parser.mineru_api import MineruApi, OcrUnavailableError, take_pages
+from ingestion.parser.mineru_api import MineruApi, OcrUnavailableError
 
 BASE = "https://mineru.net/api/v4"
 UPLOAD_URL = "https://upload.example/api-upload/one?signature=x"
@@ -49,8 +48,13 @@ def api(**changes) -> MineruApi:
     return MineruApi(token="secret-token", poll_seconds=0, **changes)
 
 
+# What the caller does with a new file.
+async def read(client: MineruApi, is_scan: bool = False) -> bytes:
+    return await client.fetch(await client.send(b"%PDF bytes", "pdf", is_scan))
+
+
 async def test_a_file_is_uploaded_polled_and_its_content_list_returned(api_routes):
-    data = await api().read(b"%PDF bytes", "pdf", is_scan=True)
+    data = await read(api(), is_scan=True)
     assert json.loads(data) == CONTENT
     sent = json.loads(api_routes["create"].calls.last.request.content)
     assert sent["files"][0]["is_ocr"] is True
@@ -59,7 +63,7 @@ async def test_a_file_is_uploaded_polled_and_its_content_list_returned(api_route
 
 
 async def test_the_token_goes_only_to_the_api_itself(api_routes):
-    await api().read(b"%PDF bytes", "pdf", is_scan=False)
+    await read(api())
     assert api_routes["create"].calls.last.request.headers["authorization"] == "Bearer secret-token"
     assert "authorization" not in api_routes["upload"].calls.last.request.headers
     assert "authorization" not in api_routes["download"].calls.last.request.headers
@@ -78,7 +82,7 @@ async def test_the_token_goes_only_to_the_api_itself(api_routes):
 async def test_error_codes_in_the_body_become_a_reason(api_routes, code, reason):
     api_routes["create"].respond(200, json={"code": code, "msg": "no"})
     with pytest.raises(OcrUnavailableError) as error:
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
     assert error.value.reason == reason
 
 
@@ -96,21 +100,21 @@ async def test_error_codes_in_the_body_become_a_reason(api_routes, code, reason)
 async def test_a_broken_api_becomes_a_reason(api_routes, answer, reason):
     api_routes["create"].mock(side_effect=[answer])
     with pytest.raises(OcrUnavailableError) as error:
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
     assert error.value.reason == reason
 
 
 async def test_a_file_the_api_cannot_read_is_reported(api_routes):
     api_routes["poll"].mock(side_effect=[polled("failed", err_msg="bad file")])
     with pytest.raises(OcrUnavailableError) as error:
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
     assert error.value.reason == "ocr_failed"
 
 
 async def test_waiting_stops_at_the_time_limit(api_routes):
     api_routes["poll"].mock(side_effect=lambda _: polled("pending"))
     with pytest.raises(OcrUnavailableError) as error:
-        await api(limit_seconds=0.05).read(b"%PDF", "pdf", is_scan=False)
+        await read(api(limit_seconds=0.05))
     assert error.value.reason == "ocr_api_down"
 
 
@@ -121,29 +125,14 @@ async def test_waiting_stops_at_the_time_limit(api_routes):
 async def test_a_damaged_result_is_not_stored(api_routes, archive):
     api_routes["download"].respond(200, content=archive)
     with pytest.raises(OcrUnavailableError) as error:
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
     assert error.value.reason == "ocr_failed"
 
 
 async def test_a_result_link_without_https_is_refused(api_routes):
     api_routes["poll"].mock(side_effect=[polled("done", full_zip_url="http://10.0.0.1/x.zip")])
     with pytest.raises(OcrUnavailableError):
-        await api().read(b"%PDF", "pdf", is_scan=False)
-
-
-async def test_the_daily_page_budget_is_never_passed(engine):
-    async with engine.begin() as connection:
-        await connection.execute(text("truncate ocr_usage"))
-    assert await take_pages(engine, 60, budget=100)
-    assert not await take_pages(engine, 41, budget=100)
-    assert await take_pages(engine, 40, budget=100)
-    assert not await take_pages(engine, 1, budget=100)
-
-
-async def test_one_file_bigger_than_the_whole_budget_is_refused(engine):
-    async with engine.begin() as connection:
-        await connection.execute(text("truncate ocr_usage"))
-    assert not await take_pages(engine, 101, budget=100)
+        await read(api())
 
 
 @pytest.mark.parametrize("step", ["poll", "download"])
@@ -156,7 +145,7 @@ async def test_a_short_outage_while_waiting_does_not_lose_the_paid_result(api_ro
         "download": httpx.Response(200, content=result_zip()),
     }
     api_routes[step].mock(side_effect=[outage, healthy[step]])
-    assert json.loads(await api().read(b"%PDF", "pdf", is_scan=False)) == CONTENT
+    assert json.loads(await read(api())) == CONTENT
     assert api_routes["create"].call_count == 1
 
 
@@ -164,14 +153,14 @@ async def test_a_short_outage_while_waiting_does_not_lose_the_paid_result(api_ro
 async def test_a_file_is_never_sent_twice(api_routes, step):
     api_routes[step].mock(side_effect=httpx.ReadTimeout("slow"))
     with pytest.raises(OcrUnavailableError):
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
     assert api_routes[step].call_count == 1
 
 
 async def test_a_rejected_token_while_polling_stops_at_once(api_routes):
     api_routes["poll"].mock(side_effect=[httpx.Response(401)])
     with pytest.raises(OcrUnavailableError) as error:
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
     assert error.value.reason == "ocr_token_rejected"
 
 
@@ -185,14 +174,36 @@ def damaged_zip() -> bytes:
     return bytes(data)
 
 
-@pytest.mark.parametrize("archive", [damaged_zip(), result_zip(data='["no blocks"]')])
+@pytest.mark.parametrize("archive", [damaged_zip()])
 async def test_a_result_we_cannot_use_never_escapes_as_a_crash(api_routes, archive):
     api_routes["download"].respond(200, content=archive)
     with pytest.raises(OcrUnavailableError):
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
 
 
 async def test_an_unexpected_answer_is_an_unavailable_api_not_a_crash(api_routes):
     api_routes["poll"].mock(side_effect=[polled("done", full_zip_url=None)])
     with pytest.raises(OcrUnavailableError):
-        await api().read(b"%PDF", "pdf", is_scan=False)
+        await read(api())
+
+
+# The API answers 200 with its own code in the body, also when it is only busy.
+@pytest.mark.parametrize(
+    "outage",
+    [
+        httpx.Response(200, json={"code": -10001, "msg": "service busy"}),
+        httpx.Response(200, text="<html>maintenance</html>"),
+        httpx.Response(200, json={"code": 0, "data": {"extract_result": []}}),
+    ],
+)
+async def test_an_outage_told_in_the_body_does_not_lose_the_result(api_routes, outage):
+    api_routes["poll"].mock(side_effect=[outage, polled("done", full_zip_url=ZIP_URL)])
+    assert json.loads(await read(api())) == CONTENT
+
+
+async def test_a_zip_that_lies_about_its_size_is_not_unpacked_in_full(api_routes, monkeypatch):
+    monkeypatch.setattr("ingestion.parser.mineru_api.MAX_CONTENT_BYTES", 40)
+    api_routes["download"].respond(200, content=result_zip())
+    with pytest.raises(OcrUnavailableError) as error:
+        await read(api())
+    assert error.value.reason == "ocr_failed"

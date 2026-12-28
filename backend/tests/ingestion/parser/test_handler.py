@@ -281,10 +281,13 @@ class FakeOcrApi:
     def __init__(self, content: list[dict] | None = None, reason: str = "") -> None:
         self.content, self.reason, self.calls = content, reason, []
 
-    async def read(self, data: bytes, extension: str, is_scan: bool) -> bytes:
+    async def send(self, data: bytes, extension: str, is_scan: bool) -> str:
         self.calls.append((extension, is_scan))
         if self.content is None:
             raise OcrUnavailableError(self.reason)
+        return "batch-1"
+
+    async def fetch(self, batch_id: str) -> bytes:
         return json.dumps(self.content).encode()
 
 
@@ -292,7 +295,7 @@ class FakeOcrApi:
 async def parsed_with_api(setup, data, extension, api, budget=100, times=1):
     engine, store, _ = setup
     async with engine.begin() as connection:
-        await connection.execute(text("truncate ocr_usage"))
+        await connection.execute(text("truncate ocr_requests"))
     version_id = await stored_version(engine, store, data, extension)
     handler = make_parse_handler(engine, store, api, budget)
     for _ in range(times):

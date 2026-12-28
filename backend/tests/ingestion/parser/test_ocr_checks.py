@@ -328,3 +328,11 @@ def test_a_block_without_a_box_is_checked_against_the_lines_with_its_words():
     ocr = tree(Block(type="para", text="Hostel fee 3800", page=1))
     result = check_against_pdf(ocr, [line("Hostel fee 3600")], [], [])
     assert [block.text for block in result.blocks] == ["Hostel fee 3600"]
+
+
+# Without a box or enough words nothing says where the number should be printed.
+def test_a_number_without_a_box_that_nothing_confirms_is_left_out():
+    ocr = tree(para("Fee is 3600"), Block(type="para", text="Rs 3800", page=1))
+    result = check_against_pdf(ocr, [line("Fee is 3600")], [], [])
+    assert [block.text for block in result.blocks] == ["Fee is 3600"]
+    assert result.flags == ["dropped_number_mismatch:1"]
