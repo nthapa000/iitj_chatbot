@@ -10,7 +10,7 @@ from app.corpus.public import FetchedFile, SourceEntry, record_fetch, upsert_sou
 from ingestion.crawler.pages import LOGIN_MARKER
 from ingestion.jobs import queue
 from ingestion.objectstore import LocalObjectStore
-from ingestion.parser.handler import make_parse_handler
+from ingestion.parser.handler import OCR_ENGINES, make_parse_handler
 from tests.ingestion.parser.pdf_builders import BLACK, build_pdf, build_scan_pdf
 
 SOURCE = SourceEntry(
@@ -191,3 +191,84 @@ async def test_an_unknown_version_raises_so_the_queue_retries(setup):
     _, _, handler = setup
     with pytest.raises(LookupError):
         await handler(job("no-such-version"))
+
+
+# One MinerU block; the box covers the upper part of the page, where the test PDFs have their text.
+def mineru_block(text_value: str, page: int = 1, **fields) -> dict:
+    box = [50, 50, 950, 300]
+    return {"type": "text", "text": text_value, "page_idx": page - 1, "bbox": box, **fields}
+
+
+# Store a PDF with its MinerU output, parse it, and return the version row and the stored tree.
+async def parsed_with_ocr(setup, data: bytes, content: list[dict]):
+    engine, store, handler = setup
+    version_id = await stored_version(engine, store, data, "pdf")
+    sha256 = store.put(data, "pdf").removeprefix("raw/").split(".")[0]
+    store.put_ocr(json.dumps(content).encode(), sha256, OCR_ENGINES[0])
+    await handler(job(version_id))
+    row = await version_row(engine, version_id)
+    uri = row[3].get("parsed_uri")
+    return row, json.loads(store.get(uri)) if uri else None
+
+
+FEE_PDF = [("Fee Structure", 18, BLACK), ("Tuition is Rs 1,25,000.", 11, BLACK)]
+
+
+async def test_a_text_pdf_with_ocr_output_uses_the_checked_mineru_tree(setup):
+    content = [
+        mineru_block("Fee Structure", text_level=1),
+        mineru_block("Tuition is Rs 1,25,000."),
+    ]
+    row, tree = await parsed_with_ocr(setup, build_pdf([FEE_PDF]), content)
+    assert (row[0], row[1], row[3]["status"]) == ("mineru", 1.0, "done")
+    assert [block["type"] for block in tree["blocks"]] == ["heading", "para"]
+
+
+async def test_a_misread_amount_never_reaches_the_stored_tree(setup):
+    content = [mineru_block("Tuition is Rs 1,26,000.")]
+    row, tree = await parsed_with_ocr(setup, build_pdf([FEE_PDF]), content)
+    stored = " ".join(block["text"] for block in tree["blocks"])
+    assert "1,25,000" in stored and "1,26,000" not in stored
+    assert row[3]["flags"] == ["replaced_by_pdf_text:1"]
+
+
+async def test_ocr_that_lost_most_numbers_falls_back_to_the_pdf_text(setup):
+    page = [("Fees 100 200 300 400", 11, BLACK), ("More fees 500 600 700 800", 11, BLACK)]
+    row, tree = await parsed_with_ocr(setup, build_pdf([page]), [mineru_block("Fees 100")])
+    assert (row[0], row[3]["status"]) == ("pymupdf", "done")
+    assert row[3]["flags"] == ["ocr_quality_too_low"]
+    assert "800" in " ".join(block["text"] for block in tree["blocks"])
+
+
+async def test_empty_ocr_output_of_a_text_pdf_falls_back_to_the_pdf_text(setup):
+    row, _ = await parsed_with_ocr(setup, build_pdf([FEE_PDF]), [])
+    assert (row[0], row[3]["status"]) == ("pymupdf", "done")
+
+
+async def test_a_scan_with_ocr_output_is_parsed_and_marked_ocr_only(setup):
+    content = [mineru_block("Notice of fees", 1), mineru_block("Last date 30.10.2026", 2)]
+    row, tree = await parsed_with_ocr(setup, build_scan_pdf(2), content)
+    assert (row[0], row[1], row[2]) == ("mineru", 0.9, 2)
+    assert row[3]["flags"] == ["ocr_only"]
+    assert [block["page"] for block in tree["blocks"]] == [1, 2]
+
+
+async def test_a_mostly_scanned_pdf_with_ocr_output_keeps_every_page(setup):
+    content = [mineru_block(f"Page {page}", page) for page in (1, 2, 3, 4)]
+    row, tree = await parsed_with_ocr(setup, mixed_pdf(1, 3), content)
+    assert (row[0], row[3]["status"]) == ("mineru", "done")
+    assert {block["page"] for block in tree["blocks"]} == {1, 2, 3, 4}
+
+
+async def test_a_scan_with_unread_pages_goes_to_review(setup):
+    row, tree = await parsed_with_ocr(setup, build_scan_pdf(4), [mineru_block("Page 1", 1)])
+    assert (row[0], row[2], tree) == (None, 4, None)
+    assert row[3] == {"status": "needs_review", "reason": "ocr_quality_too_low"}
+
+
+async def test_a_legacy_hindi_pdf_ignores_the_ocr_output(setup, monkeypatch):
+    # MinerU reads Kruti Dev letters as Latin gibberish, so only our converter can be used.
+    monkeypatch.setattr("ingestion.parser.pdf_helper.is_legacy_font", lambda font: True)
+    row, _ = await parsed_with_ocr(setup, build_pdf([FEE_PDF]), [mineru_block("izos'k")])
+    assert row[0] == "pymupdf"
+    assert any(flag.startswith("legacy_hindi_converted") for flag in row[3]["flags"])

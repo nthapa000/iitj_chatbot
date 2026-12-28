@@ -85,3 +85,26 @@ def test_many_writers_of_the_same_parsed_key_never_collide(tmp_path):
         keys = list(pool.map(lambda _: store.put_parsed(b"{}", sha, "html"), range(320)))
     assert set(keys) == {f"parsed/{sha}.html.json"}
     assert [path.name for path in (tmp_path / "parsed").iterdir()] == [f"{sha}.html.json"]
+
+
+# The raw OCR output of a file is stored once per engine; a second import never rewrites it.
+def test_ocr_output_is_stored_once_per_file_and_engine(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+    sha = "a" * 64
+
+    key = store.put_ocr(b"[1]", sha, "mineru-3.4.5")
+
+    assert key == f"ocr/{sha}.mineru-3.4.5.json"
+    assert store.put_ocr(b"[2]", sha, "mineru-3.4.5") == key
+    assert store.get(key) == b"[1]"
+    assert store.put_ocr(b"[3]", sha, "mineru-api") != key
+
+
+# An engine or sha256 that could leave the store folder is refused before anything is written.
+def test_unsafe_ocr_keys_are_refused(tmp_path) -> None:
+    store = LocalObjectStore(tmp_path)
+
+    for sha, engine in (("a" * 64, "../../x"), ("../x", "mineru-3.4.5"), ("a" * 64, "")):
+        with pytest.raises(ValueError):
+            store.put_ocr(b"[]", sha, engine)
+    assert list(tmp_path.iterdir()) == []

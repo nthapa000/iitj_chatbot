@@ -9,9 +9,12 @@ import re
 import uuid
 from pathlib import Path
 
-# A stored key is "raw/<sha256>.<extension>" or "parsed/<sha256>.<method>.json"; nothing else.
+# A stored key is "raw/<sha256>.<extension>", "parsed/<sha256>.<method>.json" or
+# "ocr/<sha256>.<engine>.json"; nothing else.
 KEY_PATTERN = re.compile(
-    r"^(raw/[0-9a-f]{64}\.[a-z0-9]{1,8}|parsed/[0-9a-f]{64}\.[a-z0-9_]{1,16}\.json)$"
+    r"^(raw/[0-9a-f]{64}\.[a-z0-9]{1,8}"
+    r"|parsed/[0-9a-f]{64}\.[a-z0-9_]{1,16}\.json"
+    r"|ocr/[0-9a-f]{64}\.[a-z0-9][a-z0-9.-]{0,39}\.json)$"
 )
 EXTENSION_PATTERN = re.compile(r"^[a-z0-9]{1,8}$")
 
@@ -41,7 +44,19 @@ class LocalObjectStore:
     # Store the parsed tree of a raw file; the same file and method always give the same key.
     def put_parsed(self, data: bytes, sha256: str, method: str) -> str:
         key = f"parsed/{sha256}.{method}.json"
+        self._replace(self._path(key), data)
+        return key
+
+    # Store what an OCR engine returned for a raw file, once: re-chunking never re-runs the OCR.
+    def put_ocr(self, data: bytes, sha256: str, engine: str) -> str:
+        key = f"ocr/{sha256}.{engine}.json"
         path = self._path(key)
+        if not path.exists():
+            self._replace(path, data)
+        return key
+
+    # Write a whole file in one step, so a reader never sees half of it.
+    def _replace(self, path: Path, data: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         # A private temporary name: the same file at two URLs is written by two workers at once.
         temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
@@ -53,7 +68,6 @@ class LocalObjectStore:
             temporary.unlink(missing_ok=True)
             if not path.exists():
                 raise
-        return key
 
     # Read the bytes stored under a key.
     def get(self, key: str) -> bytes:
