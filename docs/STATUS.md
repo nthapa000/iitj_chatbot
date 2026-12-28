@@ -463,3 +463,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** PyMuPDF only; MinerU with no check; Tesseract; other OCR engines (not run, D-051); a hosted vision model.
 - **Files:** `docs/adr/0004-layout-ocr-mineru.md`, DESIGN §5, §12, §20, `.env.example` (`MINERU_API_TOKEN`, name only), ARCHITECTURE, DEPLOYMENT, DATASET (Tesseract text replaced), ADR 0003 note, PLAN (embedding ADR is now 0005).
 - **Affects:** 2.3.5 (import), 2.3.7 (API client; adds its daily page budget variable), 2.3.8 (checks), PR 2.5 (chunking reads the chosen tree). The licence risk (AGPL weights and PyMuPDF) is revisited before public launch. The owner adds `MINERU_API_TOKEN` to Vercel with `vercel env add`.
+
+### D-054 · PR 2.3.4 · by nthapa000
+- **Decision:** the agent commits, pushes, opens and merges PRs by itself. `git commit`, `git push`, `gh pr create` and `gh pr merge` leave the `ask` list in `.claude/settings.json`. A PR is merged only when CI is green and an independent review has no open Blocking or Should-fix finding.
+- **Why:** the owner asked for it (2026-12-28) to move faster; the prompts stopped every commit.
+- **Unchanged:** `vercel` deploy, env, promote, rollback and integration commands, posting reviews and creating issues still ask.
+- **Affects:** AGENTS §0 rule 1 still describes the old default; this standing instruction from the owner is the exception to it.

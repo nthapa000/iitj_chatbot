@@ -7,10 +7,6 @@
   "includeCoAuthoredBy": false,
   "permissions": {
     "ask": [
-      "Bash(git commit *)",
-      "Bash(git push *)",
-      "Bash(gh pr create *)",
-      "Bash(gh pr merge *)",
       "Bash(gh pr review *)",
       "Bash(gh issue create *)",
       "Bash(vercel deploy*)",
