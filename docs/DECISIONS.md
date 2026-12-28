@@ -518,3 +518,28 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Left out by address:** student directory pages, one report with about 1,000 beneficiaries and their castes, two lists of former students, one set of minutes that is mostly about single students, and the Hindi annual reports of 2012 to 2018. Those list whole batches by name in an old font that cannot be read well, and the English report of the same year is indexed (the rule of D-059 for Hindi pages).
 - **`title_patterns` removed** from `exclusions.yaml`: no code read them, and "advertisement for" and "quotation" would have dropped admission advertisements and the bank notices that D-038 keeps.
 - **Known and left:** mobile numbers of programme help lines are hidden like private ones, because no rule tells them apart (the page itself is linked). A staff address like `name.12@iitj.ac.in` is taken for a student's. About 30 other numbers (ORCID, web addresses) are masked as Aadhaar. A few name lists without any number stay (incoming exchange students, one batch list, the class of 2020). Some lab pages lose their student topics with the names.
+
+### D-064 · PR 2.4c · by the agent (simpler than the approved plan, after looking at all documents)
+- **Decision:** three parts of the plan are not built, because the documents do not need them.
+  1. No detector for "in supersession of". In the 3,845 indexed documents, three texts name the number of the order they replace, and we hold none of the three; the others say "all previous orders". One research office order changes a part of another that we hold; both stay, as planned.
+  2. No `version_links` rows. Which rules a student follows needs only `applies_to` and `effective_from`. The table stays for later.
+  3. No `documents.linked_from`. The page that links to a file mattered for 9 of 12 regulations, which are in the register now, and for about 29 curricula, which the file name or the folder tells as well.
+- **One draft left out by address:** `BTech_Old_REV_09092014.pdf` was replaced by `BTech_Old_REV_13122014.pdf`. An exclusion does that without a new status.
+- **The page `office-of-academics/en/academic-regulations` is not indexed.** It is a web copy of the 2019 regulations that does not say for whom. The PDF and the page about branch change are in the register. Its table with the links per batch is lost with it; the register holds the same facts.
+- **Alternatives:** build them as planned (more code and one more column, with no answer that changes).
+
+### D-065 · PR 2.4c · by the agent
+- **Decision:** `resolve_rules` takes the regulation that names the programme with the latest `enrolled_from` not after the joining month. The amendments are those whose cohort fits, split by `effective_from` into "in force" and "upcoming". It reads only documents that are in the index now, so a retired rule disappears at once.
+- **Quote check:** a register row holds words of its document. When a web page changes and the words are gone, the page is kept out with `needs_review` and a warning, instead of being shown to the old batch.
+- **A regulation or amendment without a row** gets `needs_review` too. This is found by its title, so a new circular of the Office of Academics that changes a rule without saying "amendment" is indexed as a circular for everyone (authority 1). Someone has to add it to the register to limit it to a batch or give it a start date.
+- **Branch change:** one row, for B.Tech. and B.S. students from July 2025, with "discontinued from Academic Year 2026-27" in its title. The page holds both rules, so two rows would split one page.
+- **M.S. by Research and the joint programmes in Medical Technologies** are labelled `policy` for the program `Other`. They are searchable, but nobody gets them as their regulation. The program list of DESIGN §7.2 has no value for them.
+- **Fees and most calendars are not in the register:** plain rules label them, and their rows say who they are for. Only the executive and the two B.S. calendars have a row.
+- **Circular 66** starts on 4 January 2027, the first day of classes of Semester II in the academic calendar; the circular itself says only "Semester II".
+
+### D-066 · PR 2.4c · by the agent
+- **Decision:** labels come from ordered patterns on the address, the title and the first lines, never on the whole text. The first match wins.
+- **Published date:** only from the letterhead of a file. The upload month is no longer stored, and migration 0006 removes the old values: 46% of them were over a year late. The address still holds the month, and the choice between copies reads it there. Dates that OCR broke ("1.6.January") stay empty.
+- **`closes_on`:** only for a notice with exactly one deadline. "On or before" and "valid till" are not read, because they are mostly about something else. It is a fact for the answer, and never hides a document.
+- **Titles:** the subject line, else a file name that says something, else the first lines. A web page gets its own title and its office. Titles are masked like the text (D-063).
+- **Known and left:** guides and handbooks on the main site count as policies (authority 1), also those of a lab or a ministry. Titles of some old Board minutes hold letters of an old Hindi font. A few posters and exchange programmes are `dept_page`.
