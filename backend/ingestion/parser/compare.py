@@ -28,6 +28,8 @@ class FileComparison:
     mineru_chars: int
     pymupdf_chars: int
     mineru_missing_pages: int
+    mineru_tables_without_body: int
+    mineru_only_table_numbers: set[str]
 
 
 # The file kind used to group the report: how the PDF was made decides how it can be read.
@@ -106,6 +108,7 @@ def compare_file(tree: DocumentTree, content: list[dict]) -> FileComparison:
     mineru_numbers = numbers_and_dates(mineru)
     pymupdf_numbers = numbers_and_dates(pymupdf)
     blocks = _content_blocks(content)
+    tables = [block for block in blocks if block.get("type") == "table"]
     pages_with_blocks = {block.get("page_idx", 0) for block in blocks}
     return FileComparison(
         mineru_only_numbers=mineru_numbers - pymupdf_numbers,
@@ -113,9 +116,12 @@ def compare_file(tree: DocumentTree, content: list[dict]) -> FileComparison:
         pymupdf_only_numbers=pymupdf_numbers - numbers_and_dates(mineru_text(content, True)),
         mineru_headings=sum(1 for b in blocks if b.get("text_level", 0) >= 1),
         pymupdf_headings=sum(1 for b in tree.blocks if b.type == "heading"),
-        mineru_tables=sum(1 for b in blocks if b.get("type") == "table"),
+        mineru_tables=len(tables),
         pymupdf_tables=sum(1 for b in tree.blocks if b.type == "table"),
         mineru_chars=len(mineru),
         pymupdf_chars=len(pymupdf),
         mineru_missing_pages=max(tree.pages - len(pages_with_blocks), 0),
+        # A table without a body goes on from the page before: MinerU put its rows there.
+        mineru_tables_without_body=sum(1 for table in tables if not table.get("table_body")),
+        mineru_only_table_numbers=numbers_and_dates(mineru_text(tables)) - pymupdf_numbers,
     )

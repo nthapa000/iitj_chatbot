@@ -39,6 +39,7 @@ def file_row(sha: str, group: str, result: FileComparison, content: list[dict], 
     row = {"sha": sha[:8], "group": group, **vars(result)}
     row["mineru_only_numbers"] = len(result.mineru_only_numbers)
     row["pymupdf_only_numbers"] = len(result.pymupdf_only_numbers)
+    row["mineru_only_table_numbers"] = len(result.mineru_only_table_numbers)
     row["mineru_devanagari"] = round(devanagari_share(mineru_text(content)), 2)
     return row
 
@@ -69,6 +70,8 @@ def group_section(group: str, rows: list[dict]) -> list[str]:
     lines += [
         "",
         f"- files with at least one MinerU-only number: {len(with_extra)}",
+        f"- MinerU-only numbers that are in a table: {total('mineru_only_table_numbers')}",
+        f"- MinerU tables without a body: {total('mineru_tables_without_body')}",
         f"- pages MinerU has no block for: {total('mineru_missing_pages')}",
         "",
     ]

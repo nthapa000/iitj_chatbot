@@ -9,15 +9,15 @@
 ## Findings
 
 1. **For English text-layer PDFs the two readers agree on numbers in most files.** Of 1,632 files, 1,040 have exactly the same numbers and 1,345 differ by at most 3 numbers each way. 161 files have only MinerU-only numbers, 109 only PyMuPDF-only numbers, 322 have both. So MinerU is not wholesale better or worse on numbers; a per-file check is needed, which is what 2.3.8 builds.
-2. **Where they differ, tables carry most of it.** In a first pass, 7,671 of about 10,100 MinerU-only numbers came from table blocks. MinerU reads tables from an image of the table, so its table cells are not guaranteed to be the text layer. This is the reason the number cross-check is required for every MinerU table.
+2. **Where they differ, tables carry most of it.** Leaving out the scans, 8,190 of 10,607 MinerU-only numbers are in table blocks. MinerU reads tables from an image of the table, so its table cells are not guaranteed to be the text layer. This is the reason the number cross-check is required for every MinerU table.
 3. **Headings: MinerU is clearer on designed documents.** PyMuPDF guesses headings from font size, so posters and brochures break into fragments (`Advanced Materi`, `ials and Future Tec`, `in tech.`). MinerU gives whole headings (`Overview`, `REGISTRATION DETAILS`). On plain typed documents PyMuPDF is fine. Counts: MinerU has more headings in 762 files, PyMuPDF in 513; MinerU finds none in 349 files (mostly short notices).
-4. **Tables: neither wins everywhere.** PyMuPDF finds more tables (more in 252 files, MinerU in 120), but only ruled ones, and some are nested duplicates (a known nit). PyMuPDF gives clean row lists with a header on simple ruled tables. MinerU handles forms and brochures better and keeps the table as HTML. About a quarter of MinerU tables (about 3,750 of 15,376) have no HTML body: the table was seen but not recognised.
+4. **Tables: neither wins everywhere.** PyMuPDF finds more tables (more in 252 files, MinerU in 120), but only ruled ones, and some are nested duplicates (a known nit). PyMuPDF gives clean row lists with a header on simple ruled tables. MinerU handles forms and brochures better and keeps the table as HTML. About a quarter of MinerU tables (4,349 of 17,815 over all files) have no HTML body. These are not failures: MinerU joins a table that runs over several pages, puts all rows in the block of the first page and leaves an empty block on each later page. All 4,349 are the first content block on their page, and 88% of the words under them are in the earlier table. So a row from a later page must not be cited with the first page (2.3.5, 2.3.8).
 5. **Kruti Dev files: MinerU text is not usable.** Mean Devanagari share is 0.01 for MinerU and 0.08 for PyMuPDF over all 193 files (most are mostly English with some Hindi). In 8 files PyMuPDF has more than 30% Devanagari and MinerU less than 10%. Numbers match in most files (148 of 193), because digits are Latin in these fonts, so the number check cannot catch this; a Devanagari-share check can.
 6. **Scans: MinerU is the only source.** 407 scan files, 2.5 million characters, 913 tables, 1,849 headings; there is nothing to cross-check against, so they stay lower confidence. English scans ran with the Hindi OCR model and show OCR errors in the file tested by the server agent.
-7. **Mostly scanned PDFs (34):** MinerU recovers 3.4 times the text PyMuPDF has (749k against 217k characters), because it OCRs the image pages that PyMuPDF skips.
+7. **Mostly scanned PDFs (34):** MinerU recovers 3.5 times the text PyMuPDF has (759,516 against 217,474 characters), because it OCRs the image pages that PyMuPDF skips.
 8. **Gaps:** MinerU has no block for 80 pages of the English files (mostly blank pages), 64 in the Hindi group and 61 in the scans.
 
-## Hand check (about 10 files read by eye; owner to confirm)
+## Hand check (12 files read by eye)
 
 | file | what I looked at | result |
 |---|---|---|
@@ -30,7 +30,15 @@
 | 75bc57d3 (1 page list) | OCR of a list page | MinerU read the list, but many of its numbers differ from the text layer (also 617 only in PyMuPDF), so numbers here need review |
 | 723708fd, 9efbadcb (Kruti Dev) | text | MinerU is Latin gibberish (`kkjrh;...`); the PyMuPDF plus converter text is correct Hindi |
 
-Not yet hand-checked: two scans against the page image, and the bank notice; to do with the owner before the ADR is set to Accepted.
+Scans and the bank notice, read against the page image by the coding agent on 2026-12-28 (the owner has not re-read them):
+
+| file | what is on the page | result |
+|---|---|---|
+| 1514ee72 (scan) | office order, 28 March 2025 | every number and date correct |
+| 2b05f90b (scan) | notification with a 5-row table | every number, date and table row correct |
+| 043988c5 | bank notice, 5 rows and a header, Rs. 25.00 crore, 10 November 2026 | every number, date and table row correct |
+
+Flaws seen in these three: some words glued together, noise from signatures and stamps, and small spelling errors (`Ouotation`). No wrong digit.
 
 ## Limits of this comparison
 - A number counts as "only in one reading" also when it is split or merged differently (`1.1.51.1.6`), so the counts are an upper bound on real differences.
@@ -51,6 +59,8 @@ Not yet hand-checked: two scans against the page image, and the bank notice; to 
 | numbers only in this reading | 6469 | 5051 |
 
 - files with at least one MinerU-only number: 483
+- MinerU-only numbers that are in a table: 5145
+- MinerU tables without a body: 3208
 - pages MinerU has no block for: 80
 
 | file | MinerU-only numbers | PyMuPDF-only numbers | tables M/P | headings M/P |
@@ -76,6 +86,8 @@ Not yet hand-checked: two scans against the page image, and the bank notice; to 
 | numbers only in this reading | 1265 | 544 |
 
 - files with at least one MinerU-only number: 80
+- MinerU-only numbers that are in a table: 801
+- MinerU tables without a body: 542
 - pages MinerU has no block for: 64
 
 | file | MinerU-only numbers | PyMuPDF-only numbers | tables M/P | headings M/P |
@@ -101,6 +113,8 @@ Not yet hand-checked: two scans against the page image, and the bank notice; to 
 | numbers only in this reading | 799 | 590 |
 
 - files with at least one MinerU-only number: 39
+- MinerU-only numbers that are in a table: 617
+- MinerU tables without a body: 385
 - pages MinerU has no block for: 14
 
 | file | MinerU-only numbers | PyMuPDF-only numbers | tables M/P | headings M/P |
@@ -126,6 +140,8 @@ Not yet hand-checked: two scans against the page image, and the bank notice; to 
 | numbers only in this reading | 2074 | 197 |
 
 - files with at least one MinerU-only number: 24
+- MinerU-only numbers that are in a table: 1627
+- MinerU tables without a body: 58
 - pages MinerU has no block for: 6
 
 | file | MinerU-only numbers | PyMuPDF-only numbers | tables M/P | headings M/P |
@@ -151,6 +167,8 @@ Not yet hand-checked: two scans against the page image, and the bank notice; to 
 | numbers only in this reading | 17915 | 0 |
 
 - files with at least one MinerU-only number: 407
+- MinerU-only numbers that are in a table: 11197
+- MinerU tables without a body: 156
 - pages MinerU has no block for: 61
 
 | file | MinerU-only numbers | PyMuPDF-only numbers | tables M/P | headings M/P |

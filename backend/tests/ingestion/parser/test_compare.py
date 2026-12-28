@@ -110,3 +110,16 @@ def test_mineru_text_includes_list_items_and_table_captions() -> None:
     ]
     text = mineru_text(content)
     assert "Pay 5000" in text and "Pay 6000" in text and "Table 3 fees" in text
+
+
+def test_tables_without_a_body_and_numbers_from_tables_are_counted() -> None:
+    tree = pymupdf_tree([Block(type="para", text="Fee is 5000")], pages=2)
+    body = "<table><tr><td>7000</td></tr></table>"
+    content = [
+        {"type": "text", "text": "Fee is 5600", "page_idx": 0},
+        {"type": "table", "table_body": body, "page_idx": 0},
+        {"type": "table", "table_body": "", "page_idx": 1},
+    ]
+    result = compare_file(tree, content)
+    assert result.mineru_tables_without_body == 1
+    assert result.mineru_only_table_numbers == {"7000"}
