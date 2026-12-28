@@ -116,6 +116,16 @@ def test_a_cell_merged_over_rows_belongs_to_every_row_it_covers():
     ]
 
 
+# A curriculum has an empty row under a merged cell; the next rows must not move.
+def test_a_merged_cell_ends_after_its_rows_also_when_a_row_is_empty_or_short():
+    empty = """<table><tr><td>a</td><td rowspan="2">Overload</td></tr><tr></tr>
+      <tr><td>e</td><td>f</td></tr></table>"""
+    assert parse_html(empty).blocks[0].rows == [["a", "Overload"], ["e", "f"]]
+    short = """<table><tr><td>a</td><td>b</td><td rowspan="2">C</td></tr><tr><td>d</td></tr>
+      <tr><td>e</td><td>f</td><td>g</td></tr></table>"""
+    assert parse_html(short).blocks[0].rows[2] == ["e", "f", "g"]
+
+
 # A header is repeated over its columns; a long note over a whole table is written once.
 def test_a_cell_merged_over_columns_keeps_the_later_cells_in_their_columns():
     html = """<table><tr><th>Category</th><th colspan="2">Early Bird</th><th>Regular</th></tr>

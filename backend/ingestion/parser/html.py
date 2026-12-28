@@ -174,6 +174,10 @@ def _row_texts(cells: list[Node], from_above: FromAbove, is_title: bool) -> list
             from_above[len(texts)] = (span(cell, "rowspan") - 1, value)
             texts.append(value)
     take_from_above(texts, from_above)
+    # Merged cells to the right of a short row also end one row earlier.
+    for column, (left, text) in from_above.items():
+        if column >= len(texts) and left > 0:
+            from_above[column] = (left - 1, text)
     return texts
 
 
@@ -184,6 +188,7 @@ def _add_table(table: Node, walk: _Walk) -> None:
     for row in _own_rows(table):
         cells = [c for c in _children(row) if c.tag in ("td", "th") and not _is_hidden(c)]
         if not cells:
+            _row_texts(cells, from_above, is_title=False)  # merged cells count this row too
             continue
         is_title = len(rows) < TITLE_ROWS and len(cells) > 1
         rows.append(_row_texts(cells, from_above, is_title))
