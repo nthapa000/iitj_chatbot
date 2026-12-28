@@ -46,11 +46,14 @@ class PageView:
     # Every character of the page by the point where it starts, with its turn in the drawing order.
     @cached_property
     def _turns(self) -> dict[tuple[float, float], int]:
-        turns = {}
+        turns: dict[tuple[float, float], int] = {}
         for piece in self.page.get_texttrace():
             is_drawn = piece["opacity"] > 0 and piece["type"] != INVISIBLE_TEXT
+            turn = piece["seqno"] if is_drawn else NOT_DRAWN
             for _, _, origin, _ in piece["chars"]:
-                turns[_point(origin)] = piece["seqno"] if is_drawn else NOT_DRAWN
+                point = _point(origin)
+                # The see-through copy that makes a shadow does not hide the letters themselves.
+                turns[point] = max(turn, turns.get(point, NOT_DRAWN))
         return turns
 
     def _turn_of(self, span: dict) -> int:
@@ -105,11 +108,19 @@ class PageView:
             return not self._shows_white_letters(span["bbox"])
         return self._is_covered(span)
 
+    @cached_property
+    def _spans(self) -> list[dict]:
+        return [span for line in raw_lines(self.page) for span in line["spans"]]
+
+    # Every piece of text on the page as the file has it, hidden or not.
+    @cached_property
+    def span_texts(self) -> list[str]:
+        return [span["text"] for span in self._spans]
+
     # Where the hidden text of the page is; most pages have none.
     @cached_property
     def hidden_boxes(self) -> list[pymupdf.Rect]:
-        spans = [span for line in raw_lines(self.page) for span in line["spans"]]
-        return [pymupdf.Rect(span["bbox"]) for span in spans if self.hides(span)]
+        return [pymupdf.Rect(span["bbox"]) for span in self._spans if self.hides(span)]
 
     # The page as a grey picture, drawn only when white or covered text needs it.
     @cached_property

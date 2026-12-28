@@ -208,3 +208,14 @@ def test_text_under_a_plain_box_with_nothing_on_top_is_hidden():
     document[0].draw_rect(pymupdf.Rect(60, 280, 300, 310), color=None, fill=WHITE)
     facts = read_pdf_facts(document.tobytes())
     assert [line.text for line in facts.hidden_lines] == ["fee is 999"]
+
+
+# A shadow is a see-through copy at the same place; the letters themselves are still visible.
+def test_text_with_a_see_through_copy_on_a_picture_is_not_taken_for_a_scan():
+    document = pymupdf.open(stream=build_scan_with_text_pdf("x", invisible=True), filetype="pdf")
+    page = document[0]
+    page.insert_text((72, 200), "National level hackathon 2026", fontsize=14)
+    page.insert_text((72, 200), "National level hackathon 2026", fontsize=14, fill_opacity=0)
+    facts = read_pdf_facts(document.tobytes())
+    assert facts.scan_pages == frozenset()
+    assert "National level hackathon 2026" in [line.text for line in facts.lines]

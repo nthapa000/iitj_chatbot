@@ -8,7 +8,7 @@ import statistics
 
 from ingestion.parser.language import detect_language
 from ingestion.parser.pdf_helper import Line, open_pdf, read_pdf_facts, visible_cell_text
-from ingestion.parser.pdf_text import lines_not_in_tables
+from ingestion.parser.pdf_text import digit_runs, lines_not_in_tables
 from ingestion.parser.pdf_visibility import PageView
 from ingestion.parser.tree import Block, DocumentTree
 
@@ -60,13 +60,16 @@ def _table_blocks(data: bytes, scan_pages: frozenset[int]) -> list[Block]:
 
 # The cell texts of one table, with white and tiny text removed like everywhere else (AGENTS §3).
 def _visible_rows(table, view: PageView) -> list[list[str]]:
-    if not view.hidden_boxes:
-        return [[text or "" for text in row] for row in table.extract()]
+    page_numbers = digit_runs("\n".join(view.span_texts))
     rows = []
     for row, extracted in zip(table.rows, table.extract(), strict=True):
         cells = []
         for cell, text in zip(row.cells, extracted, strict=True):
-            cells.append(visible_cell_text(view, cell, text or "") if cell else (text or ""))
+            # PyMuPDF can tear an amount apart ("1 26,981"); then its pieces are read again.
+            is_torn = not digit_runs(text or "") <= page_numbers
+            if cell and (is_torn or view.hidden_boxes):
+                text = visible_cell_text(view, cell, text or "", is_torn)
+            cells.append(text or "")
         rows.append(cells)
     return rows
 

@@ -160,3 +160,15 @@ def test_a_white_header_on_a_coloured_row_stays_in_the_table():
         page.insert_text((x, y), text, color=colour)
     tree = parse_pdf_with_pymupdf(document.tobytes())
     assert tree.blocks[0].rows == [["Course", "Fee"], ["MTech", ""]]
+
+
+# Some offices type the currency sign and then spaces, and print the amount over these spaces.
+def test_an_amount_printed_over_spaces_is_not_torn_apart():
+    document = pymupdf.open(stream=_table_pdf([[["Name", "Pay"], ["Clerk", ""]]]), filetype="pdf")
+    page = document[0]
+    pay_cell = pymupdf.Rect(page.find_tables().tables[0].rows[1].cells[1])
+    start = pay_cell.bl + (4, -6)
+    page.insert_text(start, "Rs" + " " * 12, fontsize=11)
+    page.insert_text(start + (18, 0), "126,981", fontsize=11)
+    table = next(b for b in parse_pdf_with_pymupdf(document.tobytes()).blocks if b.type == "table")
+    assert "126,981" in table.rows[1][1]

@@ -123,13 +123,14 @@ def read_pdf_facts(data: bytes) -> PdfFacts:
     )
 
 
-# The text of a table cell without hidden spans; `extracted` is returned when nothing is hidden.
-def visible_cell_text(view: PageView, cell: tuple, extracted: str) -> str:
+# The text of a table cell without hidden spans; `extracted` is returned when nothing is hidden or
+# torn apart.
+def visible_cell_text(view: PageView, cell: tuple, extracted: str, is_torn: bool = False) -> str:
     # Reading a part of the page again is slow, so it is done only where hidden text can be.
-    if not any(box.intersects(cell) for box in view.hidden_boxes):
+    if not is_torn and not any(box.intersects(cell) for box in view.hidden_boxes):
         return extracted
     lines = raw_lines(view.page, pymupdf.Rect(cell))
-    if not any(view.hides(span) for line in lines for span in line["spans"]):
+    if not is_torn and not any(view.hides(span) for line in lines for span in line["spans"]):
         return extracted
     visible = [[span for span in line["spans"] if not view.hides(span)] for line in lines]
     return " ".join(text.strip() for text in (line_text(spans)[0] for spans in visible)).strip()
