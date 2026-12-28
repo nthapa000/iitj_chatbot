@@ -2,7 +2,7 @@
 
 > Update at the end of every working session and every PR. Agents read this first (AGENTS.md §1). Decisions use the format below; architectural ones also get an ADR (`/adr`).
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-28
 
 ## Done
 - PR 0.1.1: repo setup written (rules, commands, templates, docs, ADRs, empty layout). Awaiting the first commit.
@@ -13,7 +13,8 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.3.4 (OCR comparison, branch `p2/2.3.4-ocr-comparison`, `contract-change`): compare the MinerU output (all 2,505 PDFs, in `mineru_out.zip`) with our PyMuPDF trees, write `docs/evidence/ocr-comparison.md`, then the ADR, DESIGN §5/§12/§20 and `MINERU_API_TOKEN` in `.env.example`. Scope in D-051; rules and ADR 0004 in D-052. Built and ticked (2.3.4). Left: the PR cycle (push, `/review-pr` and `/security-review` in a fresh session, merge); then 2.3b (2.3.5 to 2.3.8).
+- PR 2.3b (MinerU import and checks, branch `p2/2.3b-mineru-import`): 2.3.5, 2.3.6 and 2.3.8. After it, the MinerU API client (2.3.7) as its own `contract-change` PR, because it adds settings.
+- PR 2.3.4 is merged (#10, `406402f`, deployed): MinerU against PyMuPDF over 2,505 PDFs, ADR 0004, rules in D-052.
 - PR 2.3a is merged (#9, `4216ec2`, deployed). Built: 2.3.1, 2.3.2, 2.3.3, 2.3.9 and 2.3.10, ticked in PLAN. Local run (kept for reference): 2.3.1, 2.3.2, 2.3.3, 2.3.9 and 2.3.10 are built and ticked in PLAN. Local run: all 33,754 parse jobs done (30,050 html, 2,981 pymupdf, 723 `needs_review`: 571 scans, 57 mostly scanned (D-048), 89 Word files, 6 empty pages); report and review of the worst 10 in `docs/evidence/parse-report.md`. The bulk MinerU run is with the server agent (pilot reported, see D-049).
 - PR 2.2 (crawler and scheduler, branch `p2/2.2-crawler`): all five sub-tasks built and ticked in PLAN; first crawl done (31,051 raw files, 2,505 PDFs), gap fill and completeness check done, evidence in `docs/evidence/first-crawl.md`. Decisions D-036 to D-042. Left: the PR cycle (rebase, `/pre-push`, push and open the PR, `/review-pr` and `/security-review` in a fresh session, merge). Before production: add `CRON_SECRET` in Vercel (same value as `SCHEDULE_SECRET`) so Vercel Schedules can call the protected route; the leftover queued `notices:academics-notices` job in the local database can be deleted.
 - PR 2.1 is merged (#7).
@@ -26,6 +27,7 @@
 - PR 2.3 (parser) after PR 2.2 merges: PyMuPDF helper pass on every PDF, bulk GPU OCR as a separate manual job, then the MinerU API for new files (D-037). PR 2.4 then decides Hindi copies, query variants, the catalogue and gallery hosts and the version rule (D-039 to D-041). Housekeeping from PR 1.4 still open. Decide the vector store (pgvector or hosted) before PR 4.2.
 
 ## Blockers and open questions
+- My Mail (P11, D-053): not known yet whether IITJ's Google settings let an app ask for Gmail access, or whether IT would own an "Internal" app. The owner runs step A (`docs/my-mail-feasibility.md`); P11 does not start before that.
 - DESIGN §21 Q1 crawl permission: decided by the owner, no permission needed (D-027); DESIGN and AGENTS §9 rule 8 still say open until a `contract-change` PR updates them. Polite crawling rules stay.
 - DESIGN §21 Q2 annotated cache rows: confirm the reading before PR 7.1.
 
@@ -35,6 +37,7 @@
 | 2026-12-19 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-73cyxrkgh`) | 873bab0 | PASS: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `POST /v1/chat` streams `meta`, `token`, `final` (stub, fake provider, `verified: false`), bad body returns the error envelope, no warnings or errors in the last 15 min of logs. Citation, `not_found` and rate-limit checks are not applicable yet (PR 5.2, PR 6.1). Rollback drill done the same day: `vercel rollback` to `iitj-chatbot-gxff2cejw` (the previous production deployment), then forward to `iitj-chatbot-73cyxrkgh`; `/healthz` and `/readyz` were 200 again afterwards. |
 | 2026-12-21 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-knox98q91`, PR #8 merge) | 72efdeb | PASS: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `POST /v1/chat` streams `meta`, `token`, `final` (stub, fake provider), `POST /internal/schedules/notices` without secret is 401; `vercel schedules list` shows `crawl-notices`, `crawl-pages`, `crawl-full` active; no error logs in 15 minutes. Production had been in a rollback state since the PR 1.4.5 drill; the owner promoted `72efdeb` to end it. Still to do: run `crawl-notices` once and see 202 (checks `CRON_SECRET`). |
 | 2026-12-23 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-3ifi34d9k`, PR #9 merge) | 4216ec2 | PASS for everything that exists today: `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `/` 200, `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams `meta`, `token`, `final` (stub, fake provider, `verified: false`, no citations yet), no error logs in the last 10 minutes. No rollback needed. Previous good deployment: `iitj-chatbot-knox98q91` (`72efdeb`). |
+| 2026-12-28 | production | https://iitj-chatbot.vercel.app (deployment `iitj-chatbot-2fylff6gp`, PR #10 merge) | 406402f | PASS for everything that exists today: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok; Qdrant skipped, D-021), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. Previous good deployment: `iitj-chatbot-3ifi34d9k` (`4216ec2`). |
 
 ## Decisions
 Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files, Affects.
@@ -462,6 +465,15 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** PyMuPDF only; MinerU with no check; Tesseract; other OCR engines (not run, D-051); a hosted vision model.
 - **Files:** `docs/adr/0004-layout-ocr-mineru.md`, DESIGN §5, §12, §20, `.env.example` (`MINERU_API_TOKEN`, name only), ARCHITECTURE, DEPLOYMENT, DATASET (Tesseract text replaced), ADR 0003 note, PLAN (embedding ADR is now 0005).
 - **Affects:** 2.3.5 (import), 2.3.7 (API client; adds its daily page budget variable), 2.3.8 (checks), PR 2.5 (chunking reads the chosen tree). The licence risk (AGPL weights and PyMuPDF) is revisited before public launch. The owner adds `MINERU_API_TOKEN` to Vercel with `vercel env add`.
+
+### D-053 · P11 plan · by nthapa000
+- **Changed after the review of PR #11 (2026-12-28):** P11 starts after PR 8.3, so user deletion exists before student data is stored; the promise says what is kept (a masked deadline title and date); IT is also asked to trust the app, which is a smaller favour than owning it.
+- **Decision:** add phase P11 "My Mail": a student can connect their own college mailbox (read-only, separate consent) and ask about it. Owner's choices: live search with no mail stored; official senders by default and the student can add more; the first release has mail questions and a "My deadlines" page. Left out for now: joined mail-and-rules answers, daily digest, attachments, sending mail.
+- **Agent's choices, to confirm in ADR 0007:** a 1-hour token in an encrypted cookie and no refresh token; a Google project separate from sign-in; mail answers are not saved in history; pilot with up to 100 testers, then an "Internal" app owned by the institute.
+- **Why:** it turns a general assistant into one that knows the student's own dates. Storing no mail keeps the harm small if our database leaks.
+- **Alternatives:** copying and indexing mail (better search, but we would hold private mail and need the undecided vector store); the whole inbox (OTPs, bank and private mail); a public app from the start (Google verification and a yearly outside security assessment, because mail passes through our server).
+- **Files:** `docs/PLAN.md` (P11), `docs/my-mail-feasibility.md`. DESIGN and AGENTS are unchanged: they still say personal data is out of scope until PR 11.1 changes them.
+- **Affects:** nothing before P11. The order of work stays the same: PR 2.3.4, then 2.3b.
 
 ### D-054 · PR 2.3.4 · by nthapa000
 - **Decision:** the agent commits, pushes, opens and merges PRs by itself. `git commit`, `git push`, `gh pr create` and `gh pr merge` leave the `ask` list in `.claude/settings.json`. A PR is merged only when CI is green and an independent review has no open Blocking or Should-fix finding.
