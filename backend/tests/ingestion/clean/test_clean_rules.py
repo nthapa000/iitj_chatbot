@@ -1,0 +1,123 @@
+"""Tests for cleaning a parsed page and for the reasons why a document is not indexed."""
+
+from pathlib import Path
+
+import pytest
+
+from app.corpus.public import load_exclusions
+from ingestion.clean.rules import clean_tree, skip_reason
+from ingestion.parser.tree import Block, DocumentTree
+
+EXCLUSIONS = load_exclusions(Path(__file__).parents[4] / "data" / "sources" / "exclusions.yaml")
+PAGE = "https://iitj.ac.in/health-center/en/services"
+
+
+def page(*texts: str, method: str = "html") -> DocumentTree:
+    blocks = [Block(type="para", text=text) for text in texts]
+    return DocumentTree(blocks=blocks, method=method, quality=1.0)
+
+
+def reason_of(tree: DocumentTree, url: str = PAGE) -> str | None:
+    return skip_reason(url, clean_tree(tree), EXCLUSIONS)
+
+
+def test_lines_that_change_on_every_visit_are_dropped():
+    tree = page(
+        "Health Center",
+        "Last Updated : 16 Dec 2026 - 12:32 PM",
+        "Last updated on : 19 Dec 2026",
+        "Today: 28",
+        "6 2 3 3 2",
+        "arrow_downward \ufe0f",
+        "Open today: 9 am to 5 pm",
+    )
+    texts = [block.text for block in clean_tree(tree).blocks]
+    assert texts == ["Health Center", "Open today: 9 am to 5 pm"]
+
+
+def test_one_line_of_a_list_is_dropped_and_tables_and_files_are_left_alone():
+    menu = Block(type="list", text="Doctors\nToday: 28")
+    table = Block(type="table", text="Today: 28", rows=[["Today: 28"]])
+    html = DocumentTree(blocks=[menu, table], method="html", quality=1.0)
+    assert [block.text for block in clean_tree(html).blocks] == ["Doctors", "Today: 28"]
+    file = page("Today: 28", method="mineru")
+    assert clean_tree(file) == file
+
+
+FIREWALL = "This page can't be displayed. Contact support. The incident ID is: 123."
+LABS = "IIT Jodhpur has established good number of teaching and research laboratories"
+BOARD = ["School Faculty Board", "Chairperson: Director of the institute", "Head of School"]
+
+
+@pytest.mark.parametrize(
+    ("texts", "reason"),
+    [
+        ([FIREWALL], "error_page"),
+        (["Office", "Something went wrong", "... Go to home page ..."], "error_page"),
+        (["Main", "People", "Peoples not found"], "error_page"),
+        (["Chemistry", "Download", "Data Not Available"], "error_page"),
+        (["Office of Academics", "Facilities & Labs", "Our Labs", LABS], "default_page"),
+        (["Office of Academics", "Administration", *BOARD], "default_page"),
+        (["Civil Engineering", "Alumni", "Coming soon..."], "no_content"),
+        ([], "no_content"),
+        (["Health Center", "Services", "The Health Center offers many services."], None),
+        (
+            ["Helpdesk", "What to do", "Something went wrong with the form? Call " + "us " * 200],
+            None,
+        ),
+    ],
+)
+def test_pages_without_content_say_why(texts, reason):
+    assert reason_of(page(*texts)) == reason
+
+
+# The site shows these two texts under any wrong address, but they are true on their own page.
+def test_a_default_text_is_kept_on_its_own_page():
+    tree = page("Office", "Facilities & Labs", "Our Labs", LABS)
+    assert reason_of(tree, "https://www.iitj.ac.in/ccei/en/Facilities-Labs") is None
+
+
+# Other hosts and files have no title lines, so all their text counts.
+def test_a_short_file_or_page_of_another_host_is_kept():
+    tree = page("Holiday on 28 May 2026 instead of 27 May", method="mineru")
+    assert reason_of(tree, "https://iitj.ac.in/PageImages/Gallery/05-2026/N-134.pdf") is None
+    tree = page("Batch starts 1st January 2027 online")
+    assert reason_of(tree, "https://onlinedegree.iitj.ac.in/faq") is None
+
+
+CONTENT = ["Office", "Title", "A long enough text that could be indexed."]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://libraryopac.iitj.ac.in/cgi-bin/koha/opac-detail.pl?biblionumber=1",
+        "https://gallery.iitj.ac.in/index.php?album=2024",
+        "https://erponline.iitj.ac.in/",
+        "https://old.iitj.ac.in/uploaded_docs/rti/x.pdf",
+        "https://www.iitj.ac.in/People?dept=physics",
+        "https://iitj.ac.in/m/Index/newsevents?lg=en",
+        "https://iitj.ac.in/PageImages/Recruitment/10-2025/Syllabus.pdf",
+        "https://iitj.ac.in/Recruitment/Details?type=3052&AdvID=29",
+        "https://iitj.ac.in/PageImages/Gallery/06-2026/Advt-65-3-638.pdf",
+        "https://intranet.iitj.ac.in/correspondences/assets/uploads/1.pdf",
+        "https://iitj.ac.in/PageImages/Gallery/05-2026/RTI-ResponsesApril-2025-March-2026-6.pdf",
+    ],
+)
+def test_addresses_outside_the_index_are_excluded(url):
+    assert reason_of(page(*CONTENT), url) == "excluded"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://iitj.ac.in/m/Index/idrps-idrcs",
+        "https://iitj.ac.in/PageImages/Gallery/01-2026/Advt-MDes-XR-Design-AY202627-639.pdf",
+        "https://intranet.iitj.ac.in/acad_website/intra/2025_onwords/05_UG-CSE.pdf",
+        "https://library.iitj.ac.in/databases.php",
+        "https://iitj.ac.in/People/List?dept=physics&c=e8e82313",
+        "https://iitj.ac.in/admission/en/recruitment-of-students",
+    ],
+)
+def test_useful_addresses_stay(url):
+    assert reason_of(page(*CONTENT), url) is None

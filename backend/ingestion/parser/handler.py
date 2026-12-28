@@ -136,6 +136,7 @@ def make_parse_handler(
         except NeedsReviewError as review:
             stage = {"status": "needs_review", "reason": review.reason, **problem}
             await record_parse(engine, job.version_id, stage=stage, pages=review.pages)
+            await queue.enqueue(engine, "clean", version_id=job.version_id)
             logger.info("parse needs review", extra={"version": job.version_id, **stage})
             return
         parsed_uri = store.put_parsed(
@@ -150,6 +151,7 @@ def make_parse_handler(
             quality=tree.quality,
             pages=tree.pages,
         )
+        await queue.enqueue(engine, "clean", version_id=job.version_id)
 
     return handle
 

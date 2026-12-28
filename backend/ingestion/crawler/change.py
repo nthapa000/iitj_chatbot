@@ -75,7 +75,12 @@ async def crawl_url(
         return await _not_found(engine, url)
     if result.status != 200:
         raise FetchFailedError(f"{url} answered {result.status}")
-    return await _store_new_content(engine, store, source, result)
+    stored = await _store_new_content(engine, store, source, result)
+    # An older file came back: the clean stage makes it the current version again.
+    if state and stored.outcome is CrawlOutcome.UNCHANGED_HASH:
+        if stored.version_id != state.version_id:
+            await queue.enqueue(engine, "clean", version_id=stored.version_id)
+    return stored
 
 
 # Count a missing page; the second one in a row retires its document.

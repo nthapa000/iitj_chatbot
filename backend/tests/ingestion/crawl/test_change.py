@@ -79,6 +79,19 @@ async def test_second_crawl_sends_the_etag_and_a_304_changes_nothing(setup):
     assert await scalar(engine, "select count(*) from jobs") == 1
 
 
+# The site can put an older file back; it must become the current version again.
+@respx.mock
+async def test_an_older_file_that_comes_back_is_cleaned_again(setup):
+    engine, fetcher, store = setup
+    respx.get("https://iitj.ac.in/robots.txt").respond(404)
+    pages = [b"<html>a</html>", b"<html>b</html>", b"<html>a</html>"]
+    respx.get(URL).side_effect = [httpx.Response(200, headers=HTML, content=p) for p in pages]
+    results = [await crawl_url(engine, fetcher, store, SOURCE, URL) for _ in pages]
+    assert results[2].version_id == results[0].version_id
+    clean = "select version_id from jobs where stage = 'clean'"
+    assert await scalar(engine, clean) == results[0].version_id
+
+
 @respx.mock
 async def test_same_bytes_with_no_etag_is_unchanged_and_queues_no_second_job(setup):
     engine, fetcher, store = setup

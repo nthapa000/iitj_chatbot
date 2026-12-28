@@ -10,6 +10,29 @@ url_patterns:
   - pattern: '(?i)/PageImages/RTI/'
     reason: RTI replies can name applicants
 
+# Crawled and stored, but not indexed (PR 2.4). Only the cleaner reads these.
+index_url_patterns:
+  - pattern: '(?i)^https?://(old|libraryopac|gallery|erp|erponline|idp|mm|supportcc|supportdt|ad)\.iitj\.ac\.in'
+    reason: old site, library catalogue (D-040), photo gallery and login pages
+  - pattern: '(?i)^https?://intranet\.iitj\.ac\.in(:\d+)?/correspondences'
+    reason: staff orders and forms of the intranet
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/m/(?!index/idrps-idrcs$)'
+    reason: menus of the mobile site; only the page about merged programmes has text of its own
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/(people|poeople)/?\?'
+    reason: lists of role names without a person
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/(removed\d*|jhvif-testing)/'
+    reason: pages that the site took down or uses for tests
+  - pattern: '(?i)/PageImages/Recruitment|/(office-of-)?recruitment-nf/|/faculty-positions/|iitj\.ac\.in/recruitment(/|\?|$)'
+    reason: job advertisements, syllabi and results of staff recruitment
+  - pattern: '(?i)/PageImages/Gallery/[\d-]+/Advt(\.?-?_?No|-\d)'
+    reason: job advertisements in the common file folder
+  - pattern: '(?i)/RTI/Index|/PageImages/Gallery/[\d-]+/(RTI-(Appeals)?Responses|List-of-RTI)'
+    reason: RTI replies can name applicants
+  - pattern: '(?i)/download\?dept=office-of-stores-purchase'
+    reason: tenders, purchase and vendor documents
+  - pattern: '(?i)/PageImages/Gallery/[\d-]+/(STI-2425-IIT-JODHPUR|STI-202526-report)'
+    reason: reports with a table of students and their mobile numbers
+
 title_patterns:
   - pattern: '(?i)\b(merit|allotment|result|selection)\s+list\b'
     reason: lists with student or candidate names

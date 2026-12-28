@@ -175,6 +175,17 @@ async def test_parsing_twice_changes_nothing(setup):
     assert sorted(path.name for path in (store.root / "parsed").iterdir()) == files
 
 
+@pytest.mark.parametrize("data", [PAGE, b"<html></html>"])
+async def test_every_parse_queues_one_clean_job_also_without_a_tree(setup, data):
+    engine, store, handler = setup
+    version_id = await stored_version(engine, store, data, "html")
+    for _ in range(2):
+        await handler(job(version_id))
+    async with engine.connect() as connection:
+        rows = await connection.execute(text("select stage, version_id from jobs"))
+        assert [tuple(row) for row in rows] == [("clean", version_id)]
+
+
 async def test_parsing_keeps_the_crawl_state_of_the_version(setup):
     engine, store, handler = setup
     version_id = await stored_version(engine, store, PAGE, "html")

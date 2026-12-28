@@ -125,11 +125,12 @@ class Exclusion(BaseModel):
 
 
 class Exclusions(BaseModel):
-    """exclusions.yaml: URL patterns and title patterns."""
+    """exclusions.yaml: what is never crawled, what is crawled but not indexed, and titles."""
 
     model_config = ConfigDict(extra="forbid")
 
     url_patterns: list[Exclusion]
+    index_url_patterns: list[Exclusion]
     title_patterns: list[Exclusion]
 
 
