@@ -108,3 +108,21 @@ def test_unsafe_ocr_keys_are_refused(tmp_path) -> None:
         with pytest.raises(ValueError):
             store.put_ocr(b"[]", sha, engine)
     assert list(tmp_path.iterdir()) == []
+
+
+# When the old tree cannot be replaced, the job must fail and be retried, not look finished.
+def test_a_new_tree_that_cannot_be_written_is_an_error(tmp_path, monkeypatch) -> None:
+    store = LocalObjectStore(tmp_path)
+    sha = "a" * 64
+    store.put_parsed(b"old", sha, "mineru")
+
+    def refuse(*_):
+        raise PermissionError("the file is open")
+
+    monkeypatch.setattr("ingestion.objectstore.os.replace", refuse)
+    monkeypatch.setattr("ingestion.objectstore.RETRY_SECONDS", 0)
+
+    assert store.put_parsed(b"old", sha, "mineru")
+    with pytest.raises(PermissionError):
+        store.put_parsed(b"new", sha, "mineru")
+    assert [path.name for path in (tmp_path / "parsed").iterdir()] == [f"{sha}.mineru.json"]

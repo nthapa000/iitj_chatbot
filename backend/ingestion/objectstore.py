@@ -6,6 +6,7 @@ Only the local-folder store exists for now; the Vercel Blob store arrives in PR 
 import hashlib
 import os
 import re
+import time
 import uuid
 from pathlib import Path
 
@@ -16,6 +17,8 @@ KEY_PATTERN = re.compile(
     r"|parsed/[0-9a-f]{64}\.[a-z0-9_]{1,16}\.json"
     r"|ocr/[0-9a-f]{64}\.[a-z0-9][a-z0-9.-]{0,39}\.json)$"
 )
+REPLACE_ATTEMPTS = 5
+RETRY_SECONDS = 0.05
 EXTENSION_PATTERN = re.compile(r"^[a-z0-9]{1,8}$")
 
 
@@ -61,13 +64,18 @@ class LocalObjectStore:
         # A private temporary name: the same file at two URLs is written by two workers at once.
         temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
         temporary.write_bytes(data)
-        try:
-            os.replace(temporary, path)
-        except PermissionError:
-            # Windows refuses while another writer replaces the same key: theirs is the same file.
-            temporary.unlink(missing_ok=True)
-            if not path.exists():
-                raise
+        # Windows refuses while somebody reads or replaces the file, so try a few times.
+        for attempt in range(REPLACE_ATTEMPTS):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:
+                if attempt + 1 < REPLACE_ATTEMPTS:
+                    time.sleep(RETRY_SECONDS)
+        temporary.unlink(missing_ok=True)
+        # Another writer may have stored the same content; anything else must fail and be retried.
+        if not path.exists() or path.read_bytes() != data:
+            raise PermissionError(f"could not replace {path.name}")
 
     # Read the bytes stored under a key.
     def get(self, key: str) -> bytes:
