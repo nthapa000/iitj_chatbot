@@ -2,7 +2,7 @@
 
 > Update at the end of every working session and every PR. Agents read this first (AGENTS.md §1). Decisions use the format below; architectural ones also get an ADR (`/adr`).
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-28
 
 ## Done
 - PR 0.1.1: repo setup written (rules, commands, templates, docs, ADRs, empty layout). Awaiting the first commit.
@@ -26,6 +26,7 @@
 - PR 2.3 (parser) after PR 2.2 merges: PyMuPDF helper pass on every PDF, bulk GPU OCR as a separate manual job, then the MinerU API for new files (D-037). PR 2.4 then decides Hindi copies, query variants, the catalogue and gallery hosts and the version rule (D-039 to D-041). Housekeeping from PR 1.4 still open. Decide the vector store (pgvector or hosted) before PR 4.2.
 
 ## Blockers and open questions
+- My Mail (P11, D-053): not known yet whether IITJ's Google settings let an app ask for Gmail access, or whether IT would own an "Internal" app. The owner runs step A (`docs/my-mail-feasibility.md`); P11 does not start before that.
 - DESIGN §21 Q1 crawl permission: decided by the owner, no permission needed (D-027); DESIGN and AGENTS §9 rule 8 still say open until a `contract-change` PR updates them. Polite crawling rules stay.
 - DESIGN §21 Q2 annotated cache rows: confirm the reading before PR 7.1.
 
@@ -462,6 +463,14 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** PyMuPDF only; MinerU with no check; Tesseract; other OCR engines (not run, D-051); a hosted vision model.
 - **Files:** `docs/adr/0004-layout-ocr-mineru.md`, DESIGN §5, §12, §20, `.env.example` (`MINERU_API_TOKEN`, name only), ARCHITECTURE, DEPLOYMENT, DATASET (Tesseract text replaced), ADR 0003 note, PLAN (embedding ADR is now 0005).
 - **Affects:** 2.3.5 (import), 2.3.7 (API client; adds its daily page budget variable), 2.3.8 (checks), PR 2.5 (chunking reads the chosen tree). The licence risk (AGPL weights and PyMuPDF) is revisited before public launch. The owner adds `MINERU_API_TOKEN` to Vercel with `vercel env add`.
+
+### D-053 · P11 plan · by nthapa000
+- **Decision:** add phase P11 "My Mail": a student can connect their own college mailbox (read-only, separate consent) and ask about it. Owner's choices: live search with no mail stored; official senders by default and the student can add more; the first release has mail questions and a "My deadlines" page. Left out for now: joined mail-and-rules answers, daily digest, attachments, sending mail.
+- **Agent's choices, to confirm in ADR 0007:** a 1-hour token in an encrypted cookie and no refresh token; a Google project separate from sign-in; mail answers are not saved in history; pilot with up to 100 testers, then an "Internal" app owned by the institute.
+- **Why:** it turns a general assistant into one that knows the student's own dates. Storing no mail keeps the harm small if our database leaks.
+- **Alternatives:** copying and indexing mail (better search, but we would hold private mail and need the undecided vector store); the whole inbox (OTPs, bank and private mail); a public app from the start (Google verification and a yearly outside security assessment, because mail passes through our server).
+- **Files:** `docs/PLAN.md` (P11), `docs/my-mail-feasibility.md`. DESIGN and AGENTS are unchanged: they still say personal data is out of scope until PR 11.1 changes them.
+- **Affects:** nothing before P11. The order of work stays the same: PR 2.3.4, then 2.3b.
 
 ### D-054 · PR 2.3.4 · by nthapa000
 - **Decision:** the agent commits, pushes, opens and merges PRs by itself. `git commit`, `git push`, `gh pr create` and `gh pr merge` leave the `ask` list in `.claude/settings.json`. A PR is merged only when CI is green and an independent review has no open Blocking or Should-fix finding.

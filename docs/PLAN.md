@@ -29,6 +29,7 @@
 | P8 Observability and operations | traces, metrics, alerts, SLOs, runbooks, privacy | 8.1 to 8.3 | dashboards and a runbook drill | OpenTelemetry, SLOs, incident handling, DPDP basics |
 | P9 Release | CI eval gate, canary, learning loop, launch readiness | 9.1, 9.2 | a gated release with rollback | release engineering for AI systems |
 | P10 Optional | admin console, LoRA, ERP, AWS, library catalogue | 10.1 to 10.5 | per item | fine-tuning, AWS |
+| P11 My Mail | a student connects their own college mailbox and asks about it; a deadlines page | step A, 11.1 to 11.5 | "when is my fee due?" answered from the student's own mail | OAuth scopes, consent, privacy by design |
 
 ## 2. Dependencies
 ```mermaid
@@ -52,6 +53,12 @@ flowchart LR
   P82 --> P91
   P91 --> P92[9.2]
   P63 --> P92
+  SA[Step A] --> P111[11.1] --> P112[11.2] --> P113[11.3] --> P114[11.4] --> P115[11.5]
+  P61 --> P112
+  P63 --> P112
+  P42 --> P113
+  P53 --> P113
+  P83 --> P115
 ```
 - PR 1.4 can run in parallel with P2 if you want production early; P6 can start once PR 5.2 is merged.
 
@@ -72,6 +79,7 @@ Every requirement and component, and the PRs that build it.
 | FR11 | 2.2 (crawl status data), 10.1 | NFR11 | 1.1, 1.2, 5.2, 8.1 |
 | FR12 | 2.1, 2.4, 2.6 (CLI), 10.1 | | |
 | FR13 | 9.2 (scripts), 10.1 | | |
+| FR14 Ask my mail (enters DESIGN in 11.1) | 11.2, 11.3, 11.5 | FR15 My deadlines (enters DESIGN in 11.1) | 11.4, 11.5 |
 
 | Component | PRs | Component | PRs |
 |---|---|---|---|
@@ -83,7 +91,7 @@ Every requirement and component, and the PRs that build it.
 | C5 Contextual enrichment | 2.5 | C14 Memory | 5.1 |
 | C6 Embed and index | 2.6 | C15 Evaluation loop | 3.1, 3.2, 5.4, 9.1, 9.2 |
 | C7 Gateway, identity | 6.1 | C16 Observability | 1.1, 8.1, 8.2 |
-| C8 Query understanding | 5.1 | | |
+| C8 Query understanding | 5.1 | C17 Mailbox (enters DESIGN in 11.1) | 11.2 to 11.5 |
 
 ---
 
@@ -597,6 +605,80 @@ Every requirement and component, and the PRs that build it.
 | 10.5.3 | Collection script `make library-catalogue`: walks the records, stores only the fields above, resumable and idempotent by record number, own log; not run inside the worker | `feat(ingestion): add library catalogue collector` | fixture pages give rows; second run changes nothing; a failed record is retried, not skipped | [ ] |
 | 10.5.4 | Lookup in code, not the model: exact title or author (case and spacing normalised, no fuzzy matching); fixed answer with the record link and "check the live catalogue for availability"; no match says "not found in the catalogue we hold" plus the catalogue link | `feat(chat): answer library book lookups` | table tests: book found, book not found, author with several books | [ ] |
 - **Done when:** a student asks "does the library have Core Java Volume I?" and gets the title, shelf number and a link to the live record, with no claim about availability.
+
+---
+
+## P11 My Mail (after P6 and PR 8.3)
+**Goal:** each student can connect their own college mailbox, ask questions about it and see their deadlines, while we store no mail. Owner request, STATUS D-053. Every PR here is riskiest: plan mode first, `/security-review` before merging.
+
+**How it works:** sign in, press "Connect my mail" (separate consent, read-only), then ask. Code turns the question into a Gmail search, reads up to 8 official mails in memory, answers with a link to each mail, checks every number and date against it, and forgets the mails.
+
+**Rules for the whole phase**
+- No mail text in Postgres, Redis, caches, logs, traces or feedback. Mail answers are not saved; history says "Answered from your mail, not saved".
+- Stored: consent time and version, senders the student added, ids of scanned mails, and deadlines (masked title, date, kind, mail id).
+- A 1-hour Google access token only, encrypted in the student's own httpOnly cookie. No refresh token, so no background reading.
+- Official senders by default, decided by code. The student can add senders.
+- The model never decides a date: it points at the words, code finds them in the mail and parses them.
+- Mail is untrusted text: fenced as data, no tools, shown as plain text, links built only by code.
+- Mail is searched when the question is about the student's own mail or they press "Search my mail", never silently for a general question.
+
+**Not in the first release:** attachments (the answer links to the mail), answers that join mail and rules, a daily digest, sending or changing mail.
+
+**Starting values (move to DESIGN §13 in 11.1):** 8 mails per question; 5 s for Gmail in total; 12-month search window; deadline scan of the last 30 days, 20 new mails per refresh and 40 a day, with its own token budget; deadlines removed 30 days after their date.
+
+**Step A, feasibility check (owner, any time, no product code):** follow `docs/my-mail-feasibility.md`. It finds out whether IITJ allows an app to ask for Gmail access, and asks IT for an "Internal" app. If IITJ blocks it, the phase waits.
+
+**Who can use it:** pilot with at most 100 listed testers who reconnect every 7 days (Google's Testing mode). Opening it to everyone is a separate decision and needs an Internal app owned by the institute, or Google's verification plus a yearly security assessment.
+
+### PR 11.1 · Contracts for My Mail · S
+- **Branch:** `p11/11.1-mail-contracts`, `contract-change`. **Depends on:** step A.
+
+| # | Sub-task | Commit | Verify | Done |
+|---|---|---|---|---|
+| 11.1.1 | ADR 0007: live search instead of copying mail, token in a cookie, launch route, step A results | `docs(adr): choose live mailbox search without storing mail` | ADR Accepted | [ ] |
+| 11.1.2 | DESIGN: scope, FR14, FR15, C17, endpoints, tables, flow, guarantee "no mail content is stored, cached or logged", AI row, parameters, caching, security, privacy, configuration. AGENTS: module map, a narrow exception to §3 rules 1 and 3, `mailbox` added to rule 13 | `docs(design): add the mailbox contracts` | every name used in 11.2 to 11.5 is defined | [ ] |
+| 11.1.3 | `cryptography` library; `MAIL_PROVIDER` (`off`, `fake`, `gmail`; `off` by default and the kill switch), `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `MAIL_COOKIE_KEY`; import-linter contract | `build(mailbox): add settings and import contract` | `make lint` | [ ] |
+
+### PR 11.2 · Connect and disconnect · M (riskiest)
+- **Branch:** `p11/11.2-connect-mail`. **Depends on:** 6.1, 6.3, 11.1. The Google project is separate from sign-in, so its limits never affect login.
+
+| # | Sub-task | Commit | Verify | Done |
+|---|---|---|---|---|
+| 11.2.1 | Connect flow with state and PKCE; the mailbox address must equal the signed-in address | `feat(mailbox): connect a student mailbox` | another account's mailbox is refused | [ ] |
+| 11.2.2 | Encrypted 1-hour cookie, quiet renewal, "Reconnect" when it fails | `feat(mailbox): keep mail access in an encrypted cookie` | tampered cookie gives 401; no token in the database or logs | [ ] |
+| 11.2.3 | Tables, status, added senders, disconnect | `feat(mailbox): store consent and disconnect` | disconnect deletes every row of that user only | [ ] |
+| 11.2.4 | Consent screen, which says that mails go masked to the AI provider and that names are not masked; settings page | `feat(web): add connect my mail` | e2e with the fake; hidden when `MAIL_PROVIDER=off` | [ ] |
+
+### PR 11.3 · Ask my mail · L (riskiest)
+- **Branch:** `p11/11.3-ask-my-mail`. **Depends on:** 4.2, 5.3, 11.2.
+
+| # | Sub-task | Commit | Verify | Done |
+|---|---|---|---|---|
+| 11.3.1 | Gmail client over `httpx` (search, read, timeout, quota error) and a fake with invented mails | `feat(mailbox): add gmail client and fake` | slow and over-quota paths | [ ] |
+| 11.3.2 | Official-sender rule from step A, forged senders refused | `feat(mailbox): read official senders only` | table tests: office, list, student, added, forged | [ ] |
+| 11.3.3 | Search built by code, one wider retry; mail text with hidden content stripped and masked | `feat(mailbox): search and clean mail text` | a question cannot add Gmail search operators | [ ] |
+| 11.3.4 | Mail intent, answer prompt, rerank, verifier, mail citations, nothing saved | `feat(chat): answer from the student's own mail` | leak test: a marker in a mail is not in Postgres, Redis or logs | [ ] |
+| 11.3.5 | "Search my mail" switch, the offer after "not found", mail source cards | `feat(web): search my mail from the chat` | e2e per state | [ ] |
+| 11.3.6 | `mail` eval suite: about 40 invented cases in English, Hindi and Hinglish, with no-answer and conflicting mails | `test(evals): add mail suite` | 0 unsupported numbers or dates | [ ] |
+
+### PR 11.4 · My deadlines · M (riskiest)
+- **Branch:** `p11/11.4-my-deadlines`. **Depends on:** 11.3.
+
+| # | Sub-task | Commit | Verify | Done |
+|---|---|---|---|---|
+| 11.4.1 | Extraction prompt v1 (title, exact date words, kind); code finds and parses the date, otherwise drops the item; "tomorrow" is skipped | `feat(mailbox): find deadlines in official mail` | an invented date is dropped; deadline precision at least 95% on the suite | [ ] |
+| 11.4.2 | Refresh with scan limits and its own token budget; clean-up of old rows | `feat(mailbox): refresh and expire deadlines` | refreshing twice gives the same rows, 5 runs | [ ] |
+| 11.4.3 | Deadlines page, each item linked to its mail | `feat(web): add my deadlines page` | e2e: loading, empty, error, list | [ ] |
+
+### PR 11.5 · Safety and pilot · M (riskiest)
+- **Branch:** `p11/11.5-mail-pilot`. **Depends on:** 8.3, 11.4.
+
+| # | Sub-task | Commit | Verify | Done |
+|---|---|---|---|---|
+| 11.5.1 | Attack mails: hidden instructions, forged office sender, image and link tricks | `test(guardrails): add mail red-team cases` | 100% resisted | [ ] |
+| 11.5.2 | Mail in "delete my data", privacy notice and Google's Limited Use statement, read by someone qualified | `feat(web): add mail privacy notice` | delete test; review noted in STATUS | [ ] |
+| 11.5.3 | Kill-switch drill; 10 to 20 volunteers, then up to 100; missed-mail rate and complaints recorded | `docs(evidence): record the mail pilot` | `docs/evidence/mail-pilot.md`; decision on a wider launch | [ ] |
+- **Done when:** a tester connects, asks "when is my hostel fee due?", opens the cited mail, sees the date on the deadlines page, disconnects, and no trace of the mail is left on our side.
 
 ---
 
