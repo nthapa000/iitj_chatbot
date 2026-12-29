@@ -678,3 +678,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The breaker needs at least 4 calls** in the window before it opens; one failed call of one is not a 50% failure rate. It lives in each instance's memory and guards chat calls only: embedding and rerank already have short time limits and fall back to keyword and fused order.
 - **The daily budget is counted in Redis** (`llm:spend:{date}`), with what the process itself spent as the floor when Redis is down. Stand-in providers cost nothing. A spent budget gives the passages without a written answer.
 - **Per-user daily tokens wait for sign-in (PR 6.1):** without an identity a new conversation would reset them.
+
+### D-088 · PR 5.2b · by the agent (message log and replay)
+- **Every exchange is logged** after its answer is sent: question, standalone question, answer (all masked), status, cohort, index, prompt and model versions, tokens, cost and the passages. A log that cannot be written is only an error line; the answer is not affected.
+- **`messages` is partitioned by month with one default partition** for now; the monthly partitions come with the 180-day deletion job.
+- **`citations` keeps all passages with a `cited` flag**, not only the cited ones, so that a replay compares like with like. The rerank score of DESIGN 9.1 is not stored: the stage that reads the passages does not carry it.
+- **Memory is read back from the log** when Redis has forgotten a conversation the client names. The rolling summary is not kept in the log.
+- **`make replay id=ans_...`** runs the search of a logged answer again and shows both lists and both index versions. It does not ask the model again.

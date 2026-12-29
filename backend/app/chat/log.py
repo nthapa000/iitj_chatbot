@@ -1,0 +1,149 @@
+"""The message log: what was asked and answered, and what made the answer (AGENTS 3c, G7).
+
+Only masked text is stored. `conversations`, `messages` and `citations` belong to `chat`.
+"""
+
+import asyncio
+import json
+import logging
+from dataclasses import dataclass, field
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.memory.public import Turn
+from app.retrieval.public import live_build
+from app.shared.public import mask
+
+LOG_TIMEOUT_SECONDS = 3.0
+KEPT_TURNS = 4  # as many as the memory keeps
+
+logger = logging.getLogger("askiitj.chat")
+
+ADD_CONVERSATION = """
+    insert into conversations (conversation_id) values (:id) on conflict do nothing
+"""
+ADD_MESSAGE = """
+    insert into messages (message_id, conversation_id, role, text_masked, rewritten, intent, lang,
+                          cohort_used, status, verified, index_version, prompt_version, model,
+                          latency_ms, tokens, cost_usd)
+    values (:message_id, :conversation_id, :role, :text_masked, :rewritten, :intent, :lang,
+            cast(:cohort_used as jsonb), :status, :verified, :index_version, :prompt_version,
+            :model, cast(:latency_ms as jsonb), cast(:tokens as jsonb), :cost_usd)
+"""
+ADD_CITATION = """
+    insert into citations (message_id, n, chunk_id, cited)
+    values (:message_id, :n, :chunk_id, :cited)
+"""
+# The last exchanges a follow-up can lean on, newest first.
+RECENT = """
+    select q.text_masked as question, a.text_masked as answer
+    from messages a join messages q on q.message_id = a.message_id || '_q'
+    where a.conversation_id = :id and a.role = 'assistant'
+      and a.intent not in ('chit_chat', 'personal', 'off_topic')
+    order by a.created_at desc limit :kept
+"""
+EXCHANGE = """
+    select q.rewritten as question, a.text_masked as answer, a.status, a.index_version,
+           a.cohort_used
+    from messages a join messages q on q.message_id = a.message_id || '_q'
+    where a.message_id = :id
+"""
+PASSAGES = "select cast(chunk_id as text) from citations where message_id = :id order by n"
+
+
+@dataclass(frozen=True)
+class Exchange:
+    """One question and its answer, with what they were made of."""
+
+    conversation_id: str
+    answer_id: str
+    question: str
+    standalone: str
+    answer: str
+    intent: str
+    lang: str
+    status: str
+    cohort: dict
+    passages: list[tuple[int, str, bool]] = field(default_factory=list)  # number, chunk, cited
+    model: str | None = None
+    prompt_version: str | None = None
+    tokens: dict = field(default_factory=dict)
+    cost_usd: float = 0.0
+    latency_ms: dict = field(default_factory=dict)
+
+
+# The two rows of an exchange: the question is `<answer id>_q`.
+def message_rows(exchange: Exchange, index_version: str | None) -> list[dict]:
+    shared = {
+        "conversation_id": exchange.conversation_id,
+        "intent": exchange.intent,
+        "lang": exchange.lang,
+        "cohort_used": json.dumps(exchange.cohort),
+    }
+    empty = dict.fromkeys(
+        ("rewritten", "status", "verified", "index_version", "prompt_version", "model")
+    ) | {"latency_ms": None, "tokens": None, "cost_usd": None}
+    question = shared | empty | {
+        "message_id": f"{exchange.answer_id}_q",
+        "role": "user",
+        "text_masked": mask(exchange.question),
+        "rewritten": mask(exchange.standalone),
+    }  # fmt: skip
+    answer = shared | empty | {
+        "message_id": exchange.answer_id,
+        "role": "assistant",
+        "text_masked": mask(exchange.answer),
+        "status": exchange.status,
+        "verified": False,  # the number and date check is PR 5.3
+        "index_version": index_version,
+        "prompt_version": exchange.prompt_version,
+        "model": exchange.model,
+        "latency_ms": json.dumps(exchange.latency_ms),
+        "tokens": json.dumps(exchange.tokens),
+        "cost_usd": exchange.cost_usd,
+    }  # fmt: skip
+    return [question, answer]
+
+
+async def insert(engine: AsyncEngine, exchange: Exchange, index_version: str | None) -> None:
+    citations = [
+        {"message_id": exchange.answer_id, "n": n, "chunk_id": chunk, "cited": cited}
+        for n, chunk, cited in exchange.passages
+    ]
+    async with engine.begin() as connection:
+        await connection.execute(text(ADD_CONVERSATION), {"id": exchange.conversation_id})
+        await connection.execute(text(ADD_MESSAGE), message_rows(exchange, index_version))
+        if citations:
+            await connection.execute(text(ADD_CITATION), citations)
+
+
+# Log an exchange. A log that cannot be written must not cost the student anything.
+async def write(engine: AsyncEngine, exchange: Exchange) -> None:
+    try:
+        async with asyncio.timeout(LOG_TIMEOUT_SECONDS):
+            await insert(engine, exchange, await live_build(engine))
+    except Exception as error:
+        logger.error("exchange not logged", extra={"error_type": type(error).__name__})
+
+
+# The last exchanges of a conversation, oldest first; none when the log cannot be read.
+async def recent_turns(engine: AsyncEngine, conversation_id: str) -> list[Turn]:
+    try:
+        async with asyncio.timeout(LOG_TIMEOUT_SECONDS), engine.connect() as connection:
+            wanted = {"id": conversation_id, "kept": KEPT_TURNS}
+            rows = (await connection.execute(text(RECENT), wanted)).all()
+    except Exception as error:
+        logger.warning("conversation not read back", extra={"error_type": type(error).__name__})
+        return []
+    return [Turn(row.question, row.answer) for row in reversed(rows)]
+
+
+# A logged exchange and the chunks it was written from, or None for an unknown answer id.
+async def read(engine: AsyncEngine, answer_id: str) -> tuple[dict, list[str]] | None:
+    async with engine.connect() as connection:
+        row = (await connection.execute(text(EXCHANGE), {"id": answer_id})).mappings().first()
+        if row is None:
+            return None
+        chunks = await connection.execute(text(PASSAGES), {"id": answer_id})
+        return dict(row), list(chunks.scalars())

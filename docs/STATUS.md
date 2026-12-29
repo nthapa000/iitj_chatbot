@@ -15,7 +15,8 @@
 ## In progress
 - PR 3.1 (golden set v0) is merged (#19, `b9f3ad1`): tools and 187 drafts (D-079). 3.1.5 is done only when the owner has checked them: `docs/evidence/golden-set-v0.md` says how and lists contradictions found in the source documents.
 - PR 5.1 (understanding and memory) is merged (#24, `6a0c713`, live check passed): 5.1.1 to 5.1.4 built (D-084); the prompts are untested against a real model. 5.1.5 added 20 multi-turn golden drafts (#25, D-085); the owner still has to check them.
-- PR 5.2a (answers end to end, branch `p5/5.2a-answers`): 5.2.1 to 5.2.3 built (D-086). `/v1/chat` now searches and answers with citations; with fake providers it gives the sources and no written answer. Production answers `not_found` until Neon is migrated and loaded. 5.2b (fallback, budgets, message log) follows.
+- PR 5.2a (answers end to end) is merged (#26, `b6b61d8`, live check passed): 5.2.1 to 5.2.3 built (D-086). `/v1/chat` now searches and answers with citations; with fake providers it gives the sources and no written answer. Production answers `not_found` until Neon is migrated and loaded. 
+- PR 5.2b (branch `p5/5.2b-fallback-log`): 5.2.4 fallback provider, breaker and daily budget (D-087); 5.2.5 message log, `make replay` and memory read back from the log (D-088). Migration 0009 must reach Neon with the others.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
 - PR 3.2 (eval harness) is merged (#20, `e128a03`, live check passed): 3.2.1 to 3.2.4 (D-080, D-081). Hindi questions find nothing by keywords (the documents are English), which meaning search has to cover. 3.2.5 waits for an embedding account.
@@ -38,7 +39,7 @@
 - PR 0.1: accounts (0.1.3) is still open (0.1.4, the crawl permission, is closed by D-027); 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- Migrations `0004` to `0008` and `make sources` (it fills the new table `rules`) must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
+- Migrations `0004` to `0009` and `make sources` (it fills the new table `rules`) must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
 - PR 2.6b (2.6.7): the worker in production; needs the Blob store (D-028), the MinerU token and the runtime choice of ADR 0003. Housekeeping from PR 1.4 still open.
 
 ## Blockers and open questions
@@ -60,6 +61,7 @@
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #16 merge) | 4946e3c | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. Migrations `0006` and `0007` are not on Neon yet; the web app does not need them. Previous good deployment: `ab931e0` |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #17 merge) | 5146533 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider), CI on `main` green. Logs not checked. |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #18 merge) | df3fc88 | PASS: `/` 200, `/healthz` 200, `/readyz` 200 (Postgres, Redis ok), schedule route without its secret 401, `/v1/chat` streams the stub answer. Migration 0008 is not yet on Neon. |
+| 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #26 merge) | b6b61d8 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/chat` ends with `not_found` and the Office of Academics, as expected with no index on Neon. Previous good deployment: PR #25 merge (`8de1b6f`). |
 
 ## Decisions
 See `docs/DECISIONS.md`.

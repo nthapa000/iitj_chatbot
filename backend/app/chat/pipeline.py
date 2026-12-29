@@ -8,16 +8,19 @@ import asyncio
 import logging
 import re
 import secrets
-from dataclasses import dataclass, field
+import time
+from dataclasses import asdict, dataclass, field, replace
 
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
+from app.chat import log as message_log
 from app.chat.events import Citation
+from app.chat.log import Exchange
 from app.config import Settings
 from app.corpus.public import Context, RuleSet, RulesNotLoadedError, get_contexts
 from app.generation.public import build_messages, office_for, say, student_line, write_answer
 from app.llm_gateway.public import ChatMessage
-from app.memory.public import append, keep_summary, load
+from app.memory.public import Memory, Turn, append, keep_summary, load
 from app.retrieval.public import Cohort, rerank, search
 from app.shared.public import AppError, ErrorCode, get_engine, today
 from app.understanding.public import Understood, understand
@@ -45,6 +48,10 @@ class Reply:
     clarify: dict | None = None
     office: dict | None = None
     erp_link: str | None = None
+    # What wrote the answer, for the message log.
+    model: str | None = None
+    tokens: dict = field(default_factory=dict)
+    cost_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,7 @@ class Prepared:
     passages: list[Context] = field(default_factory=list)
     messages: list[ChatMessage] = field(default_factory=list)
     reply: Reply | None = None  # set when no answer has to be written
+    prepare_ms: int = 0
 
 
 # Messages that are never searched for.
@@ -109,12 +117,33 @@ def conversation_of(given: str | None) -> str:
     return f"c_{secrets.token_urlsafe(24)}"
 
 
+async def recent_turns(conversation_id: str) -> list[Turn]:
+    return await message_log.recent_turns(get_engine(), conversation_id)
+
+
+async def record_exchange(exchange: Exchange) -> None:
+    await message_log.write(get_engine(), exchange)
+
+
+# What was said before: from Redis, or from the log once Redis has forgotten it.
+async def memory_of(conversation: str, given: str | None) -> Memory:
+    memory = await load(conversation)
+    if memory.turns or conversation != given:  # a new conversation has no log
+        return memory
+    return Memory(await recent_turns(conversation), memory.summary)
+
+
+def elapsed_ms(started: float) -> int:
+    return int((time.monotonic() - started) * 1000)
+
+
 # Understand the message and, when it needs an answer, find the passages and build the prompt.
 async def prepare(
     message: str, conversation_id: str | None, lang: str | None, cohort: Cohort
 ) -> Prepared:
+    started = time.monotonic()
     conversation = conversation_of(conversation_id)
-    memory = await load(conversation)
+    memory = await memory_of(conversation, conversation_id)
     understood = await understand(message, memory.turns, memory.summary, cohort)
     # What the student wrote decides; the language of the screen settles an English question.
     lang = understood.lang if understood.lang != "en" else lang or "en"
@@ -123,13 +152,14 @@ async def prepare(
         await keep_summary(conversation, "")
     known = (conversation, message, understood, lang)
     if reply := without_search(understood, lang):
-        return Prepared(*known, reply=reply)
+        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
     passages, rules = await find_passages(understood.standalone, understood.cohort)
     if not passages:
-        return Prepared(*known, reply=not_found(understood, lang))
+        reply = not_found(understood, lang)
+        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
     messages = build_messages(understood.standalone, student, summary, passages)
-    return Prepared(*known, passages, messages)
+    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started))
 
 
 # A citation is made by code from the passage, never by the model (AGENTS 3.3).
@@ -150,14 +180,41 @@ async def finish(prepared: Prepared) -> Reply:
     if prepared.reply:
         return prepared.reply
     written = await write_answer(prepared.messages, len(prepared.passages), prepared.lang)
+    made = {"model": written.model, "tokens": written.tokens, "cost_usd": written.cost_usd}
     if written.status == "not_found":
         log.info("content gap", extra={"reason": "model", "passages": len(prepared.passages)})
-        return not_found(prepared.understood, prepared.lang)
+        return replace(not_found(prepared.understood, prepared.lang), **made)
     citations = [citation(n, prepared.passages[n - 1]) for n in written.cited]
-    return Reply(written.status, written.text, citations)
+    return Reply(written.status, written.text, citations, **made)
 
 
-# Keep the exchange for follow-ups.
-async def remember(prepared: Prepared, reply: Reply) -> None:
+# The exchange as the message log keeps it.
+def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int) -> Exchange:
+    understood = prepared.understood
+    # A withheld answer lists its sources without having cited them.
+    cited = {item.n for item in reply.citations} if reply.status == "answered" else set()
+    numbered = enumerate(prepared.passages, 1)
+    return Exchange(
+        prepared.conversation_id,
+        answer_id,
+        prepared.question,
+        understood.standalone,
+        reply.text,
+        understood.intent,
+        prepared.lang,
+        reply.status,
+        asdict(understood.cohort),
+        [(n, str(passage.chunk_id), n in cited) for n, passage in numbered],
+        reply.model,
+        "answer.v1" if reply.model else None,
+        reply.tokens,
+        reply.cost_usd,
+        {"prepare": prepared.prepare_ms, "answer": answer_ms},
+    )
+
+
+# Keep the exchange: in the log, and in the memory for follow-ups.
+async def remember(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int) -> None:
+    await record_exchange(exchange_of(prepared, reply, answer_id, answer_ms))
     if prepared.understood.intent not in NOT_REMEMBERED:
         await append(prepared.conversation_id, prepared.question, reply.text)

@@ -273,7 +273,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `users`: `user_id` PK, `email_hash`, `role` (student, admin), `program`, `mode`, `joined`, `cohort_source` (self, erp), `consent_at`, `created_at`.
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `created_at`.
-- `citations`: `message_id`, `n`, `chunk_id`, `rerank_score`.
+- `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
 - `feedback`: `feedback_id` PK, `message_id`, `rating`, `reason`, `comment`, `review_status`, `reviewer`, `fixed_chunk_id`, `created_at`.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 
