@@ -186,3 +186,84 @@ def test_a_tail_after_a_scale_belongs_to_the_amount(answer: str) -> None:
 )
 def test_a_copied_passage_passes(passage: str) -> None:
     assert verify_answer(passage, [passage]) == []
+
+
+# Words that only look like a number, a month or a fraction (second review of PR 28).
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "पढ़ाई जारी रखने के लिए फीस भरें [1]।",
+        "A student with CGPA below 5 may not register [1].",
+        "Up to 2 may be dropped [1].",
+        "Clause 4 mai attendance 75% likhi hai [1].",
+        "You can do credit transfer and may do semester exchange [1].",
+        "Rs 2 lakh and 500 is the deposit [1].",
+        "Rs 8 lakh and 4 instalments [1].",
+    ],
+)
+def test_an_ordinary_word_is_not_read_as_a_fact(answer: str) -> None:
+    passage = "Rs 2 lakh. Rs 500. Rs 8 lakh in 4 instalments. CGPA 5, clause 4, 75%, up to 2."
+
+    assert verify_answer(answer, [passage]) == []
+
+
+def test_a_number_on_the_next_line_does_not_swallow_an_amount() -> None:
+    assert verify_answer("The fee is 1 lakh [1].", ["Fee Rs 1 lakh\n50 students"]) == []
+
+
+STILL_INVENTED = [
+    "The last date is 5 May [1].",
+    "Fine Rs 5-lakh [1].",
+    "Fine 5-thousand [1].",
+    "Fine 5 thousands [1].",
+    "Fine one hundred thousand [1].",
+    "Fine पचास हज़ार [1]।",
+    "Fine pachas hazaar [1].",
+    "Fine bees hazaar [1].",
+    "Pay within सोलह दिन [1]।",
+    "Printing costs per page 200 rupees [1].",
+]
+
+
+@pytest.mark.parametrize("answer", STILL_INVENTED)
+def test_the_second_round_of_inventions_is_caught(answer: str) -> None:
+    passage = "Students with CGPA below 5 may apply. Fine Rs 5, 100 seats, 50 rooms, 15 halls."
+
+    assert verify_answer(answer, [passage]) != []
+
+
+def test_a_fraction_belongs_to_the_number_before_it() -> None:
+    passage = "Three and a half lakh. 2 seats."
+
+    assert verify_answer("The fee is two and a half lakh [1].", [passage]) != []
+
+
+# The date a document was published, in any of the places it is written, is not a deadline.
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "The last date for submitting the online scholarship application form is 30 June 2025.",
+        "Last date:\n30 June 2025",
+        "Register no later than 30 June 2025.",
+        "30 जून 2025 से पहले भरें।",
+        "Fees are due in June 2025.",
+    ],
+)
+def test_a_published_date_stays_no_deadline(answer: str) -> None:
+    passage = "Fee notice. Published June 2025. Pay the fee."
+
+    assert verify_answer(answer, [passage], ["2025-06-30"]) != []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "As per the Fee Payment Notice dated 30 June 2025, pay the fee.",
+        "You must pay it, as per the circular of 30 June 2025.",
+        "Fees rose. The notice was published in June 2025.",
+    ],
+)
+def test_naming_a_document_by_its_date_is_allowed(answer: str) -> None:
+    passage = "Fee notice. Published June 2025. Pay the fee."
+
+    assert verify_answer(answer, [passage], ["2025-06-30"]) == []

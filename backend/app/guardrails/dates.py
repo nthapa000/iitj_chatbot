@@ -16,8 +16,12 @@ SHORT_DATE = re.compile(r"(?<![\d.])(\d\d)([./-])(\d\d)\2(\d\d)(?![\d.])")
 DAY_MONTH = re.compile(rf"{NOT_A_COUNT}{DAY}[\s-]*(?:of\s+)?{MONTH}(?:\.?,?[\s-]*({YEAR})(?!\d))?")
 MONTH_DAY = re.compile(rf"{MONTH}\.?[\s-]*{DAY}(?!\d)(?:,?\s*({YEAR})(?!\d))?")
 MONTH_YEAR = re.compile(rf"{MONTH},?[\s-]*({YEAR})(?!\d)")
-# "15 may" and the Hinglish "15 mai" name the month after a day.
-SMALL_MAY = re.compile(r"(\d(?:st|nd|rd|th)?\s+(?:of\s+)?)(?:may|mai)\b")
+# "15 may" and the Hinglish "15 mai" name the month after a day, but not in "below 5 may apply" or
+# "clause 4 mai": only where no verb or noun follows.
+SMALL_MAY = re.compile(
+    r"(\d(?:st|nd|rd|th)?\s+(?:of\s+)?)(?:may|mai)"
+    r"(?=\s*(?:$|[.,;:)\[\]|।]|(?:19|20)\d\d|ko\b|tak\b|तक))"
+)
 
 
 @dataclass(frozen=True)
@@ -88,7 +92,7 @@ def take_dates(text: str) -> tuple[list[Found], str]:
             if not (1 <= date.month <= 12 and (date.day is None or 1 <= date.day <= 31)):
                 return match[0]
             whole, start, end = match.string, match.start(), match.end()
-            found.append(Found(date, whole[max(0, start - 40) : start], whole[end : end + 30]))
+            found.append(Found(date, whole[max(0, start - 200) : start], whole[end : end + 30]))
             return " "
 
         text = pattern.sub(keep, text)

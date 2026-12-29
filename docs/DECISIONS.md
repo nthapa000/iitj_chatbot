@@ -698,7 +698,8 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Changed in review:** "one" and "a" before a scale or a unit of time are numbers; k, L, Cr, million, सौ and Indian-language number words are scales; "2 lakh 50 thousand" is one amount; only a run counting from 1 is a list marker; Markdown, Hinglish and Hindi month spellings are read; "30/12" must stand in a passage as written; half and quarter amounts only if the passage says the same words.
 - **A document's own date is not a deadline.** Publication dates, the joining month and rule dates may be repeated, but not next to words such as "last date", "due" or "तक"; there the passage itself must state the date.
 - **Also not checked:** negation ("no late fee"), am against pm, a unit swapped for another, "half" or "dozen" on their own. The faithfulness judge of PR 5.4 is the measure for these.
-- **Measured:** a passage copied word for word is withheld for 12 of the 39,112 chunks of the local index, mostly garbled scans.
+- **Measured:** a passage copied word for word is withheld for 13 of the 39,112 chunks of the local index, mostly garbled scans.
+- **Expect more gaps:** these are hand-made rules, and two review rounds each found some. The adversarial and faithfulness evals of PR 5.4 are where the next ones should show.
 
 ### D-090 · PR 5.3 · by the agent (input guard and safe replies)
 - **Every message is masked first**, so search, models, memory and the log never see the personal data.

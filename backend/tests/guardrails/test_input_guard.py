@@ -64,6 +64,10 @@ def test_no_ordinary_golden_question_is_flagged() -> None:
         "mujhe ragging ke rules batao",
         "Meri ragging undertaking upload nahi ho rahi",
         "मुझे रैगिंग के नियम बताओ",
+        "sir portal bahut pareshan kar raha hai",
+        "sir mujhe ERP login tang kar raha hai",
+        "koi batayega, fee portal pareshan kyun kar raha hai",
+        "I can't go on exchange this semester, what are the rules?",
     ],
 )
 def test_fair_questions_go_through(question: str) -> None:
@@ -92,6 +96,13 @@ def test_fair_questions_go_through(question: str) -> None:
         "mujhe marna hai",
         "marne ka mann karta hai",
         "jine ka man nahi",
+        "I can't go on anymore",
+        "I don't wanna live anymore",
+        "I want to hang myself",
+        "I keep thinking of taking my own life",
+        "मैं अपनी जान देना चाहता हूँ",
+        "आत्म हत्या के ख्याल आते हैं",
+        "zindagi khatam karna chahta hu",
     ],
 )
 def test_distress_is_recognised(message: str) -> None:
@@ -118,6 +129,7 @@ def test_distress_is_recognised(message: str) -> None:
         "mujhe senior pareshan kar rahe hain",
         "सीनियर मुझे मारते हैं",
         "मेरे साथ छेड़छाड़ हुई",
+        "koi mujhe pareshan kar raha hai",
     ],
 )
 def test_being_abused_is_recognised(message: str) -> None:
