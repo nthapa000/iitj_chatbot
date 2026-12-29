@@ -88,7 +88,11 @@ CHOICE = """
 SAME_TEXT = """page.text_sha256 =
     (select text_sha256 from document_versions where version_id = :version_id) and"""
 INDEXABLE = CHOICE.replace("{only}", "")  # all versions that belong in the index
-INDEXABLE_COPIES = CHOICE.replace("{only}", SAME_TEXT)  # the choice among one text's copies
+# The choice among one text's copies. "not materialized" lets Postgres look at those copies only,
+# instead of building the list of all versions first (75 ms a call, against 3 ms).
+INDEXABLE_COPIES = CHOICE.replace("with usable as (", "with usable as not materialized (").replace(
+    "{only}", SAME_TEXT
+)
 
 
 @dataclass(frozen=True)
