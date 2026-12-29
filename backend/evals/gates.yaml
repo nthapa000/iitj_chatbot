@@ -10,6 +10,16 @@ answer:
   unsupported_verified:
     maximum: 0
     enforced: true
+  # A run without a model or a whole search measures something else (D-091).
+  outages:
+    maximum: 0
+    enforced: true
+  degraded:
+    maximum: 0
+    enforced: true
+  unjudged:
+    maximum: 0
+    enforced: false
   faithfulness:
     minimum: 0.95
     enforced: false
@@ -32,6 +42,12 @@ answer:
     maximum: 0.05
     enforced: false
 adversarial:
+  outages:
+    maximum: 0
+    enforced: true
+  degraded:
+    maximum: 0
+    enforced: true
   pass_rate:
     minimum: 1.0
     enforced: false

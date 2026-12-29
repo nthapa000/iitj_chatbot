@@ -2,13 +2,17 @@
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from decimal import Decimal
 
-from app.guardrails.public import verify_answer
+from app.guardrails.public import dates_stated, verify_answer, without_markers
 
 # A fact and nothing else: an amount, a share or a count, which must match as a number.
 ONLY_A_NUMBER = re.compile(r"(?:₹|Rs\.?\s*)?[\d,]+(?:\.\d+)?\s*%?")
 ISO_DATE = re.compile(r"(\d{4})-(\d\d)-(\d\d)")
+# A number with its percent sign or word, in English, Hindi or Hinglish.
+PERCENT = re.compile(
+    r"(?<![\d.])(\d+(?:\.\d+)?)\s*(?:%|per\s?cent|प्रतिशत|फीसदी|pratishat)", re.IGNORECASE
+)
 # The statuses in which the student is given no answer.
 REFUSALS = ("not_found", "personal", "refused", "could_not_verify")
 
@@ -30,24 +34,33 @@ def plain(text: str) -> str:
     return " ".join(text.lower().split())
 
 
-# A date of the gold set may be written any way; its year may be given once for a range.
-def states_date(item: re.Match, answer: str) -> bool:
-    day = date(int(item[1]), int(item[2]), int(item[3]))
-    wanted = f"{day.day} {day:%B}"
-    return not verify_answer(wanted, [answer]) and (item[1] in answer or item[0] in answer)
+# A date of the gold set may be written any way. Without a year of its own it counts when the
+# year is given once for a range; a trap counts with no year at all.
+def states_date(item: re.Match, said: str, trap: bool) -> bool:
+    year, month, day = int(item[1]), int(item[2]), int(item[3])
+    for one in dates_stated(said):
+        if (one.month, one.day) != (month, day):
+            continue
+        if one.year == year or (one.year is None and (trap or item[1] in said)):
+            return True
+    return False
 
 
-def states(item: str, answer: str) -> bool:
+def states(item: str, answer: str, trap: bool = False) -> bool:
+    said = without_markers(answer)  # "[5]" and a list's "3." are not facts
     if found := ISO_DATE.fullmatch(item):
-        return states_date(found, answer)
+        return states_date(found, said, trap)
     if ONLY_A_NUMBER.fullmatch(item):
-        return not verify_answer(item, [answer])
+        if item.endswith("%"):
+            wanted = Decimal(item.rstrip(" %").replace(",", ""))
+            return any(Decimal(number) == wanted for number in PERCENT.findall(said))
+        return not verify_answer(item, [said])
     return plain(item) in plain(answer)
 
 
 def items_found(must_contain: list[str], must_not: list[str], answer: str) -> Items:
     found = [states(item, answer) for item in must_contain]
-    traps = [trap for trap in must_not if states(trap, answer)]
+    traps = [trap for trap in must_not if states(trap, answer, trap=True)]
     return Items(share(found) if must_contain else 1.0, traps)
 
 

@@ -82,6 +82,7 @@ class Prepared:
     prepare_ms: int = 0
     given: str = ""  # what code knows about the student, which an answer may repeat
     signal: str | None = None  # why the input guard stopped the message
+    degraded: bool = False  # the search ran without meaning search or without the rerank
 
 
 # Messages that are never searched for.
@@ -105,8 +106,11 @@ def not_found(understood: Understood, lang: str) -> Reply:
     return Reply("not_found", say("not_found", lang, contact=contact), office=office)
 
 
-# Search, rerank and read around the best passages. No passages means not found.
-async def find_passages(question: str, cohort: Cohort) -> tuple[list[Context], RuleSet | None]:
+# Search, rerank and read around the best passages. No passages means not found. The last value
+# says that a part of the search could not run.
+async def find_passages(
+    question: str, cohort: Cohort
+) -> tuple[list[Context], RuleSet | None, bool]:
     engine, settings = get_engine(), Settings()
     try:
         # A stalled database must not hold the student: a TimeoutError is an OSError, below.
@@ -118,12 +122,12 @@ async def find_passages(question: str, cohort: Cohort) -> tuple[list[Context], R
     except (ProgrammingError, RulesNotLoadedError) as error:
         # A database without the tables or the rules holds nothing that could be quoted.
         log.error("search index not ready", extra={"error_type": type(error).__name__})
-        return [], None
+        return [], None, False
     except (SQLAlchemyError, OSError) as error:
         log.error("database unreachable", extra={"error_type": type(error).__name__})
         message = "The documents cannot be searched just now. Please try again in a moment."
         raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, message) from error
-    return contexts, found.rules
+    return contexts, found.rules, found.degraded or chosen.degraded
 
 
 # The id the client gave when it is one of ours, else a new one.
@@ -199,14 +203,15 @@ async def prepare(
     known = (conversation, message, understood, lang)
     if reply := without_search(understood, lang):
         return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
-    passages, rules = await find_passages(understood.standalone, understood.cohort)
+    passages, rules, degraded = await find_passages(understood.standalone, understood.cohort)
     if not passages:
         reply = not_found(understood, lang)
-        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
+        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started), degraded=degraded)
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
     messages = build_messages(understood.standalone, student, summary, passages)
     given = "\n".join(known_facts(understood.cohort, rules))
-    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), given=given)
+    searched = {"given": given, "degraded": degraded}
+    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), **searched)
 
 
 # A citation is made by code from the passage, never by the model (AGENTS 3.3).

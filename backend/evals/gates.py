@@ -47,11 +47,13 @@ def missed(metric: str, gate: Gate, value: float, change: float) -> list[str]:
     return messages
 
 
-# Every gate these overall values miss; a metric that was not measured has no gate to miss.
+# Every gate these overall values miss; what was not measured has not passed.
 def check(gates: dict[str, Gate], now: dict, delta: dict) -> list[Failure]:
-    return [
-        Failure(message, gate.enforced)
-        for metric, gate in gates.items()
-        if now.get(metric) is not None
-        for message in missed(metric, gate, now[metric], delta.get(metric, 0))
-    ]
+    failures = []
+    for metric, gate in gates.items():
+        value = now.get(metric)
+        messages = [f"{metric} was not measured"]
+        if value is not None:
+            messages = missed(metric, gate, value, delta.get(metric, 0))
+        failures += [Failure(message, gate.enforced) for message in messages]
+    return failures

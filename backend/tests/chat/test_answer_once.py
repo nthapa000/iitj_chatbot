@@ -2,7 +2,10 @@
 
 from chat_fakes import PASSAGE
 
+from app.chat import pipeline
 from app.chat.public import answer_once
+from app.llm_gateway import gateway
+from app.llm_gateway.providers import DownProvider
 from app.retrieval.public import Cohort
 
 
@@ -31,3 +34,16 @@ async def test_a_follow_up_is_read_with_the_turns_given(found, replies) -> None:
     await answer_once("and for PhD?", [("minimum attendance?", "75% [1].")], Cohort())
 
     assert "minimum attendance?" in model.calls[0][0].content
+
+
+# The eval must know when no model wrote and when the search ran without one of its parts.
+async def test_an_outage_and_a_degraded_search_are_told(found, monkeypatch) -> None:
+    async def keyword_only(question, cohort):
+        return [PASSAGE], None, True
+
+    monkeypatch.setattr(pipeline, "find_passages", keyword_only)
+    monkeypatch.setattr(gateway, "PROVIDERS", {**gateway.PROVIDERS, "fake": DownProvider})
+
+    answered = await answer_once("What is the minimum attendance?", [], Cohort())
+
+    assert (answered.status, answered.outage, answered.degraded) == ("could_not_verify", True, True)

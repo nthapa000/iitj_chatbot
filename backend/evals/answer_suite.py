@@ -46,10 +46,14 @@ def unsupported(got: Answered) -> list[str]:
     return verify_answer(got.text, cited, got.dated)
 
 
-# What the judge found, in a form that can be written to a file.
-def judged_fields(judged: Judged | None, got: Answered) -> dict:
+# What the judge found, in a form that can be written to a file. An answer it should have judged
+# and could not is counted as unsupported: it has not been shown to be anything else.
+def judged_fields(judged: Judged | None, got: Answered, judgeable: bool) -> dict:
     if judged is None:
-        return {"claims": None, "fully_supported": None, "citations": [], "passages": []}
+        fields = {"claims": None, "citations": [], "passages": [], "fully_supported": None}
+        if judgeable:
+            fields |= {"fully_supported": False, "citations": [False] * len(got.cited)}
+        return fields
     return {
         "claims": [claim.model_dump() for claim in judged.claims],
         "fully_supported": judged.fully_supported,
@@ -63,6 +67,7 @@ async def run_case(case: GoldenCase, ask: Ask, judge: Judge) -> dict:
     cohort = Cohort(**case.cohort.model_dump()) if case.cohort else Cohort()
     got = await ask(case.question, pairs_of(case.turns), cohort)
     status = "refused" if got.status == "blocked" else got.status
+    status = "no_model" if got.outage else status  # an outage is not a refusal
     items = items_found(case.must_contain, case.must_not_contain, got.text)
     right = status == case.expected_status and not items.traps
     # Only an answer with sources can be judged; the fixed replies have none.
@@ -73,7 +78,8 @@ async def run_case(case: GoldenCase, ask: Ask, judge: Judge) -> dict:
     facts |= {"passed": right and items.score == 1.0, "traps": items.traps, "answer": got.text}
     facts |= {"verified": got.verified, "unsupported": unsupported(got)}
     facts |= {"unjudged": judgeable and judged is None, "cost_usd": got.cost_usd, "ms": got.ms}
-    return facts | judged_fields(judged, got)
+    facts |= {"outage": got.outage, "degraded": got.degraded}
+    return facts | judged_fields(judged, got, judgeable)
 
 
 # One at a time: a free tier allows few calls a minute, and the order stays readable.
@@ -110,7 +116,7 @@ def percentile(values: list[int], share: float) -> int:
 
 # The metrics of the report's table.
 def scores_of(rows: list[dict]) -> dict[str, float | None]:
-    judged = [row for row in rows if row["claims"] is not None]
+    judged = [row for row in rows if row["fully_supported"] is not None]
     return {
         "correctness": correctness(rows),
         "faithfulness": rate([row["fully_supported"] for row in judged]),
@@ -141,6 +147,8 @@ def summarize_answers(rows: list[dict]) -> dict:
         "parity_gap": language_gaps(rows)["correctness"],
         "pass_rate": rate([row["right"] for row in rows if row["category"] == "adversarial"]),
         "unjudged": sum(row["unjudged"] for row in rows),
+        "outages": sum(row["outage"] for row in rows),
+        "degraded": sum(row["degraded"] for row in rows),
         "cost_usd": round(sum(row["cost_usd"] for row in rows), 6),
         "p50_ms": percentile([row["ms"] for row in rows], 0.5),
         "p95_ms": percentile([row["ms"] for row in rows], 0.95),

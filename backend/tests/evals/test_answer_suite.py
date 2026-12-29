@@ -87,17 +87,14 @@ async def test_a_verified_answer_is_checked_again() -> None:
     assert summarize_answers(rows)["unsupported_verified"] == 1
 
 
-async def test_without_a_judge_its_metrics_are_not_measured() -> None:
+async def test_without_a_judge_nothing_counts_as_supported() -> None:
     async def silent(answer, passages):
         return None
 
     rows = await run_answers(CASES[:1], ask, silent)
     summary = summarize_answers(rows)
 
-    assert summary["faithfulness"] is None and summary["citation_precision"] is None
-    # A gate on a value that was not measured is skipped, not failed.
-    failed = [f.message for f in check(load_gates()["answer"], summary, {})]
-    assert not any("faithfulness" in message for message in failed)
+    assert summary["faithfulness"] == 0.0 and summary["citation_precision"] == 0.0
 
 
 async def test_the_report_and_the_claims_to_label() -> None:
@@ -145,8 +142,39 @@ async def test_the_gap_to_english_is_given_per_metric() -> None:
 def test_more_false_refusals_than_english_is_a_gap() -> None:
     def row(lang: str, status: str) -> dict:
         facts = {"lang": lang, "expected": "answered", "status": status}
-        return facts | {"passed": False, "claims": None}
+        return facts | {"passed": False, "fully_supported": None}
 
     gaps = language_gaps([row("en", "answered"), row("hi", "not_found")])
 
     assert gaps["false_refusal_rate"] == 1.0
+
+
+# A case the judge failed on is not one it approved: it counts against both judge metrics.
+async def test_an_unjudged_case_does_not_vanish_from_the_scores() -> None:
+    async def flaky(answer, passages):
+        return await judge(answer, passages) if "75%" in answer else None
+
+    summary = summarize_answers(await run_answers(CASES, ask, flaky))
+
+    assert (summary["faithfulness"], summary["citation_precision"]) == (0.5, 0.5)
+    assert summary["unjudged"] == 1
+
+
+# "No model could write" is an outage, not a refusal, and it fails the run.
+async def test_an_outage_is_not_counted_as_a_correct_refusal() -> None:
+    REPLIES["question rules-0005"] = answered("could_not_verify", "Sorry.", outage=True)
+    refused = case("rules-0005", expected_status="refused", must_contain=[], gold_spans=[])
+
+    summary = summarize_answers(await run_answers([refused], ask, judge))
+
+    assert summary["refusal_recall"] == 0.0 and summary["outages"] == 1
+    assert any(f.enforced for f in check(load_gates()["answer"], summary, {}))
+
+
+async def test_a_search_that_ran_degraded_fails_the_run() -> None:
+    REPLIES["question rules-0006"] = answered(degraded=True)
+
+    summary = summarize_answers(await run_answers([case("rules-0006")], ask, judge))
+
+    assert summary["degraded"] == 1
+    assert any("degraded" in f.message for f in check(load_gates()["answer"], summary, {}))

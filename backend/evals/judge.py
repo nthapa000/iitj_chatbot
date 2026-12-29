@@ -9,10 +9,11 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel
 
+from app.generation.public import CITATION, cited_numbers
 from app.llm_gateway.public import ChatMessage, load_prompt, parse
 from app.shared.public import AppError, ErrorCode
 
-CITED = re.compile(r"\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
+MIN_QUOTE_WORDS = 3  # one or two words stand in almost any passage
 # A stop before a capital or a Hindi letter, or a new line.
 SENTENCE_END = re.compile(r"(?<=[.!?।])\s+(?=[A-Z\u0900-\u097F])|\n+")
 
@@ -51,9 +52,8 @@ class Judged:
 def sentences_cited(answer: str) -> list[tuple[str, int]]:
     found = []
     for sentence in SENTENCE_END.split(answer):
-        numbers = [int(n) for group in CITED.findall(sentence) for n in group.split(",")]
-        words = re.sub(r"\s+([.!?।])", r"\1", " ".join(CITED.sub(" ", sentence).split()))
-        found += [(words, number) for number in numbers]
+        words = re.sub(r"\s+([.!?।])", r"\1", " ".join(CITATION.sub(" ", sentence).split()))
+        found += [(words, number) for number in cited_numbers(sentence)]
     return found
 
 
@@ -64,7 +64,10 @@ def plain(text: str) -> str:
 # "Supported" counts only with a quote that is really there.
 def backed(supported: bool, evidence: str, passages: list[str]) -> bool:
     quote = plain(evidence).strip(" .\"'")
-    return supported and bool(quote) and any(quote in plain(passage) for passage in passages)
+    if not supported or len(quote.split()) < MIN_QUOTE_WORDS:
+        return False
+    whole_words = re.compile(rf"(?<!\w){re.escape(quote)}(?!\w)")
+    return any(whole_words.search(plain(passage)) for passage in passages)
 
 
 # One judge prompt, rendered and read as its schema.
@@ -104,6 +107,8 @@ async def judge_answer(answer: str, passages: list[str]) -> Judged | None:
     try:
         cited = {n: passages[n - 1] for n in sorted({n for _, n in pairs})}
         claims = await judge_claims(answer, cited)
+        if not claims:  # no verdict is not a clean one
+            return None
         citations = [(n, await judge_citation(words, passages[n - 1])) for words, n in pairs]
     except AppError:
         return None

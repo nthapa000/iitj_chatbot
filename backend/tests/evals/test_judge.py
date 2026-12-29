@@ -70,3 +70,28 @@ async def test_a_judge_that_gives_no_json_leaves_the_case_unjudged(verdicts) -> 
     verdicts({"nonsense": 1})
 
     assert await judge_answer(ANSWER, PASSAGES) is None
+
+
+# No claims is no verdict, not a clean one.
+async def test_a_judge_that_names_no_claim_leaves_the_case_unjudged(verdicts) -> None:
+    verdicts({"claims": []}, {"supported": False}, {"supported": False})
+
+    assert await judge_answer(ANSWER, PASSAGES) is None
+
+
+# One letter or one word stands in any passage.
+async def test_a_quote_too_short_to_show_anything_does_not_count(verdicts) -> None:
+    verdicts(
+        {"claims": [claim("7 days to appeal", True, "a")]},
+        {"supported": True, "evidence": "Dean"},
+        {"supported": True, "evidence": "ppeal goes to th"},
+    )
+
+    judged = await judge_answer(ANSWER, PASSAGES)
+
+    assert judged.claims[0].supported is False
+    assert judged.citations == [(1, False), (2, False)]
+
+
+def test_a_range_of_citations_is_read_as_each_passage() -> None:
+    assert sentences_cited("A is true [1-3].") == [("A is true.", n) for n in (1, 2, 3)]

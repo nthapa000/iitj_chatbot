@@ -12,9 +12,18 @@ spent_here: dict[str, float] = {}
 
 log = logging.getLogger("askiitj.llm")
 
+# The counter this process adds to.
+ledger = "spend"
+
+
+# Count this process's calls apart, so that they do not use up the students' day.
+def keep_apart(name: str) -> None:
+    global ledger
+    ledger = f"spend-{name}"
+
 
 def day_key() -> str:
-    return f"llm:spend:{today().isoformat()}"
+    return f"llm:{ledger}:{today().isoformat()}"
 
 
 # US dollars spent today, as far as we can tell.

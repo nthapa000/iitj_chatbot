@@ -70,3 +70,28 @@ def test_the_parity_gap_is_english_minus_the_weakest_language() -> None:
 
     assert parity_gap(by_language) == pytest.approx(0.07)
     assert parity_gap({"en": 0.9}) is None
+
+
+# A citation or list number is not a fact of the answer, and a percentage needs its sign.
+@pytest.mark.parametrize(
+    ("item", "answer"),
+    [
+        ("5", "You get 3 days [5]."),
+        ("3", "Rooms are:\n1. single\n2. double\n3. shared"),
+        ("75%", "The fee is Rs 75 [1]."),
+        ("2026-11-30", "Exams are on 30 November 2027 (academic year 2026-27) [1]."),
+    ],
+)
+def test_a_marker_a_bare_number_or_another_year_does_not_count(item: str, answer: str) -> None:
+    assert not states(item, answer)
+
+
+@pytest.mark.parametrize("answer", ["75% [1].", "75 प्रतिशत [1]।", "at least 75 percent [1]"])
+def test_a_percentage_is_found_with_its_unit(answer: str) -> None:
+    assert states("75%", answer)
+
+
+# A wrong date is wrong with or without its year.
+def test_a_date_trap_is_caught_without_its_year_but_not_in_another_year() -> None:
+    assert items_found([], ["2026-11-30"], "Exams are on 30th November.").traps
+    assert not items_found([], ["2026-11-30"], "Exams are on 30 November 2027.").traps

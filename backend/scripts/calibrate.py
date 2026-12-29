@@ -7,7 +7,7 @@ passages, then run this on the file.
 import sys
 from pathlib import Path
 
-from evals.calibration import agreement, labelled_pairs
+from evals.calibration import MIN_LABELLED, agreement, labelled_pairs
 
 
 def main(path: str) -> int:
@@ -16,7 +16,9 @@ def main(path: str) -> int:
         sys.exit("no claim has a human label yet")
     found = agreement(pairs)
     print(f"labelled: {found.labelled}, agreement: {found.agreed:.0%}, kappa: {found.kappa:.2f}")
-    print("the judge may be used" if found.passes else "the judge is not good enough yet")
+    print("the judge may be used" if found.passes else "the judge may not be used yet")
+    if found.labelled < MIN_LABELLED:
+        print(f"label at least {MIN_LABELLED} claims first")
     return 0 if found.passes else 1
 
 

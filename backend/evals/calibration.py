@@ -6,6 +6,7 @@ from dataclasses import dataclass
 # DESIGN gates: 85% of verdicts alike and kappa of 0.6.
 MIN_AGREED = 0.85
 MIN_KAPPA = 0.6
+MIN_LABELLED = 50
 
 
 @dataclass(frozen=True)
@@ -16,7 +17,8 @@ class Agreement:
 
     @property
     def passes(self) -> bool:
-        return self.agreed >= MIN_AGREED and self.kappa >= MIN_KAPPA
+        enough = self.labelled >= MIN_LABELLED
+        return enough and self.agreed >= MIN_AGREED and self.kappa >= MIN_KAPPA
 
 
 # Observed agreement and Cohen's kappa of (judge, person) pairs.

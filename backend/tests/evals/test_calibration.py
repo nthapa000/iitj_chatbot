@@ -30,3 +30,8 @@ def test_only_claims_a_person_has_labelled_are_counted() -> None:
     ]
 
     assert labelled_pairs(lines) == [(True, False)]
+
+
+# EVALS section 7 asks for 50 labels before the judge is trusted.
+def test_a_handful_of_labels_proves_nothing() -> None:
+    assert not agreement([(True, True), (False, False)]).passes

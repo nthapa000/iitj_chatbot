@@ -21,6 +21,8 @@ class Answered:
     ms: int = 0
     model: str | None = None
     tokens: dict = field(default_factory=dict)
+    outage: bool = False  # no model could write the answer
+    degraded: bool = False  # the search ran without one of its parts
 
 
 # Answer a question with the earlier (question, answer) pairs given here instead of a memory.
@@ -42,4 +44,6 @@ async def answer_once(question: str, turns: list[tuple[str, str]], cohort: Cohor
         pipeline.elapsed_ms(started),
         reply.model,
         reply.tokens,
+        reply.status == "could_not_verify" and reply.model is None,
+        prepared.degraded,
     )

@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.chat.public import answer_once
 from app.config import Settings
-from app.llm_gateway.public import embed
+from app.llm_gateway.public import embed, keep_spend_apart
 from app.retrieval.public import (
     Cohort,
     live_build,
@@ -120,6 +120,8 @@ async def evaluate_answers(arguments: argparse.Namespace) -> tuple[dict, list[di
     try:
         expired = (await resolve(engine, chosen)).expired
         chosen = [case for case in chosen if case.case_id not in expired]
+        if not chosen:
+            sys.exit("every chosen case has expired: label them against the new documents")
         rows = await run_answers(chosen, answer_once, judge_answer)
         facts = {"split": arguments.split, "index": await live_build(engine)}
     finally:
@@ -132,17 +134,21 @@ async def evaluate_answers(arguments: argparse.Namespace) -> tuple[dict, list[di
 
 
 # Why an answer run cannot be the baseline; None when it can.
-def answer_refusal(facts: dict) -> str | None:
+def answer_refusal(facts: dict, summary: dict) -> str | None:
     if facts["drafts"]:
         return "a baseline is made from verified cases only"
-    if any(facts[role].startswith("fake:") for role in ("model", "judge", "embedding")):
-        return "fake models measure nothing: no baseline from them"
+    stand_ins = ("fake:", "down:")
+    if any(facts[role].startswith(stand_ins) for role in ("model", "judge", "embedding")):
+        return "stand-in models measure nothing: no baseline from them"
+    for name in ("outages", "degraded", "unjudged"):
+        if summary[name]:
+            return f"{name}: {summary[name]} cases, so run it again"
     return None
 
 
 # Report an answer suite, check its gates and keep the claims a person can label.
-def main_answers(arguments: argparse.Namespace) -> int:
-    facts, rows = asyncio.run(evaluate_answers(arguments), loop_factory=asyncio.SelectorEventLoop)
+async def main_answers(arguments: argparse.Namespace) -> int:
+    facts, rows = await evaluate_answers(arguments)
     summary = summarize_answers(rows)
     baseline_file = EVALS_DIR / "baselines" / f"{arguments.suite}-{arguments.split}.json"
     report = {"summary": {"all": summary}}
@@ -160,7 +166,7 @@ def main_answers(arguments: argparse.Namespace) -> int:
     (folder / "claims.jsonl").write_text(labels, encoding="utf-8")
     print(f"\nwritten to {folder}")
     if arguments.baseline:
-        keep_baseline(baseline_file, facts, report, answer_refusal(facts))
+        keep_baseline(baseline_file, facts, report, answer_refusal(facts, summary))
     return 1 if any(failure.enforced for failure in failures) else 0
 
 
@@ -206,16 +212,8 @@ def keep_baseline(baseline_file: Path, facts: dict, report: dict, reason: str | 
     print(f"baseline: {baseline_file}")
 
 
-def main(arguments: argparse.Namespace) -> int:
-    sys.stdout.reconfigure(encoding="utf-8")
-    if arguments.split == "test" and not arguments.allow_test:
-        sys.exit("the test split is for releases only: pass --allow-test and log the run")
-    if arguments.suite == "all":
-        each = [argparse.Namespace(**vars(arguments) | {"suite": name}) for name in SUITES]
-        return max(main(one) for one in each)
-    if arguments.suite != "retrieval":
-        return main_answers(arguments)
-    facts, rows = asyncio.run(evaluate(arguments), loop_factory=asyncio.SelectorEventLoop)
+async def main_retrieval(arguments: argparse.Namespace) -> int:
+    facts, rows = await evaluate(arguments)
     if not rows:
         sys.exit("no case to run: check some with `make label`, or pass drafts=1 to try it out")
     baseline_file = EVALS_DIR / "baselines" / f"retrieval-{arguments.search}-{arguments.split}.json"
@@ -231,6 +229,29 @@ def main(arguments: argparse.Namespace) -> int:
     if arguments.baseline:
         keep_baseline(baseline_file, facts, report, refusal(facts))
     return 1 if any(failure.enforced for failure in failures) else 0
+
+
+# One after the other in one event loop, which the providers' connections belong to.
+async def run_suites(each: list[argparse.Namespace]) -> int:
+    codes = []
+    for one in each:
+        run_one = main_retrieval if one.suite == "retrieval" else main_answers
+        codes.append(await run_one(one))
+    return max(codes)
+
+
+def main(arguments: argparse.Namespace) -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    if arguments.split == "test" and not arguments.allow_test:
+        sys.exit("the test split is for releases only: pass --allow-test and log the run")
+    names = SUITES if arguments.suite == "all" else (arguments.suite,)
+    each = [argparse.Namespace(**vars(arguments) | {"suite": name}) for name in names]
+    # Asked before anything starts, so that nothing has run when the answer is no.
+    for one in each:
+        if one.suite != "retrieval":
+            answer_cases(one, Settings())
+    keep_spend_apart("eval")
+    return asyncio.run(run_suites(each), loop_factory=asyncio.SelectorEventLoop)
 
 
 if __name__ == "__main__":

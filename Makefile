@@ -102,4 +102,4 @@ eval:
 
 # Keep a run of the verified cases as the baseline (commit it on its own, with a why).
 eval-baseline:
-	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),hybrid) --baseline
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),hybrid) --baseline $(if $(paid),--paid)
