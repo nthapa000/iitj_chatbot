@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { errorEnvelope } from "../api/http";
 
 // Field names stay snake_case, exactly as the API sends them (DESIGN section 8.2).
 const cohortUsed = z.object({
@@ -40,6 +41,24 @@ export const sourcesEvent = z.object({
   ),
 });
 
+// One answer to tap, with what it tells about the student.
+const clarify = z.object({
+  question: z.string(),
+  options: z.array(
+    z.object({
+      label: z.string(),
+      cohort_patch: z.object({
+        program: z.string().optional(),
+        mode: z.string().optional(),
+        joined: z.number().optional(),
+      }),
+    }),
+  ),
+});
+
+// Who can answer what the documents do not.
+const office = z.object({ name: z.string(), email: z.string().nullable() });
+
 // Last event: status, citations and extras.
 export const finalEvent = z.object({
   answer_id: z.string(),
@@ -47,17 +66,26 @@ export const finalEvent = z.object({
   verified: z.boolean(),
   citations: z.array(citation),
   cohort_used: cohortUsed,
-  clarify: z.record(z.string(), z.unknown()).nullable(),
-  office: z.record(z.string(), z.unknown()).nullable(),
+  clarify: clarify.nullable(),
+  office: office.nullable(),
   erp_link: z.string().nullable(),
 });
 
 // Sent instead of `final` when the stream breaks after it has started.
-export const errorEvent = z.object({
-  error: z.object({ code: z.string(), message: z.string(), request_id: z.string() }),
-});
+export const errorEvent = errorEnvelope;
 
 export type MetaEvent = z.infer<typeof metaEvent>;
 export type SourcesEvent = z.infer<typeof sourcesEvent>;
 export type FinalEvent = z.infer<typeof finalEvent>;
+export type Clarify = z.infer<typeof clarify>;
+export type Office = z.infer<typeof office>;
+
+// A source as far as it is known: a live answer names it, an old one only has its ids.
+export interface ShownSource {
+  n: number;
+  chunk_id: string;
+  title?: string;
+  page?: number;
+  official_url?: string;
+}
 export type ErrorBody = z.infer<typeof errorEvent>["error"];

@@ -133,3 +133,39 @@ describe("sources", () => {
     expect(state.messages[1].citations).toEqual([cited]);
   });
 });
+
+describe("chatReducer with a batch and a reply's extras", () => {
+  const asked = { type: "sent", id: "1", text: "MTech", question: "fee?" } as const;
+
+  it("keeps what was tapped for the questions that follow", () => {
+    const state = run(
+      { ...asked, patch: { program: "MTech" } },
+      { type: "event", event: { type: "final", data: final } },
+      { type: "sent", id: "2", text: "July 2025", question: "fee?", patch: { joined: 202507 } },
+    );
+    expect(state.cohortPatch).toEqual({ program: "MTech", joined: 202507 });
+    expect(state.messages.at(-1)?.question).toBe("fee?");
+  });
+
+  it("keeps the office, the clarify options and the answer id", () => {
+    const office = { name: "Office of Students", email: null };
+    const data = { ...final, status: "not_found" as const, office };
+    const state = run(asked, { type: "event", event: { type: "final", data } });
+    expect(state.messages[1]).toMatchObject({ office, answerId: "ans_1" });
+  });
+
+  it("forgets the batch of old answers when the profile changes", () => {
+    const state = run(
+      { ...asked, patch: { program: "MTech" } },
+      { type: "event", event: { type: "final", data: final } },
+      { type: "profile_changed" },
+    );
+    expect(state.cohortPatch).toBeUndefined();
+    expect(state.cohortUsed).toBeUndefined();
+    expect(state.messages).toHaveLength(2);
+  });
+
+  it("starts a new chat", () => {
+    expect(run(asked, { type: "reset" })).toEqual(initialChatState);
+  });
+});

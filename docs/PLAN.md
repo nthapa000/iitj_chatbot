@@ -451,11 +451,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 6.3.1 | Sign-in, profile confirmation, cohort chip always visible | `feat(web): add sign-in and profile confirmation` | e2e | [ ] |
-| 6.3.2 | Streaming answer, numbered citations, verified tick, sources panel | `feat(web): show cited answers with sources` | e2e | [ ] |
-| 6.3.3 | Clarify buttons, not-found office card, personal ERP link, could-not-verify state | `feat(web): add clarify, not-found and personal states` | e2e per state | [ ] |
-| 6.3.4 | Feedback and report, history list, delete, Hindi strings | `feat(web): add feedback and history` | e2e | [ ] |
-| 6.3.5 | Playwright suite on fake providers in CI | `test(web): add end-to-end chat tests` | CI green | [ ] |
+| 6.3.1 | Sign-in, profile confirmation, cohort chip always visible | `feat(web): add sign-in and profile confirmation` | e2e | [x] |
+| 6.3.2 | Streaming answer, numbered citations, verified tick, sources panel | `feat(web): show cited answers with sources` | e2e | [x] |
+| 6.3.3 | Clarify buttons, not-found office card, personal ERP link, could-not-verify state | `feat(web): add clarify, not-found and personal states` | e2e per state | [x] |
+| 6.3.4 | Feedback and report, history list, delete, Hindi strings | `feat(web): add feedback and history` | e2e | [x] |
+| 6.3.5 | Playwright suite on fake providers in CI | `test(web): add end-to-end chat tests` | CI green | [x] CI job `e2e` (D-094) |
 
 ### PR 6.4 · Source viewer · S
 - **Branch:** `p6/6.4-source-viewer`

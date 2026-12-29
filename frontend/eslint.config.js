@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 // Flat ESLint config: recommended rules for TypeScript and React hooks.
 export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
+  { ignores: ["dist", "node_modules", "playwright-report", "test-results"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -14,5 +14,5 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.recommended.rules,
   },
-  { files: ["*.config.{js,ts}"], languageOptions: { globals: globals.node } },
+  { files: ["*.config.{js,ts}", "e2e/**"], languageOptions: { globals: globals.node } },
 );
