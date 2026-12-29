@@ -19,6 +19,6 @@ We keep a separate table with one row per number on a published list: a SHA-256 
 | Signed-in students only | shuts out outside applicants (D-038) |
 
 ## Consequences
-- **Good:** no listing, prefix or name search is possible; nothing about a number is in the log, the memory or a model call.
+- **Good:** no listing, prefix or name search is possible; the number is in no log, memory or model call. The fixed answer, which names the lists and pages, is stored with a signed-in student's conversation and goes when they delete it.
 - **Bad:** a hash of a short, regular number can be guessed by trying them all, so the hash protects against reading the table, not against a determined attacker with a copy of it; the lists are public anyway. A scanned list can be read wrongly, so "not found" never means "not selected".
 - **We must now:** run `scripts/load_lists.py` where the data lives, and keep the lookup limits. Rows go when their version is retired (by the kill switch or two 404s) or leaves the index; the query also reads only current versions.
