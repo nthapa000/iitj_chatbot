@@ -437,11 +437,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 6.2.1 | Conversations list (cursor), read, delete (soft, then purge job) | `feat(chat): list, read and delete conversations` | another user's id gets 404 | [ ] |
-| 6.2.2 | Feedback endpoint and review status | `feat(chat): record feedback` | tests | [ ] |
-| 6.2.3 | Sources endpoint: short-lived file access, page, bbox, official URL | `feat(chat): serve citation sources` | tests | [ ] |
-| 6.2.4 | Seasonal suggestions from a YAML calendar | `feat(chat): add seasonal suggestions` | clock-driven test | [ ] |
-| 6.2.5 | Monthly partitions for messages, created ahead | `feat(chat): partition messages by month` | next month's partition exists | [ ] |
+| 6.2.1 | Conversations list (cursor), read, delete (soft, then purge job) | `feat(chat): list, read and delete conversations` | another user's id gets 404 | [x] deleted at once, no purge job (D-093) |
+| 6.2.2 | Feedback endpoint and review status | `feat(chat): record feedback` | tests | [x] |
+| 6.2.3 | Sources endpoint: short-lived file access, page, bbox, official URL | `feat(chat): serve citation sources` | tests | [x] passage and official page; no file link (D-093) |
+| 6.2.4 | Seasonal suggestions from a YAML calendar | `feat(chat): add seasonal suggestions` | clock-driven test | [x] |
+| 6.2.5 | Monthly partitions for messages, created ahead | `feat(chat): partition messages by month` | next month's partition exists | [x] 2027 and 2028 made by migration (D-093) |
 
 ### PR 6.3 · Chat UI · L
 - **Branch:** `p6/6.3-chat-ui`

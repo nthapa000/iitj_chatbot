@@ -736,3 +736,12 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Changed in review:** the service worker leaves `/auth/` and `/v1/` to the server (without it no sign-in reached the API); the web app asks again in a new conversation when the old one is no longer this session's; a guest conversation becomes the student's who goes on with it.
 - **Left as they are (nits):** parallel requests can pass the token limit by at most the per-minute limit; dropping the cookie avoids the token limit but not the request limits; no clock leeway for Google's token; IPv6 addresses are counted one by one; a signed-in student is linked to their messages before saving consent (6.3 must show the notice first).
 - **Not checked against real Google** until the owner makes an OAuth client. Behind Vercel, two things are unproven until then: the host name used in the redirect address, and that `x-forwarded-for` holds the student's address and not a proxy's.
+
+### D-093 · PR 6.2 · by the agent (history, feedback, sources, suggestions)
+- **Delete erases at once**: messages, citations, feedback and the short memory go in the same request; only an empty, marked conversation row stays. An answer or summary that finishes later is dropped by a 2-hour mark in Redis, and a thumb waits for a delete in progress. No purge job is needed, and "delete my history" means what it says.
+- **No file link for sources.** DESIGN §17 says the stored copies are never shown (their student lists are only removed from the text). A source gives the cleaned passage, the page, the box and the official address; PR 6.4 decides how the viewer opens a PDF.
+- **A retired document's sources are 404**; a superseded one stays readable for old answers.
+- **One feedback per answer**; the later one replaces the earlier. A thumbs down is marked `open` for review. Guests cannot give feedback.
+- **Partitions are made by a migration** for 2027 and 2028 instead of a scheduled job. Later months fall into the default partition, so nothing is lost; the retention job of P8 takes this over.
+- **Suggestions are a YAML file** of questions by season, inside the backend so that it is deployed with it.
+- **A new table, `feedback`** (migration 0012): the message log of 5.2 did not create it.

@@ -1,7 +1,7 @@
 """The part of `corpus` other code uses: load and store the source allow-list (DESIGN section 6)."""
 
 from app.corpus.chunks import Chunk, ChunkSource, get_chunk_source, replace_chunks
-from app.corpus.contexts import Context, get_contexts
+from app.corpus.contexts import Context, get_cited_chunk, get_contexts
 from app.corpus.index_choice import (
     Labels,
     ParsedVersion,
@@ -82,6 +82,7 @@ __all__ = [
     "check_allowed_url",
     "find_entry",
     "get_chunk_source",
+    "get_cited_chunk",
     "get_contexts",
     "get_crawl_state",
     "forget_index_marks",

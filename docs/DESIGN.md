@@ -206,7 +206,7 @@ docs/
 | `GET /v1/conversations/{id}` | user | messages of one own conversation | 6.2 |
 | `DELETE /v1/conversations/{id}` | user | delete own history (FR9) | 6.2 |
 | `POST /v1/feedback` | user | `answer_id`, `rating` (+1 or -1), `reason`, `comment` | 6.2 |
-| `GET /v1/sources/{chunk_id}` | user, guest | short-lived URL to the stored PDF, page, highlight boxes, official URL (FR6) | 6.2, 6.4 |
+| `GET /v1/sources/{chunk_id}` | user, guest | the cited passage, page, highlight boxes, official URL (FR6); the stored file is not linked (D-093) | 6.2, 6.4 |
 | `GET /v1/me` and `PUT /v1/me/profile` | user | profile with `program`, `mode`, `joined` | 6.1 |
 | `GET /v1/suggestions` | all | seasonal suggested questions (FR10) | 6.2 |
 | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout` | all | Google OIDC sign-in (FR8) | 6.1 |
@@ -214,6 +214,13 @@ docs/
 | `POST /internal/schedules/{plan}` | scheduler only | enqueue a crawl plan (`notices`, `pages`, `full`); protected, never public | 2.2 |
 | `/admin/v1/*` | office admin | sources, retire, pin, reviews, gaps, evals (FR11 to FR13) | P10 |
 JSON field names are `snake_case`, as in the deck.
+
+Shapes of the history endpoints (D-093):
+- `GET /v1/conversations?cursor=&limit=` (20, at most 50): `{items: [{conversation_id, title, created_at}], next_cursor}`, newest first; `title` is the first question.
+- `GET /v1/conversations/{id}`: `{conversation_id, messages: [{message_id, role, text, status, verified, created_at, citations: [{n, chunk_id, cited}]}]}`.
+- `POST /v1/feedback` and `DELETE /v1/conversations/{id}` answer 204.
+- `GET /v1/sources/{chunk_id}`: `{chunk_id, title, section, page, bbox, published, official_url, text, file_url}`; `file_url` is null (stored copies are never shown, §17). 404 for a retired document.
+- `GET /v1/suggestions?lang=en|hi|hi-Latn`: `{questions: [...]}`, at most 4.
 
 ### 8.2 SSE events of `POST /v1/chat`
 ```
@@ -275,7 +282,8 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `draft_masked` (the model's text of a withheld answer, for review; the review queue is the rows with status `could_not_verify` and a draft), `created_at`.
 - `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
-- `feedback`: `feedback_id` PK, `message_id`, `rating`, `reason`, `comment`, `review_status`, `reviewer`, `fixed_chunk_id`, `created_at`.
+- `feedback`: `feedback_id` PK, `message_id` (one row per answer), `rating`, `reason` (wrong, outdated, incomplete, other), `comment` (masked), `review_status` (`open` for a thumbs down), `reviewer`, `fixed_chunk_id`, `created_at`.
+- Deleting a conversation removes its messages, citations and feedback at once and keeps the `conversations` row with `deleted_at`, so the id is never used again (D-093). `messages` has monthly partitions for 2027 and 2028; other rows go to the default partition.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 
 ### 9.2 Search index (pgvector in Neon, D-072, ADR 0005)
@@ -292,6 +300,7 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 |---|---|---|---|
 | `rl:{who}:{seconds}:{window}` and `rl:{who}:tokens:{day}`, `who` being `u:<user id>` or `ip:<hash of the address>` | questions in the window; tokens used that day | window | identity |
 | `mem:{conversation_id}` (and `:summary`, `:count`) | last 4 turns (list), their summary, how many there were | 2 h | memory |
+| `mem:{conversation_id}:gone` | the conversation was deleted: a write that finishes later is dropped | 2 h | memory |
 | `cache:exact:{sha256(normalised question, cohort_key, index_version)}` | answer payload | 24 h | cache |
 | `cache:ret:{sha256(standalone, filters, index_version)}` | top 6 chunk ids and scores | 24 h | cache |
 | `tag:{chunk_id}` | set of cache keys citing it | 24 h | cache |
