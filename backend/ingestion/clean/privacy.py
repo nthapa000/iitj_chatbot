@@ -96,6 +96,7 @@ def _scrub_block(block: Block, keep_phones: bool) -> Block:
 
 
 def _scrub_text(text: str, keep_phones: bool) -> str:
+    text = text.replace("\x00", "")  # some PDFs hold it; Postgres cannot store it
     text = DOT.sub(".", AT.sub("@", text.replace("\\_", "_")))
     text = MISREAD_DOMAIN.sub(r"@\1iitj.ac.in", SPACE_AFTER_AT.sub("@", text))
     return mask(NAME_AND_ROLL.sub("[STUDENT]", text), keep_phones=keep_phones)

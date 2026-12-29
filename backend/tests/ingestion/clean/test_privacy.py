@@ -179,3 +179,10 @@ def test_scrubbing_twice_changes_nothing(rows):
     tree = table(*rows)
     once = scrub_tree(tree, PAGE)
     assert scrub_tree(once, PAGE) == once
+
+
+# Some PDFs hold the NUL character, which Postgres cannot store.
+def test_nul_characters_are_removed_from_text_and_cells():
+    blocks = [Block(type="para", text="a\x00b"), Block(type="table", rows=[["c\x00d", "e"]])]
+    found = tree_for_index(DocumentTree(blocks=blocks, method="pymupdf", quality=1.0), PAGE).blocks
+    assert (found[0].text, found[1].rows) == ("ab", [["cd", "e"]])
