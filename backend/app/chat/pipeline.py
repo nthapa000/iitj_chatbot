@@ -213,8 +213,10 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
     )
 
 
-# Keep the exchange: in the log, and in the memory for follow-ups.
+# Keep the exchange: in the log, and in the memory for follow-ups. Both at once, so that a slow log
+# does not hold the memory back, and shielded, so that a student who leaves does not lose them.
 async def remember(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int) -> None:
-    await record_exchange(exchange_of(prepared, reply, answer_id, answer_ms))
+    writes = [record_exchange(exchange_of(prepared, reply, answer_id, answer_ms))]
     if prepared.understood.intent not in NOT_REMEMBERED:
-        await append(prepared.conversation_id, prepared.question, reply.text)
+        writes.append(append(prepared.conversation_id, prepared.question, reply.text))
+    await asyncio.shield(asyncio.gather(*writes))

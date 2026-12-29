@@ -1,5 +1,7 @@
 """Each exchange is logged with its versions, can be replayed, and outlives Redis (PR 5.2.5)."""
 
+import asyncio
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -13,6 +15,7 @@ from app.chat.public import replay
 from app.llm_gateway import gateway
 from app.llm_gateway.providers import FakeProvider
 from app.memory.public import Memory
+from app.retrieval.public import Cohort
 
 CITED = "A vendor does the hostel laundry twice a week [1]."
 # An invented roll number: it ends in 999.
@@ -96,3 +99,35 @@ async def test_a_failing_log_does_not_cost_the_student_the_answer(engine, monkey
     events = await events_of("hostel laundry vendor")
 
     assert events["final"]["status"] == "answered"
+
+
+# A question nothing was found for is the one worth replaying: a new document may answer it now.
+async def test_replay_searches_again_after_a_not_found(engine) -> None:  # noqa: F811
+    events = await events_of("hostel laundry vendor")
+    assert events["final"]["status"] == "not_found", events
+    await index_one_passage(engine)
+
+    replayed = await replay(events["final"]["answer_id"])
+
+    assert replayed.then == [] and len(replayed.now) == 1
+
+
+# The web app lets the next question go as soon as the answer is complete, and may leave.
+async def test_a_slow_log_neither_delays_nor_loses_the_memory(monkeypatch, remembered) -> None:
+    logged: list = []
+
+    async def slow(exchange) -> None:
+        await asyncio.sleep(0.2)
+        logged.append(exchange.answer_id)
+
+    monkeypatch.setattr(pipeline, "record_exchange", slow)
+    understood = SimpleNamespace(intent="rules", standalone="q", cohort=Cohort())
+    prepared = pipeline.Prepared("c_1", "q", understood, "en")
+    kept = asyncio.create_task(pipeline.remember(prepared, pipeline.Reply("answered", "a"), "x", 1))
+
+    await asyncio.sleep(0.05)
+    assert remembered.stored == [("q", "a")] and logged == []
+
+    kept.cancel()  # the client closed the connection
+    await asyncio.sleep(0.3)
+    assert logged == ["x"]

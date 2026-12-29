@@ -165,3 +165,41 @@ async def test_the_budget_holds_without_redis(providers, monkeypatch) -> None:
     await complete(MESSAGES)
     with pytest.raises(AppError):
         await complete(MESSAGES)
+
+
+# Rewriting and answering use different models: one failing must not silence the other.
+async def test_a_failing_small_model_does_not_stop_the_answer_model(providers) -> None:
+    class SmallDown(FakeProvider):
+        async def complete(self, messages, model, max_tokens):
+            if model == gateway.model_for("small"):
+                return await DownProvider().complete(messages, model, max_tokens)
+            return await super().complete(messages, model, max_tokens)
+
+    providers(SmallDown(["answer"]))
+
+    for _ in range(4):
+        with pytest.raises(AppError):
+            await complete(MESSAGES, tier="small")
+        assert (await complete(MESSAGES)).text == "answer"
+
+
+# A call that times out takes about 16 s, so a window of 30 s never holds four of them.
+def test_the_breaker_opens_after_failures_in_a_row_however_far_apart() -> None:
+    now = [0.0]
+    breaker = Breaker(clock=lambda: now[0])
+    for _ in range(5):
+        assert breaker.allows()
+        breaker.record(False)
+        now[0] += 16.0
+
+    assert not breaker.allows()
+
+
+def test_a_success_ends_the_run_of_failures() -> None:
+    now = [0.0]
+    breaker = Breaker(clock=lambda: now[0])
+    for ok in (False, False, False, False, True, False, False, False, False):
+        breaker.record(ok)
+        now[0] += 40.0
+
+    assert breaker.allows()

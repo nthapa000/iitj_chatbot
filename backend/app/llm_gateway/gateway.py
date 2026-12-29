@@ -20,7 +20,7 @@ logger = logging.getLogger("askiitj.llm")
 EMBED_BATCH = 64
 # Stand-ins whose calls cost nothing.
 FREE_PROVIDERS = ("fake", "down")
-# One per role (main, fallback), for the life of the process.
+# One per role and model (main, fallback), for the life of the process.
 breakers: dict[str, Breaker] = {}
 
 
@@ -134,8 +134,9 @@ def chat_routes(tier: Tier) -> list[tuple[str, Provider, str]]:
     return routes
 
 
-def breaker_of(role: str) -> Breaker:
-    return breakers.setdefault(role, Breaker())
+# The small and the main model share a service but fail on their own.
+def breaker_of(role: str, model: str) -> Breaker:
+    return breakers.setdefault(f"{role}:{model}", Breaker())
 
 
 # Count a call's cost against the day, unless the provider is a stand-in.
@@ -157,10 +158,10 @@ async def attempt(
     try:
         text, usage = await provider.complete(messages, model, max_tokens)
     except AppError:
-        breaker_of(role).record(False)
+        breaker_of(role, model).record(False)
         log_call(**called, usage=Usage(), ms=elapsed_ms(started), outcome="error")
         return None
-    breaker_of(role).record(True)
+    breaker_of(role, model).record(True)
     await charge(provider, usage)
     ms = elapsed_ms(started)
     outcome = "ok" if role == "main" else "fallback"
@@ -196,7 +197,8 @@ async def complete(
     await check_budget([provider for _, provider, _ in routes])
     masked = mask_messages(messages)
     for route in routes:
-        if not breaker_of(route[0]).allows():
+        role, _, model = route
+        if not breaker_of(role, model).allows():
             continue
         limit = max_tokens or settings.llm_max_output_tokens
         if found := await attempt(route, masked, (prompt_name, prompt_version), limit):

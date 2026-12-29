@@ -9,6 +9,8 @@ WINDOW_SECONDS = 30.0
 FAILED_SHARE = 0.5
 OPEN_SECONDS = 30.0
 MIN_CALLS = 4  # one failed call of one says nothing (D-087)
+# Slow calls never fill the window, so a run of failures opens it too.
+FAILED_IN_A_ROW = 5
 
 
 class Breaker:
@@ -18,6 +20,7 @@ class Breaker:
         self.clock = clock
         self.calls: deque[tuple[float, bool]] = deque()
         self.opened_at: float | None = None
+        self.in_a_row = 0  # failures since the last success
 
     # Whether to call now. After the wait one call may try; the others still hold back.
     def allows(self) -> bool:
@@ -31,6 +34,7 @@ class Breaker:
     # Note how a call went, and open or close on it.
     def record(self, ok: bool) -> None:
         now = self.clock()
+        self.in_a_row = 0 if ok else self.in_a_row + 1
         if self.opened_at is not None:  # the trial call
             self.opened_at = None if ok else now
             self.calls.clear()
@@ -39,5 +43,6 @@ class Breaker:
         while now - self.calls[0][0] > WINDOW_SECONDS:
             self.calls.popleft()
         failed = sum(1 for _, went in self.calls if not went)
-        if len(self.calls) >= MIN_CALLS and failed >= len(self.calls) * FAILED_SHARE:
+        mostly_failed = len(self.calls) >= MIN_CALLS and failed >= len(self.calls) * FAILED_SHARE
+        if mostly_failed or self.in_a_row >= FAILED_IN_A_ROW:
             self.opened_at = now

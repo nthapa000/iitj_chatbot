@@ -28,7 +28,8 @@ async def replay(answer_id: str) -> Replayed | None:
         return None
     row, chunks = stored
     now = []
-    if chunks:  # nothing was searched for a greeting or a clarifying question
+    # A greeting or a clarifying question was never searched; "nothing found" was.
+    if chunks or row["status"] == "not_found":
         passages, _ = await pipeline.find_passages(row["question"], Cohort(**row["cohort_used"]))
         now = [str(passage.chunk_id) for passage in passages]
     return Replayed(
