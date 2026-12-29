@@ -616,3 +616,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Decision:** the drafts are written by the coding agent, which reads the stored documents, because there is no chat provider yet. So `prompts/golden/draft.v1.md` (PLAN 3.1.3) is not written now; it comes with the first chat provider, if more drafts are needed. Every draft stays `draft` until the owner checks it with `make label`.
 - **Checks on every case:** the quote must be in a chunk of a version that search holds; an answered case needs a quote and `must_contain`; the files may hold no personal data, and `test_golden_files.py` runs these checks in CI.
 - **Contract change:** `evals` is a new root package for import-linter and uses other modules only through `public.py`; `corpus.public` also exports `Program`, `Mode` and `version_statuses`; new make targets `golden-check` and `label`.
+
+### D-080 · PR 3.2 · by the agent (the eval harness)
+- **What runs:** `make eval s=retrieval` scores meaning search (the dense baseline) or, with `search=sparse`, keyword search, over the verified cases of a split that have a gold passage. `drafts=1` also takes unchecked cases, to try the harness; such a run is marked and cannot become a baseline. The test split needs `--allow-test`.
+- **Baselines:** one file per search and split. A case passes when recall@10 is 1.
+- **Gate:** recall@10 at least 0.90 and no drop over 2 points, in `gates.yaml`, report only until PR 4.2.
+- **Left open:** 3.2.5 (the first real baseline, and refusing to swap in a worse index) waits for an embedding account and for checked cases.

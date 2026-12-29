@@ -306,10 +306,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 3.2.1 | Runner: load split, run retrieval, collect ranked ids and scores per case | `feat(evals): add eval runner for retrieval` | runs in fake mode in CI | [ ] |
-| 3.2.2 | Metrics recall@k, hit@k, MRR, nDCG, with EVALS §2 examples as unit tests | `feat(evals): add retrieval metrics` | tests reproduce EVALS §2: recall@3 0.50, recall@5 1.00, MRR 0.583, nDCG@5 0.685 | [ ] |
-| 3.2.3 | Slices (category, language, cohort trap), `report.md`, `report.json`, flipped cases | `feat(evals): add sliced reports` | sample report reviewed | [ ] |
-| 3.2.4 | Baselines, compare, `gates.yaml` (recall report-only for now) | `feat(evals): compare runs with a baseline` | a 3-point drop is flagged | [ ] |
+| 3.2.1 | Runner: load split, run retrieval, collect ranked ids and scores per case | `feat(evals): add eval runner for retrieval` | runs in fake mode in CI | [x] |
+| 3.2.2 | Metrics recall@k, hit@k, MRR, nDCG, with EVALS §2 examples as unit tests | `feat(evals): add retrieval metrics` | tests reproduce EVALS §2: recall@3 0.50, recall@5 1.00, MRR 0.583, nDCG@5 0.685 | [x] |
+| 3.2.3 | Slices (category, language, cohort trap), `report.md`, `report.json`, flipped cases | `feat(evals): add sliced reports` | sample report reviewed | [x] |
+| 3.2.4 | Baselines, compare, `gates.yaml` (recall report-only for now) | `feat(evals): compare runs with a baseline` | a 3-point drop is flagged | [x] |
 | 3.2.5 | First baseline: dense only, real embeddings, dev split; blue-green refuses to swap to a worse index | `test(evals): record dense-only retrieval baseline` | `docs/evidence/eval-retrieval-baseline.md` | [ ] |
 - **Done when:** P3 demo: you walk through the report and explain three failing cases with `/eval`.
 

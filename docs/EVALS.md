@@ -188,7 +188,7 @@ make eval s=retrieval split=dev                 # recall, hit, MRR, nDCG per sli
 make eval s=answer split=dev                    # correctness, faithfulness, citations, refusal, clarify, parity (PR 5.4)
 make eval s=adversarial                         # injection, personal, off-topic (PR 5.4)
 make eval s=all split=dev
-make eval-baseline s=retrieval                  # write backend/evals/baselines/retrieval.json (own commit, with a why)
+make eval-baseline s=retrieval                  # write backend/evals/baselines/retrieval-<search>-<split>.json (own commit, with a why)
 ```
 - **Modes:** `fake` checks the plumbing (runner, metrics, report) with fake providers; the numbers mean nothing; CI runs it on every PR. `real` uses real providers against a real index; it costs money; run on demand and nightly (PR 9.1).
 - **Reproducible index:** real retrieval evals run against a named index version built from a corpus snapshot (`make reindex` builds it; the alias is recorded in the report). Comparing two runs on different index versions is a different experiment.
