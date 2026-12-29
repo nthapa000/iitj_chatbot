@@ -14,6 +14,7 @@ from app.corpus.public import (
 )
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data" / "sources"
+CONTACTS = Path(__file__).resolve().parents[2] / "app" / "generation" / "contacts.yaml"
 ALLOWED_HOSTS = ("iitj.ac.in", "nirfindia.org")
 
 
@@ -53,7 +54,7 @@ def test_committed_sources_are_https_allow_listed_and_have_seeds() -> None:
 
 # Every committed contact is an iitj.ac.in office address (or null) with a source page.
 def test_committed_contacts_are_office_addresses_with_a_source_url() -> None:
-    offices = load_contacts(DATA_DIR / "contacts.yaml")
+    offices = load_contacts(CONTACTS)
 
     assert offices
     for office in offices:
