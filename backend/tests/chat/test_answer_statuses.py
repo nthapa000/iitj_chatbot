@@ -17,7 +17,7 @@ def test_answered_with_a_citation_built_by_code(ask, found, replies, remembered)
 
     text, final, _ = ask(QUESTION, cohort={"program": "MTech", "joined": 202507})
 
-    assert final["status"] == "answered" and final["verified"] is False
+    assert final["status"] == "answered" and final["verified"] is True
     assert final["citations"] == [
         {
             "n": 1,

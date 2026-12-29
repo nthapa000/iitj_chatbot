@@ -18,7 +18,14 @@ from app.chat.events import Citation
 from app.chat.log import Exchange
 from app.config import Settings
 from app.corpus.public import Context, RuleSet, RulesNotLoadedError, get_contexts
-from app.generation.public import build_messages, office_for, say, student_line, write_answer
+from app.generation.public import (
+    build_messages,
+    known_facts,
+    office_for,
+    say,
+    student_line,
+    write_answer,
+)
 from app.llm_gateway.public import ChatMessage
 from app.memory.public import Memory, Turn, append, keep_summary, load
 from app.retrieval.public import Cohort, rerank, search
@@ -52,6 +59,8 @@ class Reply:
     model: str | None = None
     tokens: dict = field(default_factory=dict)
     cost_usd: float = 0.0
+    verified: bool = False  # every citation, number and date was checked (G1)
+    draft: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +75,7 @@ class Prepared:
     messages: list[ChatMessage] = field(default_factory=list)
     reply: Reply | None = None  # set when no answer has to be written
     prepare_ms: int = 0
+    given: str = ""  # what code knows about the student, which an answer may repeat
 
 
 # Messages that are never searched for.
@@ -159,7 +169,8 @@ async def prepare(
         return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
     messages = build_messages(understood.standalone, student, summary, passages)
-    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started))
+    given = "\n".join(known_facts(understood.cohort, rules))
+    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), given=given)
 
 
 # A citation is made by code from the passage, never by the model (AGENTS 3.3).
@@ -175,17 +186,25 @@ def citation(number: int, passage: Context) -> Citation:
     )
 
 
+# Everything a passage states, as the model was shown it: its heading, its date and its text.
+def source_of(passage: Context) -> str:
+    published = passage.published.isoformat() if passage.published else None
+    return "\n".join(filter(None, (passage.title, passage.section, published, passage.text)))
+
+
 # The reply to a prepared question; the model is asked here.
 async def finish(prepared: Prepared) -> Reply:
     if prepared.reply:
         return prepared.reply
-    written = await write_answer(prepared.messages, len(prepared.passages), prepared.lang)
+    sources = [source_of(passage) for passage in prepared.passages]
+    written = await write_answer(prepared.messages, sources, prepared.given, prepared.lang)
     made = {"model": written.model, "tokens": written.tokens, "cost_usd": written.cost_usd}
     if written.status == "not_found":
         log.info("content gap", extra={"reason": "model", "passages": len(prepared.passages)})
         return replace(not_found(prepared.understood, prepared.lang), **made)
     citations = [citation(n, prepared.passages[n - 1]) for n in written.cited]
-    return Reply(written.status, written.text, citations, **made)
+    checked = {"verified": written.verified, "draft": written.draft}
+    return Reply(written.status, written.text, citations, **made, **checked)
 
 
 # The exchange as the message log keeps it.
@@ -210,6 +229,8 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
         reply.tokens,
         reply.cost_usd,
         {"prepare": prepared.prepare_ms, "answer": answer_ms},
+        verified=reply.verified,
+        draft=reply.draft,
     )
 
 
