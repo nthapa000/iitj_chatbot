@@ -65,6 +65,7 @@ A sample of 50 passages from current PDFs (seed 1), each looked up in its stored
 | 809e019a-cf52-52f8-b89c-3d40ac7a31f2 | mineru | 1 | 58% | 58% | 58% |
 
 ## Reading the misses (written by hand, 2026-12-30, seed 1)
-- **No wrong page number was found.** Every cited page exists, and each passage that could be checked starts on it or is explained below.
+- **Two of the 43 checkable citations open one page early.** `05ee4989` is cited at page 201 and `78c6916a` at page 79; most of each passage is on the following page. A heading or caption at the foot of a page gives the passage its page number. "Found on the cited page and the next" counts them as found, so it cannot show this. The fix belongs to the chunker (a later PR, with a re-index).
 - Of the 7 not found even with the next page: 5 are Hindi (the PDF's text layer spells Hindi differently from the parsed text), 1 is the note the privacy step writes in place of a student list, and 1 is a table whose header row repeats from the page before.
-- The stored box is not used yet: no highlight is drawn (D-095).
+- **Web pages were not checked.** Only PDFs have a page to check. Whether the browser finds and marks the passage of a web page is unverified: it can miss words split across page blocks, and it marks the first match when the words appear twice.
+- The stored box is not used: no highlight is drawn (D-095).

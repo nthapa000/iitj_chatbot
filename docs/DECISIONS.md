@@ -757,6 +757,6 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 
 ### D-095 · PR 6.4 · by the agent (source viewer)
 - **No PDF.js viewer and no highlight box on PDFs.** iitj.ac.in lets only its own site read its files (`Access-Control-Allow-Origin: https://www.iitj.ac.in`), so a viewer on our site cannot load them. The other two ways were to re-serve the files through our API or to show the stored copies, which §17 forbids.
-- **Instead:** the passage is shown in the app, the official PDF opens at `#page=N` in the browser's viewer, and a web page opens with a text fragment, so the browser scrolls to the passage and marks it. Some phone browsers download a PDF and ignore the page; the page number is written beside the link.
-- **The check of 6.4.2 is on the page, not a drawn highlight:** 50 sampled citations, all pages exist, none found to be wrong (`docs/evidence/citation-pages.md`).
+- **Instead:** the passage is shown in the app, the official PDF opens at `#page=N` in the browser's viewer, and the "Open the official page" link of a web page carries a text fragment, so the browser can scroll to the passage and mark it. That fragment is not verified on real pages. Some phone browsers download a PDF and ignore the page; the page number is written beside the link.
+- **The check of 6.4.2 is on the PDF page, not a drawn highlight:** 50 sampled PDF citations, all pages exist; two open one page early because a heading at the foot of a page sets the number (`docs/evidence/citation-pages.md`). To fix in the chunker.
 - **To revisit** if the institute lets our address read its files.
