@@ -20,7 +20,8 @@
 - PR 5.3 (branch `p5/5.3-guardrails`): 5.3.1 to 5.3.5 built: input guard, number and date check, withheld answers kept for review, safe replies (D-089, D-090). Migration 0010. The eval gate "0 unsupported amounts or dates" is measured from PR 5.4; until then the unit tests of the check stand for it. Merged (#28).
 - PR 5.4 (branch `p5/5.4-answer-eval`): 5.4.1 to 5.4.4 built (D-091): `make eval s=answer` and `s=adversarial` run the real answer path, a judge checks claims and citations, `scripts/calibrate.py` compares it with your labels. 5.4.5 (baseline, gates on, about 300 cases) waits for verified cases and a model key. Merged (#29), live check passed.
 - PR 6.1 (branch `p6/6.1-identity`): 6.1.1 to 6.1.5 built (D-092): Google sign-in for institute accounts, a 30-minute cookie, the profile with consent, rate limits and a daily token limit, guest mode. Migration 0011. Merged (#30), live check passed.
-- PR 6.2 (branch `p6/6.2-chat-api`): 6.2.1 to 6.2.5 built (D-093): history with delete, feedback, a source view, seasonal suggestions, monthly partitions. Migrations 0012 and 0013.
+- PR 6.2 (branch `p6/6.2-chat-api`): 6.2.1 to 6.2.5 built (D-093): history with delete, feedback, a source view, seasonal suggestions, monthly partitions. Migrations 0012 and 0013. Merged (#31), live check passed.
+- PR 6.3 (branch `p6/6.3-chat-ui`): 6.3.1 to 6.3.5 built (D-094): sign-in and profile with consent, cited answers with their passages, clarify and not-found states, feedback, history, browser tests in CI.
 - For the owner, to switch sign-in on: a Google OAuth client (DEPLOYMENT §4 step 10), Neon migrated to 0011, a `JWT_SECRET` of at least 32 characters. Decide before launch whether the guest limit (5 a minute per address) is enough for a campus behind one address, and name a grievance contact for the consent notice.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
@@ -71,6 +72,7 @@
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #28 merge) | 9384b23 | PASS: `/`, `/healthz`, `/readyz` 200; an attendance question ends `not_found`, an injection attempt ends `blocked`. Previous good deployment: PR #27 merge (`f92d4c9`). |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #29 merge) | 3d7bb52 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/chat` ends `not_found`. Previous good deployment: PR #28 merge (`9384b23`). |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #30 merge) | 6d1c1e2 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; sign-in link 503 (no client yet); a guest gets 5 questions a minute, then 429. Previous good deployment: PR #29 merge (`3d7bb52`). |
+| 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #31 merge) | 685db10 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` and `/v1/conversations` 401; `/v1/suggestions` 200; unknown source 404; `/v1/chat` ends `not_found`. Previous good deployment: PR #30 merge (`6d1c1e2`). |
 
 ## Decisions
 See `docs/DECISIONS.md`.

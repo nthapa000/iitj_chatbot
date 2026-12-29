@@ -745,3 +745,11 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Partitions are made by a migration** for 2027 and 2028 instead of a scheduled job. Later months fall into the default partition, so nothing is lost; the retention job of P8 takes this over.
 - **Suggestions are a YAML file** of questions by season, inside the backend so that it is deployed with it.
 - **A new table, `feedback`** (migration 0012): the message log of 5.2 did not create it.
+
+### D-094 · PR 6.3 · by the agent (chat screen)
+- **The browser tests fake the API inside the browser**, so that every state (answered, clarify, not found, personal, could not verify, history) is the same on every run. One test runs the web app against the real API with fake models.
+- **A signed-in student who has not agreed sees only the profile screen.** The chat is not reachable, so nothing is linked to them first. The server does not enforce this.
+- **A tapped clarify option asks the same question again** with the batch, and what was tapped stays for the conversation. The batch chip shows the profile, then what was tapped, then what the last answer used.
+- **The session is looked at again after every answer.** It ends after 30 minutes and the next question is then a guest's; the header then offers sign-in again.
+- **An old conversation shows its words, sources and number check.** The office card and the clarify options are not stored, so they are not shown again.
+- **TanStack Query and Playwright** are added (both in DESIGN §5). CI has a new job, `e2e`.
