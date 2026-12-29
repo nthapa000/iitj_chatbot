@@ -124,9 +124,8 @@ jobs:
       - run: cd frontend && npm ci && npx playwright install --with-deps chromium
       - run: cd frontend && npm run e2e
 
-  # The exam run end to end with fake models and an empty index (PR 9.1.1). It proves the
-  # plumbing and blocks on the gates that need no real model: no unsupported number shown as
-  # verified, no outage, no part of the search left out.
+  # The exam scripts with fake models and an empty index (PR 9.1.1). This catches crashes, a
+  # broken search query and unloaded rules. With nothing indexed, no answer is written or judged.
   eval-smoke:
     runs-on: ubuntu-latest
     env:
@@ -160,6 +159,11 @@ jobs:
       - run: cd backend && uv sync --frozen && uv run alembic upgrade head
       - run: cd backend && uv run python scripts/load_sources.py
       # --drafts: no case is verified yet, and nothing is scored against a baseline.
-      - run: cd backend && uv run python scripts/eval.py --suite retrieval --split dev --drafts
-      - run: cd backend && uv run python scripts/eval.py --suite answer --split dev --drafts
-      - run: cd backend && uv run python scripts/eval.py --suite adversarial --split dev --drafts
+      # The answer suites read a failing search as "not found", so its log line fails the job.
+      - shell: bash  # with pipefail, so that a failing eval is not hidden by tee
+        run: |
+          cd backend
+          for suite in retrieval answer adversarial; do
+            uv run python scripts/eval.py --suite "$suite" --split dev --drafts 2>&1 | tee -a eval.log
+          done
+          ! grep -q "search index not ready" eval.log
