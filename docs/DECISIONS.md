@@ -799,6 +799,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Two new libraries:** `opentelemetry-sdk` and its OTLP/HTTP exporter. No Langfuse library: Langfuse reads OpenTelemetry, with Basic auth from the two keys. Not tried against a real project.
 - **Metrics are SQL over `messages`,** not exported counters. Vercel freezes functions, and the log already holds every number.
 - **Model traces go to Langfuse only,** so prompts and replies never reach the general collector. Replies are masked again before export.
+- **From the PR review:** sending runs on one thread of its own and a request waits 2 s at most; the collector's headers are taken off the Langfuse exporter; typed values are trimmed and URL-decoded; stages are numbered when only Langfuse is set; telemetry starts in the app's lifespan, not at import.
 - **A failed span keeps the kind of error,** never its message, which could quote a student.
 - **Spans are sent in the background and flushed at the end of each answer** (2 s at most).
 - **Not done:** embed and rerank appear as stage spans, not as Langfuse cost entries; no screenshots, since no backend account exists.
