@@ -41,7 +41,8 @@ async def check_quotes(cases: list[GoldenCase]) -> int:
         print(f"unresolved {case_id} {version_id}: {why}")
     for case_id in sorted(found.expired):
         print(f"expired {case_id}: its document was replaced or retired")
-    print(f"{len(found.chunk_ids)} cases resolved, {len(found.unresolved)} quotes unresolved, "
+    resolved = sum(any(passages) for passages in found.gold.values())
+    print(f"{resolved} cases resolved, {len(found.unresolved)} quotes unresolved, "
           f"{len(found.expired)} expired")  # fmt: skip
     return len(found.unresolved)
 

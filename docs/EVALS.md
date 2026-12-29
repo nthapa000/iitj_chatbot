@@ -35,7 +35,7 @@ All four read the ranked list of chunk ids returned for a case and compare it wi
 
 ### 2.1 Recall@k
 - **Question it answers:** of the passages needed, how many were in the top k?
-- **Formula:** per case `|gold ∩ top_k| / |gold|`, then the mean over cases.
+- **Formula:** per case `|gold ∩ top_k| / |gold|`, then the mean over cases. In code one gold passage is one quote: any chunk that holds it counts, and a quote no chunk holds is a miss.
 - **Example:** recall@3 = (1 + 1/2 + 0) / 3 = **0.50**. Recall@5 = (1 + 1 + 1) / 3 = **1.00**.
 - **Gate:** recall@10 >= 0.90 (NFR6), and no drop of more than 2 points against the baseline.
 - **Reading it:** recall@30 is the ceiling for the reranker (it only sees 30). If recall@30 is high but recall@6 after rerank is low, the reranker is the problem.

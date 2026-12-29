@@ -21,7 +21,7 @@ def pick(cases: list[GoldenCase], split: str, drafts: bool) -> list[GoldenCase]:
 
 
 # The scores of one ranked list.
-def score(gold: set[UUID], ranked: list[UUID]) -> dict[str, float]:
+def score(gold: list[set[UUID]], ranked: list[UUID]) -> dict[str, float]:
     return {
         "recall@5": recall_at(gold, ranked, 5),
         "recall@10": recall_at(gold, ranked, 10),
@@ -32,8 +32,10 @@ def score(gold: set[UUID], ranked: list[UUID]) -> dict[str, float]:
     }
 
 
-# One row per case that has a gold passage, with what was returned.
-async def run(cases: list[GoldenCase], gold: dict[str, set[UUID]], search: Search) -> list[dict]:
+# One row per case that needs a passage, with what was returned.
+async def run(
+    cases: list[GoldenCase], gold: dict[str, list[set[UUID]]], search: Search
+) -> list[dict]:
     rows = []
     for case in cases:
         if case.case_id not in gold:

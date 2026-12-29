@@ -45,5 +45,5 @@ async def test_a_case_is_resolved_searched_and_scored(engine) -> None:
     found = await resolve(engine, [asked])
 
     for kind in ("dense", "sparse"):
-        (row,) = await run([asked], found.chunk_ids, searcher(engine, kind, "fake-embed"))
+        (row,) = await run([asked], found.gold, searcher(engine, kind, "fake-embed"))
         assert row["recall@5"] == 1.0 and row["mrr"] == 1.0

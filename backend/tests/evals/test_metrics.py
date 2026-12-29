@@ -4,11 +4,12 @@ import pytest
 
 from evals.metrics import hit_at, mean, ndcg_at, recall_at, reciprocal_rank
 
-# The three questions of EVALS section 2: gold chunks and the ranked list returned.
+# The three questions of EVALS section 2: the needed passages (each the set of chunks that hold it)
+# and the ranked list returned.
 CASES = [
-    ({"A"}, list("AXYZW")),
-    ({"B", "C"}, list("XBYZC")),
-    ({"D"}, list("XYZDW")),
+    ([{"A"}], list("AXYZW")),
+    ([{"B"}, {"C"}], list("XBYZC")),
+    ([{"D"}], list("XYZDW")),
 ]
 
 
@@ -35,5 +36,32 @@ def test_ndcg() -> None:
 
 
 def test_nothing_found_scores_zero() -> None:
-    assert recall_at({"A"}, [], 10) == reciprocal_rank({"A"}, ["B"]) == ndcg_at({"A"}, [], 10) == 0
+    spans = [{"A"}]
+    assert recall_at(spans, [], 10) == reciprocal_rank(spans, ["B"]) == ndcg_at(spans, [], 10) == 0
     assert mean([]) == 0
+
+
+# A quote that two chunks hold is one passage: either chunk answers the question.
+def test_two_copies_of_a_passage_count_once() -> None:
+    spans, ranked = [{"A", "B"}], list("AXB")
+
+    assert recall_at(spans, ranked, 1) == 1.0
+    assert ndcg_at(spans, ranked, 10) == pytest.approx(1.0)
+
+
+# A passage whose quote no chunk holds any more cannot be found, so it counts against the run.
+def test_a_passage_without_a_chunk_is_a_miss() -> None:
+    spans = [{"A"}, set()]
+
+    assert recall_at(spans, ["A"], 10) == 0.5
+    assert ndcg_at(spans, ["A"], 10) < 1.0
+    assert recall_at([set()], ["A"], 10) == hit_at([set()], ["A"], 10) == 0
+    assert reciprocal_rank([set()], ["A"]) == ndcg_at([set()], ["A"], 10) == 0
+
+
+def test_one_chunk_that_holds_two_passages_is_a_perfect_first_result() -> None:
+    spans = [{"A"}, {"A"}]
+
+    assert recall_at(spans, ["A"], 10) == 1.0
+    assert ndcg_at(spans, ["A", "X"], 10) == pytest.approx(1.0)
+    assert ndcg_at(spans, ["X", "A"], 10) < 1.0

@@ -2,10 +2,11 @@
 
 from uuid import uuid4
 
+import pytest
 from golden_cases import case
 
 from evals.dataset import split_of
-from evals.report import METRICS, compare, markdown, summarize
+from evals.report import METRICS, against, markdown, refusal, scores, summarize
 from evals.runner import pick, run
 from evals.schema import GoldenCase
 
@@ -39,7 +40,7 @@ async def test_each_case_is_searched_and_scored() -> None:
         asked.append(question)
         return [uuid4(), GOLD]
 
-    rows = await run([golden(1)], {"fees-0001": {GOLD}}, search)
+    rows = await run([golden(1)], {"fees-0001": [{GOLD}]}, search)
 
     assert asked == ["Q1?"]
     assert rows[0]["recall@5"] == 1.0 and rows[0]["mrr"] == 0.5 and rows[0]["hit@1"] == 0.0
@@ -64,17 +65,63 @@ def test_results_are_summed_up_overall_and_by_slice() -> None:
     assert summary["lang:en"]["recall@10"] == 1.0
 
 
-def test_a_run_is_compared_with_the_baseline_case_by_case() -> None:
-    before = {
-        "summary": summarize([row("a", True), row("b", False)]),
-        "found": {"a": True, "b": False},
-    }
-    rows = [row("a", False), row("b", True)]
+FACTS = {
+    "index": "idx_1",
+    "search": "dense",
+    "embedding": "openai_compat: bge-m3",
+    "drafts": False,
+    "unresolved": 0,
+}
 
-    changes = compare(before, rows)
+
+def saved(rows: list[dict], **changes) -> dict:
+    return FACTS | {"scores": scores(rows)} | changes
+
+
+def test_a_run_is_compared_with_the_baseline_case_by_case() -> None:
+    before = saved([row("a", True), row("b", False)])
+
+    changes = against(before, FACTS, [row("a", False), row("b", True)])
 
     assert changes["flipped_to_pass"] == ["b"] and changes["flipped_to_fail"] == ["a"]
+    assert changes["delta"]["recall@10"] == 0.0 and "warning" not in changes
+
+
+# Adding hard cases must not look like a regression, nor losing them like a gain.
+def test_the_change_is_measured_on_the_cases_both_runs_have() -> None:
+    before = saved([row("a", True), row("gone", False)])
+
+    changes = against(before, FACTS, [row("a", True), row("new", False)])
+
     assert changes["delta"]["recall@10"] == 0.0
+    assert changes["added"] == ["new"] and changes["removed"] == ["gone"]
+
+
+@pytest.mark.parametrize("key", ["embedding", "drafts"])
+def test_runs_that_cannot_be_compared_give_no_change(key: str) -> None:
+    before = saved([row("a", True)], **{key: "something else"})
+
+    changes = against(before, FACTS, [row("a", False)])
+
+    assert "delta" not in changes and key in changes["refused"]
+
+
+def test_no_shared_case_gives_no_change_and_another_index_is_pointed_out() -> None:
+    assert "delta" not in against(saved([row("a", True)]), FACTS, [row("b", True)])
+
+    changes = against(saved([row("a", True)], index="idx_0"), FACTS, [row("a", True)])
+
+    assert "idx_0" in changes["warning"] and changes["delta"]["recall@10"] == 0.0
+
+
+# A baseline is what later runs are judged by, so a meaningless run must not replace it.
+def test_only_a_real_and_complete_run_can_become_the_baseline() -> None:
+    assert refusal(FACTS) is None
+    assert "verified" in refusal(FACTS | {"drafts": True})
+    assert "fake" in refusal(FACTS | {"embedding": "fake: fake-embed"})
+    assert "unresolved" in refusal(FACTS | {"unresolved": 2})
+    keyword = {"search": "sparse", "embedding": "none (keyword search)"}
+    assert refusal(FACTS | keyword) is None
 
 
 def test_the_report_names_the_index_and_shows_small_slices() -> None:

@@ -19,8 +19,8 @@ from app.config import Settings
 from app.llm_gateway.public import embed
 from app.retrieval.public import live_build, search_dense, search_sparse
 from evals.dataset import GOLDEN_DIR, load_cases
-from evals.gates import check, load_gates
-from evals.report import compare, markdown, passed, summarize
+from evals.gates import Failure, check, load_gates
+from evals.report import against, markdown, refusal, scores, summarize
 from evals.runner import Search, pick, run
 from evals.spans import resolve
 
@@ -50,11 +50,13 @@ async def evaluate(arguments: argparse.Namespace) -> tuple[dict, list[dict]]:
         chosen = pick(cases, arguments.split, arguments.drafts)
         found = await resolve(engine, chosen)
         search = searcher(engine, arguments.search, settings.embed_model)
-        rows = await run(chosen, found.chunk_ids, search)
+        rows = await run(chosen, found.gold, search)
         facts = {"split": arguments.split, "index": await live_build(engine)}
     finally:
         await engine.dispose()
     model = f"{settings.embed_provider}: {settings.embed_model}"
+    if arguments.search == "sparse":
+        model = "none (keyword search)"
     facts |= {"search": arguments.search, "embedding": model, "drafts": arguments.drafts}
     facts |= {"cases": len(rows), "unresolved": len(found.unresolved)}
     return facts | {"expired": len(found.expired)}, rows
@@ -71,6 +73,36 @@ def write_outputs(facts: dict, report: dict, text: str, rows: list[dict]) -> Pat
     return folder
 
 
+# The report a person reads, with the missed gates and the comparison under the table.
+def report_text(facts: dict, report: dict, failures: list[Failure]) -> str:
+    text = markdown(facts, report["summary"])
+    for failure in failures:
+        label = "FAILED" if failure.enforced else "missed (report only)"
+        text += f"\ngate {label}: {failure.message}"
+    compared = report.get("compared", {})
+    if "refused" in compared:
+        text += f"\n\nnot compared with the baseline, so no drop check: {compared['refused']}"
+    elif compared:
+        if "warning" in compared:
+            text += f"\n\nWARNING, {compared['warning']}"
+        text += f"\n\nagainst the baseline: {json.dumps(compared)}"
+    return text
+
+
+# Keep this run as the baseline, saying what it replaces; a meaningless run is refused.
+def keep_baseline(baseline_file: Path, facts: dict, report: dict) -> None:
+    reason = refusal(facts)
+    if reason:
+        sys.exit(reason)
+    if baseline_file.exists():
+        old = json.loads(baseline_file.read_text(encoding="utf-8"))
+        for name, values in (("old", old), ("new", facts | report)):
+            print(f"{name}: {values['cases']} cases, {values['summary']['all']}")
+    baseline_file.parent.mkdir(exist_ok=True)
+    baseline_file.write_text(json.dumps(facts | report, indent=2), encoding="utf-8")
+    print(f"baseline: {baseline_file}")
+
+
 def main(arguments: argparse.Namespace) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     if arguments.split == "test" and not arguments.allow_test:
@@ -79,27 +111,17 @@ def main(arguments: argparse.Namespace) -> int:
     if not rows:
         sys.exit("no case to run: check some with `make label`, or pass drafts=1 to try it out")
     baseline_file = EVALS_DIR / "baselines" / f"retrieval-{arguments.search}-{arguments.split}.json"
-    report = {"summary": summarize(rows), "found": passed(rows)}
-    delta = {}
+    report = {"summary": summarize(rows), "scores": scores(rows)}
     if baseline_file.exists():
-        report["compared"] = compare(json.loads(baseline_file.read_text(encoding="utf-8")), rows)
-        delta = report["compared"]["delta"]
+        old = json.loads(baseline_file.read_text(encoding="utf-8"))
+        report["compared"] = against(old, facts, rows)
+    delta = report.get("compared", {}).get("delta", {})
     failures = check(load_gates()["retrieval"], report["summary"]["all"], delta)
-    text = markdown(facts, report["summary"])
-    for failure in failures:
-        text += (
-            f"\ngate {'FAILED' if failure.enforced else 'missed (report only)'}: {failure.message}"
-        )
-    if "compared" in report:
-        text += f"\n\nagainst the baseline: {json.dumps(report['compared'])}"
+    text = report_text(facts, report, failures)
     print(text)
     print(f"\nwritten to {write_outputs(facts, report, text, rows)}")
     if arguments.baseline:
-        if arguments.drafts:
-            sys.exit("a baseline is made from verified cases only")
-        baseline_file.parent.mkdir(exist_ok=True)
-        baseline_file.write_text(json.dumps(facts | report, indent=2), encoding="utf-8")
-        print(f"baseline: {baseline_file}")
+        keep_baseline(baseline_file, facts, report)
     return 1 if any(failure.enforced for failure in failures) else 0
 
 

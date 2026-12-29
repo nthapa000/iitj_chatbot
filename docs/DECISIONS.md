@@ -622,3 +622,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Baselines:** one file per search and split. A case passes when recall@10 is 1.
 - **Gate:** recall@10 at least 0.90 and no drop over 2 points, in `gates.yaml`, report only until PR 4.2.
 - **Left open:** 3.2.5 (the first real baseline, and refusing to swap in a worse index) waits for an embedding account and for checked cases.
+
+### D-081 · PR 3.2 · by the agent (after the review)
+- **A needed passage is one gold quote.** Any chunk that holds it counts, so two copies count once. Before, each copy counted as a passage of its own.
+- **A quote no chunk holds is a miss,** not a skipped case: otherwise a worse chunking could raise the score. Cases of replaced or retired documents still leave the run.
+- **Baselines compare the cases both runs have.** No change is reported (and no drop gate) when the embedding or the use of drafts differs; another index is pointed out.
+- **A run cannot become the baseline** with drafts, fake embeddings or an unresolved quote.
+- **Changed test inputs:** the metric and run tests now pass one set of chunks per passage; the expected values are the same.

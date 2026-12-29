@@ -5,7 +5,6 @@ from evals.metrics import mean
 METRICS = ("recall@5", "recall@10", "recall@30", "hit@1", "mrr", "ndcg@10")
 # A slice with fewer cases swings too much to be trusted (EVALS section 5).
 SMALL_SLICE = 30
-# A case passes when everything it needs is in the top ten.
 PASS_METRIC = "recall@10"
 
 
@@ -21,21 +20,52 @@ def summarize(rows: list[dict]) -> dict[str, dict]:
     }
 
 
-# Which cases passed, to tell later which of them flipped.
-def passed(rows: list[dict]) -> dict[str, bool]:
-    return {row["case_id"]: row[PASS_METRIC] == 1.0 for row in rows}
+# The metrics of each case, kept so a later run can be compared on the cases both have.
+def scores(rows: list[dict]) -> dict[str, dict[str, float]]:
+    return {row["case_id"]: {metric: row[metric] for metric in METRICS} for row in rows}
 
 
-# The change of the overall metrics, and the cases that now pass or fail differently.
-def compare(baseline: dict, rows: list[dict]) -> dict:
-    now, before = summarize(rows)["all"], baseline["summary"]["all"]
-    found, was = passed(rows), baseline["found"]
-    shared = sorted(found.keys() & was.keys())
-    return {
-        "delta": {metric: round(now[metric] - before[metric], 4) for metric in METRICS},
-        "flipped_to_pass": [case for case in shared if found[case] and not was[case]],
-        "flipped_to_fail": [case for case in shared if was[case] and not found[case]],
+# Why a change against this baseline would mean nothing, or None.
+def incomparable(baseline: dict, facts: dict) -> str | None:
+    for key in ("embedding", "drafts"):
+        if baseline.get(key) != facts[key]:
+            return f"{key} differs: {baseline.get(key)} in the baseline, {facts[key]} now"
+    return None
+
+
+# The change on the cases both runs have, the flips, and what was added or removed.
+def against(baseline: dict, facts: dict, rows: list[dict]) -> dict:
+    now, before = scores(rows), baseline["scores"]
+    shared = sorted(now.keys() & before.keys())
+    reason = incomparable(baseline, facts) or (None if shared else "no case is in both runs")
+    if reason:
+        return {"refused": reason}
+    then = {m: mean(before[case][m] for case in shared) for m in METRICS}
+    delta = {m: round(mean(now[case][m] for case in shared) - then[m], 4) for m in METRICS}
+    # A case passes when everything it needs is in the top ten.
+    passes = {case: now[case][PASS_METRIC] == 1.0 for case in shared}
+    passed = {case: before[case][PASS_METRIC] == 1.0 for case in shared}
+    changes = {
+        "delta": delta,
+        "flipped_to_pass": [case for case in shared if passes[case] and not passed[case]],
+        "flipped_to_fail": [case for case in shared if passed[case] and not passes[case]],
+        "added": sorted(now.keys() - before.keys()),
+        "removed": sorted(before.keys() - now.keys()),
     }
+    if baseline.get("index") != facts["index"]:
+        changes["warning"] = f"another index: {baseline.get('index')} then, {facts['index']} now"
+    return changes
+
+
+# Why this run must not become the baseline, or None.
+def refusal(facts: dict) -> str | None:
+    if facts["drafts"]:
+        return "a baseline is made from verified cases only"
+    if facts["embedding"].startswith("fake:"):
+        return "fake embeddings measure nothing: no baseline from them"
+    if facts["unresolved"]:
+        return f"{facts['unresolved']} quotes are unresolved: fix them (make golden-check db=1)"
+    return None
 
 
 # The report a person reads.
