@@ -671,3 +671,4 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The office contacts moved** to `backend/app/generation/contacts.yaml`: `data/` is not deployed.
 - **The web app lists the sources** under an answer already (ahead of 6.2), or the citations would point at nothing.
 - **Test changes:** the tests of the stub stream are replaced by tests of the real flow.
+- **After the review:** a table row is always in its passage, and a table is sent once per question. The language of the message wins over the one the web app sends, which only settles an English question. Time limits: 5 s to reach the database (a sleeping Neon one has to wake) and 12 s for search and rerank together. No statement timeout as a startup option, because pooled Neon connections refuse those.

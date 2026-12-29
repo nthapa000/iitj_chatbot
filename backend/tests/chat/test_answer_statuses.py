@@ -120,3 +120,21 @@ def test_a_greeting_is_answered_without_searching(ask, found, remembered: Rememb
 
     assert final["status"] == "answered" and final["citations"] == [] and text
     assert asked == [] and remembered.stored == []
+
+
+# The web client always sends its own language; what the student wrote comes first.
+def test_a_hindi_question_is_answered_in_hindi(ask, found, replies) -> None:
+    model = replies("NOT_FOUND")
+
+    text, _, _ = ask("हॉस्टल की फीस कितनी है?", lang="en")
+
+    assert "Reply in: Hindi" in model.calls[-1][1].content
+    assert "आधिकारिक" in text
+
+
+def test_the_chosen_language_is_used_for_an_english_question(ask, found, replies) -> None:
+    model = replies("You need 75% [1].")
+
+    ask(QUESTION, lang="hi")
+
+    assert "Reply in: Hindi" in model.calls[-1][1].content

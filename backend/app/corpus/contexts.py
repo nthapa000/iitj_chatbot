@@ -36,7 +36,8 @@ class Context:
     covers: frozenset[UUID]
 
 
-# A table row is read as its whole table; a clause with the others under its heading, in order.
+# A table row is read with the first piece of its table; a clause with the others under its
+# heading, in order.
 def group_of(found: RowMapping, members: dict[UUID, RowMapping]) -> list[RowMapping]:
     parent = members.get(found["parent_id"])
     if parent is None:
@@ -50,13 +51,25 @@ def group_of(found: RowMapping, members: dict[UUID, RowMapping]) -> list[RowMapp
     return group
 
 
-# The passage with its group when that fits the budget, else on its own.
-def build(found: RowMapping, members: dict[UUID, RowMapping], max_tokens: int) -> Context:
-    group = group_of(found, members)
+# The words of a passage with its group. A long table is cut into pieces and a row's parent is the
+# first of them, so the row itself always goes in.
+def words_of(found: RowMapping, group: list[RowMapping]) -> str:
+    words = [member["text"] for member in group] or [found["text"]]
+    if group and found["kind"] == "table_row":
+        words = [found["text"], *words]
+    header = found["context_header"]
+    return "\n".join([header, *words] if header else words)
+
+
+# The passage with its group when that fits the budget, else on its own. A table already sent is
+# not sent again.
+def build(
+    found: RowMapping, members: dict[UUID, RowMapping], max_tokens: int, sent: set[UUID]
+) -> Context:
+    seen_table = found["kind"] == "table_row" and found["parent_id"] in sent
+    group = [] if seen_table else group_of(found, members)
     if sum(member["tokens"] or 0 for member in group) > max_tokens:
         group = []
-    words = "\n".join(member["text"] for member in group) if group else found["text"]
-    header = found["context_header"]
     covers = {found["chunk_id"], *(member["chunk_id"] for member in group)}
     return Context(
         found["chunk_id"],
@@ -65,18 +78,25 @@ def build(found: RowMapping, members: dict[UUID, RowMapping], max_tokens: int) -
         found["page"] or 1,
         found["published"],
         found["source_url"] or "",
-        f"{header}\n{words}" if header else words,
+        words_of(found, group),
         frozenset(covers),
     )
 
 
-# The passages of these chunks that may still be shown, keyed by the chunk asked for.
+# The passages of these chunks that may still be shown, in the order asked. A chunk whose words an
+# earlier passage holds is left out.
 async def get_contexts(
     engine: AsyncEngine, chunk_ids: list[UUID], max_tokens: int
-) -> dict[UUID, Context]:
+) -> list[Context]:
     async with engine.connect() as connection:
-        found = (await connection.execute(text(FOUND), {"ids": chunk_ids})).mappings().all()
-        parents = [row["parent_id"] for row in found if row["parent_id"]]
+        rows = (await connection.execute(text(FOUND), {"ids": chunk_ids})).mappings()
+        found = {row["chunk_id"]: row for row in rows}
+        parents = [row["parent_id"] for row in found.values() if row["parent_id"]]
         rows = await connection.execute(text(GROUPS), {"ids": parents})
         members = {row["chunk_id"]: row for row in rows.mappings()}
-    return {row["chunk_id"]: build(row, members, max_tokens) for row in found}
+    passages, sent = [], set()
+    for chunk_id in chunk_ids:
+        if chunk_id in found and chunk_id not in sent:
+            passages.append(build(found[chunk_id], members, max_tokens, sent))
+            sent |= passages[-1].covers
+    return passages

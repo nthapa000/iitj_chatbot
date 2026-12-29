@@ -1,5 +1,6 @@
 """A question asked over HTTP and answered from a real database (PR 5.2.2), with fake models."""
 
+import asyncio
 import json
 from uuid import uuid4
 
@@ -110,3 +111,17 @@ async def test_an_unreachable_database_gives_the_error_envelope(monkeypatch) -> 
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "UPSTREAM_UNAVAILABLE"
     await engine.dispose()
+
+
+async def test_a_search_that_hangs_gives_the_error_envelope(engine, monkeypatch) -> None:
+    async def hangs(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(pipeline, "search", hangs)
+    monkeypatch.setattr(pipeline, "SEARCH_TIMEOUT_SECONDS", 0.1)
+
+    transport = ASGITransport(app=create_app(), raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post("/v1/chat", json={"message": "hostel laundry"})
+
+    assert response.status_code == 503

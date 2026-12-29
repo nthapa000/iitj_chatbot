@@ -23,7 +23,7 @@ SOURCE = SourceEntry(
     seeds=["fees"],
     authority_default=1,
 )
-FIRST, SECOND, THIRD, TABLE, ROW = (UUID(int=number) for number in range(1, 6))
+FIRST, SECOND, THIRD, TABLE, ROW, LATE_ROW = (UUID(int=number) for number in range(1, 7))
 
 
 def chunk(chunk_id: UUID, words: str, **fields) -> Chunk:
@@ -40,6 +40,8 @@ def document() -> list[Chunk]:
         chunk(THIRD, "three", prev_id=SECOND, **group),
         chunk(TABLE, "whole table", kind="table", section_path=["Fees"]),
         chunk(ROW, "one row", kind="table_row", parent_id=TABLE, section_path=["Fees"]),
+        # A row of a later piece of a long table: its parent is the first piece.
+        chunk(LATE_ROW, "row 75", kind="table_row", parent_id=TABLE, section_path=["Fees"]),
     ]
 
 
@@ -54,7 +56,7 @@ async def version(engine) -> str:
 
 
 async def test_a_clause_comes_with_the_others_of_its_heading(engine, version):
-    found = (await get_contexts(engine, [SECOND], max_tokens=1200))[SECOND]
+    found = (await get_contexts(engine, [SECOND], max_tokens=1200))[0]
 
     assert found.text == "Rules.\none\ntwo\nthree"
     assert found.covers == {FIRST, SECOND, THIRD}
@@ -64,20 +66,40 @@ async def test_a_clause_comes_with_the_others_of_its_heading(engine, version):
 
 
 async def test_a_group_over_the_budget_leaves_the_passage_alone(engine, version):
-    found = (await get_contexts(engine, [SECOND], max_tokens=250))[SECOND]
+    found = (await get_contexts(engine, [SECOND], max_tokens=250))[0]
 
     assert found.text == "Rules.\ntwo" and found.covers == {SECOND}
 
 
 async def test_a_table_row_comes_as_its_table(engine, version):
-    found = (await get_contexts(engine, [ROW], max_tokens=1200))[ROW]
+    found = (await get_contexts(engine, [ROW], max_tokens=1200))[0]
 
-    assert found.text == "Rules.\nwhole table" and found.covers == {ROW, TABLE}
+    assert found.text == "Rules.\none row\nwhole table" and found.covers == {ROW, TABLE}
 
 
 async def test_an_unknown_or_retired_passage_is_not_handed_out(engine, version):
-    assert await get_contexts(engine, [UUID(int=99)], max_tokens=1200) == {}
+    assert await get_contexts(engine, [UUID(int=99)], max_tokens=1200) == []
     async with engine.begin() as connection:
         await connection.execute(text("update document_versions set status = 'retired'"))
 
-    assert await get_contexts(engine, [FIRST], max_tokens=1200) == {}
+    assert await get_contexts(engine, [FIRST], max_tokens=1200) == []
+
+
+# The row that matched must be in the text, even when its table starts in another chunk.
+async def test_a_row_is_read_even_when_the_table_piece_above_it_lacks_it(engine, version):
+    (found,) = await get_contexts(engine, [LATE_ROW], max_tokens=1200)
+
+    assert found.text == "Rules.\nrow 75\nwhole table"
+
+
+async def test_a_table_is_sent_once(engine, version):
+    first, second = await get_contexts(engine, [ROW, LATE_ROW, TABLE], max_tokens=1200)
+
+    assert first.text == "Rules.\none row\nwhole table"
+    assert second.text == "Rules.\nrow 75"
+
+
+async def test_a_passage_already_read_is_not_repeated(engine, version):
+    found = await get_contexts(engine, [SECOND, FIRST, THIRD], max_tokens=1200)
+
+    assert [passage.chunk_id for passage in found] == [SECOND]

@@ -4,6 +4,7 @@
 response; `finish` writes the answer while the stream is open.
 """
 
+import asyncio
 import logging
 import re
 import secrets
@@ -23,6 +24,8 @@ from app.understanding.public import Understood, understand
 
 ERP_LINK = "https://erp.iitj.ac.in"
 CONTEXT_MAX_TOKENS = 1200  # DESIGN section 13, small to big
+# Embedding, search and rerank together; each model call has its own shorter limit.
+SEARCH_TIMEOUT_SECONDS = 12
 # The shape of the ids issued here: long enough that nobody can guess another student's.
 SERVER_ID = re.compile(r"c_[A-Za-z0-9_-]{32}")
 LANGUAGES = {"en": "English", "hi": "Hindi", "hi-Latn": "Hinglish"}
@@ -78,24 +81,16 @@ def not_found(understood: Understood, lang: str) -> Reply:
     return Reply("not_found", say("not_found", lang, contact=contact), office=office)
 
 
-# Drop a passage whose words an earlier one already holds.
-def distinct(passages: list[Context]) -> list[Context]:
-    kept, covered = [], set()
-    for passage in passages:
-        if passage.chunk_id not in covered:
-            kept.append(passage)
-            covered |= passage.covers
-    return kept
-
-
 # Search, rerank and read around the best passages. No passages means not found.
 async def find_passages(question: str, cohort: Cohort) -> tuple[list[Context], RuleSet | None]:
     engine, settings = get_engine(), Settings()
     try:
-        found = await search(engine, question, cohort, settings.embed_model)
-        chosen = await rerank(engine, question, found.hits, settings)
-        ids = [item.hit.chunk_id for item in chosen.passages]
-        contexts = await get_contexts(engine, ids, CONTEXT_MAX_TOKENS) if ids else {}
+        # A stalled database must not hold the student: a TimeoutError is an OSError, below.
+        async with asyncio.timeout(SEARCH_TIMEOUT_SECONDS):
+            found = await search(engine, question, cohort, settings.embed_model)
+            chosen = await rerank(engine, question, found.hits, settings)
+            ids = [item.hit.chunk_id for item in chosen.passages]
+            contexts = await get_contexts(engine, ids, CONTEXT_MAX_TOKENS) if ids else []
     except (ProgrammingError, RulesNotLoadedError) as error:
         # A database without the tables or the rules holds nothing that could be quoted.
         log.error("search index not ready", extra={"error_type": type(error).__name__})
@@ -104,7 +99,7 @@ async def find_passages(question: str, cohort: Cohort) -> tuple[list[Context], R
         log.error("database unreachable", extra={"error_type": type(error).__name__})
         message = "The documents cannot be searched just now. Please try again in a moment."
         raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, message) from error
-    return distinct([contexts[i] for i in ids if i in contexts]), found.rules
+    return contexts, found.rules
 
 
 # The id the client gave when it is one of ours, else a new one.
@@ -121,7 +116,8 @@ async def prepare(
     conversation = conversation_of(conversation_id)
     memory = await load(conversation)
     understood = await understand(message, memory.turns, memory.summary, cohort)
-    lang = lang or understood.lang
+    # What the student wrote decides; the language of the screen settles an English question.
+    lang = understood.lang if understood.lang != "en" else lang or "en"
     summary = "" if understood.new_topic else memory.summary
     if understood.new_topic:
         await keep_summary(conversation, "")
@@ -155,6 +151,7 @@ async def finish(prepared: Prepared) -> Reply:
         return prepared.reply
     written = await write_answer(prepared.messages, len(prepared.passages), prepared.lang)
     if written.status == "not_found":
+        log.info("content gap", extra={"reason": "model", "passages": len(prepared.passages)})
         return not_found(prepared.understood, prepared.lang)
     citations = [citation(n, prepared.passages[n - 1]) for n in written.cited]
     return Reply(written.status, written.text, citations)
