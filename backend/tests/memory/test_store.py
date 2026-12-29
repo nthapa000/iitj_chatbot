@@ -1,0 +1,115 @@
+"""The chat memory: last four exchanges and a rolling summary (PR 5.1.4)."""
+
+import pytest
+from redis.exceptions import ConnectionError as RedisDown
+
+from app.llm_gateway import gateway
+from app.memory.public import Memory, Turn, append, load
+
+
+class FakeRedis:
+    """The few commands the memory uses; CI has no Redis."""
+
+    def __init__(self) -> None:
+        self.data: dict = {}
+        self.ttl: dict = {}
+
+    async def rpush(self, key, value):
+        self.data.setdefault(key, []).append(value)
+
+    async def ltrim(self, key, start, end):
+        self.data[key] = self.data[key][start:]
+
+    async def lrange(self, key, start, end):
+        return list(self.data.get(key, []))
+
+    async def incr(self, key):
+        self.data[key] = int(self.data.get(key, 0)) + 1
+        return self.data[key]
+
+    async def get(self, key):
+        return self.data.get(key)
+
+    async def set(self, key, value, ex=None):
+        self.data[key], self.ttl[key] = value, ex
+
+    async def expire(self, key, seconds):
+        self.ttl[key] = seconds
+
+
+@pytest.fixture
+def redis(monkeypatch) -> FakeRedis:
+    fake = FakeRedis()
+    monkeypatch.setattr("app.memory.store.get_redis", lambda: fake)
+    return fake
+
+
+def summaries(*texts: str):
+    provider = gateway.get_provider("fake")
+    provider.replies = list(texts)
+    return provider
+
+
+async def test_only_the_last_four_exchanges_are_kept_for_two_hours(redis) -> None:
+    summaries("They asked about fees.")
+    for number in range(1, 7):
+        await append("c_1", f"question {number}", f"answer {number}")
+
+    memory = await load("c_1")
+
+    assert [turn.question for turn in memory.turns] == [f"question {n}" for n in range(3, 7)]
+    assert set(redis.ttl.values()) == {7200}
+
+
+async def test_every_fourth_exchange_updates_the_summary(redis) -> None:
+    provider = summaries("first summary", "second summary")
+    for number in range(1, 9):
+        await append("c_1", f"question {number}", f"answer {number}")
+
+    assert (await load("c_1")).summary == "second summary"
+    assert len(provider.calls) == 2
+    assert "first summary" in provider.calls[-1][-1].content
+
+
+async def test_personal_data_is_masked_before_it_is_stored(redis) -> None:
+    await append("c_1", "my roll number is B21CS999", "call 9876543210")
+
+    stored = str(redis.data)
+
+    assert "B21CS999" not in stored and "9876543210" not in stored
+
+
+async def test_an_unknown_conversation_has_no_memory(redis) -> None:
+    assert await load("c_nobody") == Memory([], "")
+
+
+async def test_a_dead_model_keeps_the_old_summary(redis, monkeypatch) -> None:
+    summaries("kept")
+    for number in range(1, 5):
+        await append("c_1", f"question {number}", "answer")
+    monkeypatch.setenv("LLM_PROVIDER", "down")
+    gateway.get_settings.cache_clear()
+    for number in range(5, 9):
+        await append("c_1", f"question {number}", "answer")
+
+    assert (await load("c_1")).summary == "kept"
+
+
+# The chat must go on without its memory.
+async def test_redis_being_down_means_no_memory_and_no_error(monkeypatch) -> None:
+    def down():
+        class Down(FakeRedis):
+            async def lrange(self, *args):
+                raise RedisDown("down")
+
+            async def rpush(self, *args):
+                raise RedisDown("down")
+
+        return Down()
+
+    monkeypatch.setattr("app.memory.store.get_redis", down)
+
+    await append("c_1", "question", "answer")
+
+    assert await load("c_1") == Memory([], "")
+    assert Turn("q", "a").answer == "a"
