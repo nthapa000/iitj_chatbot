@@ -203,3 +203,14 @@ def test_a_success_ends_the_run_of_failures() -> None:
         now[0] += 40.0
 
     assert breaker.allows()
+
+
+# The judge has its own provider setting, so that it can differ from the model it judges.
+async def test_the_judge_uses_its_own_provider_and_no_fallback(providers, monkeypatch) -> None:
+    providers(DownProvider(), FakeProvider(["from the spare"]))
+    monkeypatch.setitem(gateway.PROVIDERS, "judge", lambda: FakeProvider(["verdict"]))
+    monkeypatch.setenv("EVAL_JUDGE_PROVIDER", "judge")
+
+    reply = await complete(MESSAGES, tier="judge")
+
+    assert (reply.text, reply.model) == ("verdict", "fake-judge")

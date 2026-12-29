@@ -1,0 +1,110 @@
+"""A second model reads each answer: its claims, and whether each citation carries its sentence.
+
+The judge must quote what it relies on, and code checks that the quote stands in the passage
+(EVALS section 7).
+"""
+
+import re
+from dataclasses import dataclass
+
+from pydantic import BaseModel
+
+from app.llm_gateway.public import ChatMessage, load_prompt, parse
+from app.shared.public import AppError, ErrorCode
+
+CITED = re.compile(r"\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
+# A stop before a capital or a Hindi letter, or a new line.
+SENTENCE_END = re.compile(r"(?<=[.!?।])\s+(?=[A-Z\u0900-\u097F])|\n+")
+
+
+class Claim(BaseModel):
+    claim: str
+    supported: bool
+    evidence: str = ""
+
+
+class Claims(BaseModel):
+    claims: list[Claim]
+
+
+class Support(BaseModel):
+    supported: bool
+    evidence: str = ""
+
+
+@dataclass(frozen=True)
+class Judged:
+    claims: list[Claim]
+    citations: list[tuple[int, bool]]  # passage number, whether it carries its sentence
+
+    @property
+    def faithfulness(self) -> float:
+        supported = sum(claim.supported for claim in self.claims)
+        return supported / len(self.claims) if self.claims else 1.0
+
+    @property
+    def fully_supported(self) -> bool:
+        return all(claim.supported for claim in self.claims)
+
+
+# Each sentence with each passage it cites, the markers taken out.
+def sentences_cited(answer: str) -> list[tuple[str, int]]:
+    found = []
+    for sentence in SENTENCE_END.split(answer):
+        numbers = [int(n) for group in CITED.findall(sentence) for n in group.split(",")]
+        words = re.sub(r"\s+([.!?।])", r"\1", " ".join(CITED.sub(" ", sentence).split()))
+        found += [(words, number) for number in numbers]
+    return found
+
+
+def plain(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+# "Supported" counts only with a quote that is really there.
+def backed(supported: bool, evidence: str, passages: list[str]) -> bool:
+    quote = plain(evidence).strip(" .\"'")
+    return supported and bool(quote) and any(quote in plain(passage) for passage in passages)
+
+
+# One judge prompt, rendered and read as its schema.
+async def ask(name: str, schema: type[BaseModel], **inputs: str):
+    prompt = load_prompt("judge", name, 1)
+    result = await parse(
+        [ChatMessage(role="user", content=prompt.render(**inputs))],
+        schema,
+        tier=prompt.tier,
+        prompt_name=name,
+        prompt_version="v1",
+    )
+    if result.value is None:  # no JSON of the schema, after a retry
+        raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, "The judge gave no usable reply.")
+    return result.value
+
+
+async def judge_claims(answer: str, passages: list[str]) -> list[Claim]:
+    numbered = "\n\n".join(f"[{n}] {text}" for n, text in enumerate(passages, 1))
+    found = await ask("faithfulness", Claims, passages=numbered, answer=answer)
+    return [
+        claim.model_copy(update={"supported": backed(claim.supported, claim.evidence, passages)})
+        for claim in found.claims
+    ]
+
+
+async def judge_citation(sentence: str, passage: str) -> bool:
+    found = await ask("citation", Support, passage=passage, sentence=sentence)
+    return backed(found.supported, found.evidence, [passage])
+
+
+# None when the judge gave nothing usable: the case is then reported as unjudged.
+async def judge_answer(answer: str, passages: list[str]) -> Judged | None:
+    try:
+        claims = await judge_claims(answer, passages)
+        citations = [
+            (number, await judge_citation(sentence, passages[number - 1]))
+            for sentence, number in sentences_cited(answer)
+            if 1 <= number <= len(passages)
+        ]
+    except AppError:
+        return None
+    return Judged(claims, citations)

@@ -127,6 +127,9 @@ def get_fallback_provider(name: str) -> Provider:
 # LLM_FALLBACK_PROVIDER, means there is no fallback.
 def chat_routes(tier: Tier) -> list[tuple[str, Provider, str]]:
     settings = get_settings()
+    # The judge has its own service and never a fallback, so that one run has one judge.
+    if tier == "judge":
+        return [("judge", get_provider(settings.eval_judge_provider), model_for(tier))]
     routes = [("main", get_provider(settings.llm_provider), model_for(tier))]
     spare = settings.llm_fallback_provider
     if spare and spare != "fake":
@@ -164,7 +167,7 @@ async def attempt(
     breaker_of(role, model).record(True)
     await charge(provider, usage)
     ms = elapsed_ms(started)
-    outcome = "ok" if role == "main" else "fallback"
+    outcome = "fallback" if role == "fallback" else "ok"
     log_call(**called, usage=usage, ms=ms, outcome=outcome)
     return Completion(
         text=text,
