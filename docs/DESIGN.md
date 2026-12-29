@@ -403,7 +403,7 @@ Use a model only in these places; plain code everywhere else.
 | Answer length | <= 120 words | p55 | deck default |
 | Rate limits | user 20/min and 300/day; guest 5/min and 300/day per IP; `LLM_USER_DAILY_TOKENS` a day for a signed-in student | p48; the guest day limit is D-092 | deck default |
 | List lookups | 10 an hour and 30 a day for a student or a guest's address; 100 a day for everyone behind one address together | our choice, D-096 | check the address limit against the campus network before launch |
-| Latency budget (p95) | gateway 20 ms, cache 15, rewrite 300, embed 20, search 30, rerank 120, prompt 5, LLM TTFT 600; total ~1.1 s | p20 | **re-set in PR 7.2** for API calls |
+| Latency budget (p95), our own part, one question alone | cache key and lookup 80 ms; meaning search and word search 220 ms each, side by side; passages 50 ms; check and framing 20 ms | measured in PR 7.2 on a laptop, `docs/evidence/load-test.md` | embed, rerank, rewrite and model times are **not measured** (no keys) |
 | Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
 | Circuit breaker | open at 50% failures in 30 s, of at least 4 calls, or after 5 failures in a row; half-open after 30 s; one per chat role (main, fallback) and model | p77 | D-087 |
 
@@ -422,7 +422,8 @@ Use a model only in these places; plain code everywhere else.
 
 ## 15. Resilience
 - Timeouts and breaker values in §13. Retries only on idempotent calls.
-- **Degradation ladder (p76):** 0 normal; 1 skip query rewrite on first turns; 2 rerank 15 instead of 30 and shorter answers; 3 fallback LLM and prefer cached answers; 4 search-only (top sources, no generated text). Chosen from health signals or forced with `ops:degrade_level` (falls back to `DEGRADE_LEVEL`). **Never:** answer without retrieval, or skip the number and date check.
+- **Degradation ladder (p76, D-098):** 0 normal; 1 a first question is searched as typed (no rewrite); 2 also 15 candidates to rerank instead of 30, and the model is asked for under 60 words; 3 also the fallback model is asked before the main one; 4 search-only (top sources, no generated text, no chat model call). Cached answers are served at every level. **Never:** answer without retrieval, or skip the number and date check.
+- **Which level:** `ops:degrade_level` in Redis when set (0 to 4, so 0 also turns the automatic choice off). Else the higher of `DEGRADE_LEVEL` and what the shared signals say: 2 once 80% of the day's model budget is spent, 3 while the main answer model's breaker is open, 4 once the budget is spent. The level is logged with each answer; answers made at level 2 or above are not cached.
 - Failure modes and runbooks: `docs/OPERATIONS.md` §6.
 
 ## 16. Security (p78)

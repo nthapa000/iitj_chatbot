@@ -24,7 +24,8 @@
 - PR 6.3 (branch `p6/6.3-chat-ui`): 6.3.1 to 6.3.5 built (D-094): sign-in and profile with consent, cited answers with their passages, clarify and not-found states, feedback, history, browser tests in CI. Merged (#32), live check passed.
 - PR 6.4 (branch `p6/6.4-source-viewer`): citations open the official page at the cited place; 50 citations checked (D-095). Merged (#33), live check passed.
 - PR 6.5 (branch `p6/6.5-list-lookup`): 6.5.1 to 6.5.4 built (D-096, ADR 0006): a number on a published shortlist is found by exact match, without a model. Migration 0014; after it, `python scripts/load_lists.py` fills the table where the documents are. Merged (#34), live check passed.
-- PR 7.1 (branch `p7/7.1-caches`): exact, semantic (off until E9) and retrieval caches, keyed by the index state (D-097). Migration 0015. `make prewarm` for deadline days.
+- PR 7.1 (branch `p7/7.1-caches`): exact, semantic (off until E9) and retrieval caches, keyed by the index state (D-097). Migration 0015. `make prewarm` for deadline days. Merged (#35), live check passed.
+- PR 7.2 (branch `p7/7.2-load`): stage timings, a load test (Postgres is the bottleneck), the degradation ladder and `make spend` (D-098).
 - For the owner, to switch sign-in on: a Google OAuth client (DEPLOYMENT §4 step 10), Neon migrated to 0011, a `JWT_SECRET` of at least 32 characters. Decide before launch whether the guest limit (5 a minute per address) is enough for a campus behind one address, and name a grievance contact for the consent notice.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
@@ -78,6 +79,7 @@
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #32 merge) | 4fc9f8f | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/history` 200; `/v1/suggestions` 200; `/v1/chat` ends `not_found`; the new screen is served. Previous good deployment: PR #31 merge (`685db10`). |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #33 merge) | d68c80e | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/v1/chat` ends `not_found`. Previous good deployment: PR #32 merge (`4fc9f8f`). |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #34 merge) | 78bf190 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; a rules question ends `not_found`; a list lookup says the lists cannot be checked (Neon not migrated). Previous good deployment: PR #33 merge (`d68c80e`). |
+| 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #35 merge) | afddace | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `POST /v1/chat` ends `not_found`. Migration 0015 not run there, so nothing is cached. Previous good deployment: `78bf190` |
 
 ## Decisions
 See `docs/DECISIONS.md`.

@@ -783,3 +783,14 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **DESIGN §21 Q2 is taken as read:** the four caches are exact, semantic, retrieval and the provider's prefix cache.
 - **Pre-warm asks the season's suggested questions,** or a file of them; there is no list of the "top 200" until real questions have been logged.
 
+### D-098 · PR 7.2 · by the agent (latency, load, degradation; plan mode skipped on the owner's standing instruction)
+- **The load test ran on a laptop with fake models,** not on a preview deployment: the production database has no index, and loading the hosting service needs the owner's say-so. A real-model run for first-token time costs money and waits for keys and an OK.
+- **The latency budget holds only our own stages.** Model, embedding and rerank times stay unmeasured. NFR2 is at risk, because the first words are shown only after the whole answer is checked.
+- **Finding: Postgres is the bottleneck** (`docs/evidence/load-test.md`). Nothing is tuned in this PR.
+- **Automatic levels come from two signals every instance shares:** the day's model spend and the main model's breaker (per instance). Latency and queue depth are not used: one serverless instance cannot see them.
+- **"Shorter answers" is one line added to the question's facts,** not a lower token limit, which would cut answers mid-sentence. It applies only at level 2 and above and has no eval yet (no real model).
+- **Answers made at level 2 or above are not cached,** nor are searches over fewer candidates.
+- **An eval always runs at level 0.**
+- **Locust is in its own dependency group `load`,** so CI does not install it.
+- **The spend forecast is today's budget counter at this day's pace;** cost per answer comes from the message log and counts the answering call only.
+
