@@ -660,3 +660,14 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 ### D-085 · PR 5.1.5 · by the agent (multi-turn golden drafts)
 - **20 follow-up cases are drafts**, written from the indexed documents; they count only after the owner checks them (`make label`).
 - **The retrieval suite skips cases with earlier turns.** It searches the typed question only, so a follow-up would always score low. The answer suite (PR 5.4) runs them through the rewrite.
+
+### D-086 · PR 5.2a · by the agent (answers end to end)
+- **PR 5.2 is split:** 5.2a is the prompt, the orchestrator and the citations (5.2.1 to 5.2.3); 5.2b the fallback provider, budgets and message log (5.2.4, 5.2.5). The answer eval suite moves to PR 5.4.
+- **The answer is complete before any of it is sent** (check, then stream the words). DESIGN 8.2 says a withheld answer streams nothing risky, which token-by-token output from the model cannot keep. The first word now waits for the whole reply; PR 7.2 measures it.
+- **Shown only with a real citation.** No `[n]`, or a number that names no passage, gives `could_not_verify` with the sources. The number and date check is PR 5.3, so `verified` stays false.
+- **No model is a 200 with the sources**, not a 503. A database that was never loaded (no tables or no rules) answers `not_found`; one that cannot be reached is a 503.
+- **The request may carry the cohort** (`cohort?`), so that a tapped clarify answer and guests work before sign-in (6.1).
+- **Only conversation ids of the server's own shape are kept**, so nobody can use a short one that another student might also use.
+- **The office contacts moved** to `backend/app/generation/contacts.yaml`: `data/` is not deployed.
+- **The web app lists the sources** under an answer already (ahead of 6.2), or the citations would point at nothing.
+- **Test changes:** the tests of the stub stream are replaced by tests of the real flow.

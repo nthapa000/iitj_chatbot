@@ -114,3 +114,22 @@ describe("chatReducer with a sources event", () => {
     expect(after).toEqual(before);
   });
 });
+
+describe("sources", () => {
+  it("keeps the citations of the final event under the answer", () => {
+    const cited = {
+      n: 1,
+      chunk_id: "c",
+      title: "PG Regulations",
+      page: 14,
+      section: null,
+      published: null,
+      official_url: "https://iitj.ac.in/r.pdf",
+    };
+    const state = run(
+      { type: "sent", id: "1", text: "hi" },
+      { type: "event", event: { type: "final", data: { ...final, citations: [cited] } } },
+    );
+    expect(state.messages[1].citations).toEqual([cited]);
+  });
+});

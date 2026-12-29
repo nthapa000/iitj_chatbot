@@ -13,7 +13,7 @@ const citation = z.object({
   title: z.string(),
   page: z.number(),
   section: z.string().nullable().optional(),
-  published: z.string(),
+  published: z.string().nullable(), // not every document is dated
   official_url: z.string(),
 });
 
@@ -35,7 +35,7 @@ export const sourcesEvent = z.object({
       chunk_id: z.string(),
       title: z.string(),
       page: z.number(),
-      published: z.string(),
+      published: z.string().nullable(),
     }),
   ),
 });

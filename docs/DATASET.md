@@ -34,7 +34,7 @@
   authority_default: 1
   enabled: true
 ```
-**Contacts:** `data/sources/contacts.yaml` maps topics to office names and public office emails, for the NOT_FOUND card (p17). Only office addresses published on the website.
+**Contacts:** `backend/app/generation/contacts.yaml` maps topics to office names and public office emails, for the NOT_FOUND card (p17). Only office addresses published on the website.
 
 ## 3. Inventory (p23, to be replaced by measured counts)
 | # | Family | Format | Est. size | Changes | Authority | Cohort tags | Measured (PR 2.6) |
@@ -144,7 +144,7 @@ The exam the system must pass. Schema, categories, building, splits and gates ar
 ## 12. Data in this repo
 | Path | What | In Git |
 |---|---|---|
-| `data/sources/` | `sources.yaml`, `contacts.yaml`, exclusion patterns | yes |
+| `data/sources/` | `sources.yaml`, exclusion patterns, rule register | yes |
 | `data/golden/` | golden cases, one JSONL file per category | yes |
 | `data/fixtures/` | small public excerpts and recorded HTTP responses for tests, with a source README | yes (small) |
 | `data/raw/`, `data/blob/`, `data/out/` | local crawl output and local object store | no (`.gitignore`) |
