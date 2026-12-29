@@ -1,7 +1,8 @@
 """Run the golden set through retrieval and report recall, MRR and nDCG per slice.
 
-make eval s=retrieval split=dev                      meaning search against the baseline
-make eval s=retrieval split=dev search=sparse        keyword search
+make eval s=retrieval split=dev                      what students get: the two joined (hybrid)
+make eval s=retrieval split=dev search=dense         meaning search only (or search=sparse)
+make eval s=retrieval split=dev filters=off          without the cohort filters
 make eval s=retrieval split=dev drafts=1             also unverified cases (plumbing only)
 make eval-baseline s=retrieval                       keep this run as the baseline
 """
@@ -17,26 +18,42 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import Settings
 from app.llm_gateway.public import embed
-from app.retrieval.public import live_build, search_dense, search_sparse
+from app.retrieval.public import (
+    Cohort,
+    live_build,
+    search,
+    search_dense,
+    search_sparse,
+    student_where,
+)
 from evals.dataset import GOLDEN_DIR, load_cases
 from evals.gates import Failure, check, load_gates
 from evals.report import against, markdown, refusal, scores, summarize
 from evals.runner import Search, pick, run
+from evals.schema import Cohort as StudentCase
 from evals.spans import resolve
 
 EVALS_DIR = Path(__file__).resolve().parents[1] / "evals"
 TOP = 30  # what the reranker will see (DESIGN section 13)
 
 
-# The search to measure, as a function of the question alone.
-def searcher(engine: AsyncEngine, kind: str, model: str) -> Search:
-    async def search(question: str):
+# The search to measure, as a function of the question and who asks it.
+def searcher(engine: AsyncEngine, kind: str, model: str, filtered: bool = True) -> Search:
+    async def measured(question: str, student: StudentCase | None):
+        cohort = Cohort(**student.model_dump()) if student and filtered else None
+        if kind == "hybrid":
+            found = await search(engine, question, cohort, model, TOP)
+            # Keyword results must never be reported as hybrid ones.
+            if found.degraded:
+                sys.exit("the embedding service did not answer: no hybrid run")
+            return [hit.chunk_id for hit in found.hits]
+        where = await student_where(engine, cohort)
         if kind == "sparse":
-            return [hit.chunk_id for hit in await search_sparse(engine, question, TOP)]
+            return [hit.chunk_id for hit in await search_sparse(engine, question, TOP, where)]
         (vector,) = await embed([question])
-        return [hit.chunk_id for hit in await search_dense(engine, vector, model, TOP)]
+        return [hit.chunk_id for hit in await search_dense(engine, vector, model, TOP, where)]
 
-    return search
+    return measured
 
 
 # Run the cases of the split and return the facts of the run and its rows.
@@ -49,8 +66,8 @@ async def evaluate(arguments: argparse.Namespace) -> tuple[dict, list[dict]]:
     try:
         chosen = pick(cases, arguments.split, arguments.drafts)
         found = await resolve(engine, chosen)
-        search = searcher(engine, arguments.search, settings.embed_model)
-        rows = await run(chosen, found.gold, search)
+        measured = searcher(engine, arguments.search, settings.embed_model, arguments.filters)
+        rows = await run(chosen, found.gold, measured)
         facts = {"split": arguments.split, "index": await live_build(engine)}
     finally:
         await engine.dispose()
@@ -58,6 +75,7 @@ async def evaluate(arguments: argparse.Namespace) -> tuple[dict, list[dict]]:
     if arguments.search == "sparse":
         model = "none (keyword search)"
     facts |= {"search": arguments.search, "embedding": model, "drafts": arguments.drafts}
+    facts |= {"filters": arguments.filters}
     facts |= {"cases": len(rows), "unresolved": len(found.unresolved)}
     return facts | {"expired": len(found.expired)}, rows
 
@@ -129,7 +147,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--suite", choices=["retrieval"], default="retrieval")
     parser.add_argument("--split", choices=["dev", "test"], default="dev")
-    parser.add_argument("--search", choices=["dense", "sparse"], default="dense")
+    parser.add_argument("--search", choices=["hybrid", "dense", "sparse"], default="hybrid")
+    parser.add_argument("--no-filters", dest="filters", action="store_false")
     parser.add_argument("--drafts", action="store_true")
     parser.add_argument("--allow-test", action="store_true")
     parser.add_argument("--baseline", action="store_true")

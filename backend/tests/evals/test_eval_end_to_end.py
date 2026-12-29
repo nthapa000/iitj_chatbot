@@ -8,10 +8,12 @@ from sqlalchemy import text
 from app.corpus.public import (
     Chunk,
     FetchedFile,
+    RegisterEntry,
     SourceEntry,
     record_clean,
     record_fetch,
     replace_chunks,
+    save_rule_register,
     upsert_sources,
 )
 from evals.runner import run
@@ -34,6 +36,12 @@ async def test_a_case_is_resolved_searched_and_scored(engine) -> None:
     async with engine.begin() as connection:
         await connection.execute(text("truncate index_versions cascade"))
     await upsert_sources(engine, [SOURCE])
+    # The case is asked by an MTech student, so the search looks their regulation up.
+    rule = RegisterEntry(
+        id="pg", title="PG rules", doc_type="regulation", sha256="a" * 64, programs=["MTech"],
+        quotes=["For students"], source="https://iitj.ac.in/x",
+    )  # fmt: skip
+    await save_rule_register(engine, [rule])
     url = "https://iitj.ac.in/fees.pdf"
     file = FetchedFile(url, "fees", "fee", "f".ljust(64, "0"), "raw/fees", *[None] * 3)
     version_id = (await record_fetch(engine, SOURCE, file)).version_id
@@ -44,6 +52,6 @@ async def test_a_case_is_resolved_searched_and_scored(engine) -> None:
     asked = GoldenCase(**case(gold_spans=[{"version_id": version_id, "quote": passage}]))
     found = await resolve(engine, [asked])
 
-    for kind in ("dense", "sparse"):
+    for kind in ("dense", "sparse", "hybrid"):
         (row,) = await run([asked], found.gold, searcher(engine, kind, "fake-embed"))
         assert row["recall@5"] == 1.0 and row["mrr"] == 1.0

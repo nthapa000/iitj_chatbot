@@ -36,20 +36,21 @@ def test_cases_of_one_split_are_picked_and_drafts_only_on_request() -> None:
 async def test_each_case_is_searched_and_scored() -> None:
     asked = []
 
-    async def search(question: str):
-        asked.append(question)
+    async def search(question: str, student):
+        asked.append((question, student and student.program))
         return [uuid4(), GOLD]
 
-    rows = await run([golden(1)], {"fees-0001": [{GOLD}]}, search)
+    student = {"program": "MTech", "joined": 202507}
+    rows = await run([golden(1, cohort=student)], {"fees-0001": [{GOLD}]}, search)
 
-    assert asked == ["Q1?"]
+    assert asked == [("Q1?", "MTech")]
     assert rows[0]["recall@5"] == 1.0 and rows[0]["mrr"] == 0.5 and rows[0]["hit@1"] == 0.0
     assert rows[0]["retrieved"][1] == str(GOLD)
 
 
 # A case without a gold passage (no_answer, personal) has nothing to retrieve.
 async def test_a_case_without_gold_chunks_is_left_out() -> None:
-    async def search(question: str):
+    async def search(question: str, student):
         return []
 
     assert await run([golden(1)], {}, search) == []
@@ -70,6 +71,7 @@ FACTS = {
     "search": "dense",
     "embedding": "openai_compat: bge-m3",
     "drafts": False,
+    "filters": True,
     "unresolved": 0,
 }
 
@@ -120,6 +122,7 @@ def test_only_a_real_and_complete_run_can_become_the_baseline() -> None:
     assert "verified" in refusal(FACTS | {"drafts": True})
     assert "fake" in refusal(FACTS | {"embedding": "fake: fake-embed"})
     assert "unresolved" in refusal(FACTS | {"unresolved": 2})
+    assert "filters" in refusal(FACTS | {"filters": False})
     keyword = {"search": "sparse", "embedding": "none (keyword search)"}
     assert refusal(FACTS | keyword) is None
 
