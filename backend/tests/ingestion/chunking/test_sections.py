@@ -1,0 +1,103 @@
+"""Tests for finding the sections of a document; each case is a shape found in the real files."""
+
+from ingestion.chunking.sections import sections_of
+from ingestion.parser.tree import Block, DocumentTree
+
+
+# A tree from short notation: "# text" is a heading (level 2, as the OCR gives), else a paragraph.
+def tree(*lines: str, method: str = "mineru", pages: dict[int, int] | None = None) -> DocumentTree:
+    blocks = []
+    for index, line in enumerate(lines):
+        is_heading = line.startswith("# ")
+        text = line.removeprefix("# ")
+        page = (pages or {}).get(index, 1)
+        level = 2 if is_heading else None
+        kind = "heading" if is_heading else "para"
+        blocks.append(Block(type=kind, level=level, text=text, page=page))
+    return DocumentTree(blocks=blocks, method=method, quality=1.0)
+
+
+# Each section as its path and its text.
+def outline(*lines: str, **options) -> list[tuple[list[str], str]]:
+    found = sections_of(tree(*lines, **options))
+    return [(s.path, " / ".join(block.text for block in s.blocks)) for s in found]
+
+
+def test_the_number_of_a_heading_gives_its_depth_not_its_level():
+    lines = ["# 6 Evaluation", "# 6.2 Grades", "g", "# 6.3 Attendance", "a", "# 7 Fees", "f"]
+    assert outline(*lines) == [
+        (["6 Evaluation", "6.2 Grades"], "g"),
+        (["6 Evaluation", "6.3 Attendance"], "a"),
+        (["7 Fees"], "f"),
+    ]
+
+
+def test_a_paragraph_that_starts_with_a_clause_number_opens_a_section():
+    lines = ["# 12 Credits", "# 12.4 MTech", "m", "12.5 Academic Credit Requirements for M.Sc."]
+    assert outline(*lines)[-1] == (
+        ["12 Credits", "12.5 Academic Credit Requirements for M.Sc."],
+        "12.5 Academic Credit Requirements for M.Sc.",
+    )
+
+
+def test_a_date_is_no_clause_number():
+    lines = ["# 17 Leave", "l", "17.3.2021 was the date of the meeting."]
+    assert outline(*lines) == [(["17 Leave"], "l / 17.3.2021 was the date of the meeting.")]
+
+
+def test_a_single_number_that_goes_back_is_an_item_of_the_list():
+    lines = [
+        "# 16 Award",
+        "# 16.4 Steps",
+        "s",
+        "# 4. Successful presentation",
+        "# 16.5 Degree",
+        "d",
+    ]
+    assert outline(*lines) == [
+        (["16 Award", "16.4 Steps"], "s / 4. Successful presentation"),
+        (["16 Award", "16.5 Degree"], "d"),
+    ]
+
+
+def test_a_part_or_schedule_lets_the_numbers_start_again():
+    lines = ["# 9 Staff", "s", "# SCHEDULE B", "# 1 Meetings", "m"]
+    assert outline(*lines)[-1] == (["SCHEDULE B", "1 Meetings"], "m")
+
+
+def test_the_part_for_undergraduates_stays_in_the_path():
+    lines = ["# A. REGULATIONS FOR UNDERGRADUATE PROGRAMMES", "# 15 Leave", "u"]
+    assert outline(*lines) == [(["A. REGULATIONS FOR UNDERGRADUATE PROGRAMMES", "15 Leave"], "u")]
+
+
+def test_or_between_two_alternatives_does_not_cut_the_clause():
+    lines = ["# 14.2 Support", "a. CGPA of 8", "# OR", "b. have qualified GATE"]
+    assert outline(*lines) == [(["14.2 Support"], "a. CGPA of 8 / OR / b. have qualified GATE")]
+
+
+def test_a_heading_with_no_number_stays_under_the_last_numbered_one():
+    lines = ["# 5 Courses", "# Electives", "e", "# Labs", "l", "# 6 Fees", "f"]
+    assert outline(*lines) == [
+        (["5 Courses", "Electives"], "e"),
+        (["5 Courses", "Labs"], "l"),
+        (["6 Fees"], "f"),
+    ]
+
+
+def test_web_pages_keep_their_own_levels():
+    assert outline("# Fees", "# Hostel", "h", method="html") == [(["Hostel"], "h")]
+
+
+def test_the_list_of_contents_is_left_out():
+    contents = " ".join(f"{n}.1 Something {n}" for n in range(1, 12))
+    assert outline("# Contents", contents, "# 1 Aim", "a") == [(["1 Aim"], "a")]
+
+
+# The pages after the list often hold the rules that the letter is about.
+def test_the_list_of_receivers_is_left_out_up_to_the_end_of_its_page():
+    lines = ["No. 5", "Subject: Rules", "The rules are attached.", "Copy to:", "1. Director"]
+    found = outline(*lines, "Annexure", "1. Leave", pages={5: 2, 6: 2})
+    assert found == [
+        ([], "No. 5 / Subject: Rules / The rules are attached."),
+        (["Annexure"], "1. Leave"),
+    ]
