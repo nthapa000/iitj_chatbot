@@ -75,3 +75,12 @@ async def test_passages_come_with_their_document_and_header(engine, version):
     assert list(found) == [FIRST]
     assert found[FIRST][1] == "Rules. Section 6.\none"
     assert version.startswith(found[FIRST][0])
+
+
+# Search filters on the status copied into the index, which can lag behind a retire.
+async def test_a_retired_passage_is_not_handed_out(engine, version):
+    await replace_chunks(engine, version, [chunk(FIRST, "one")])
+    async with engine.begin() as connection:
+        await connection.execute(text("update document_versions set status = 'retired'"))
+
+    assert await get_passages(engine, [FIRST]) == {}

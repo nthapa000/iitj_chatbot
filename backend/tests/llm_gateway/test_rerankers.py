@@ -4,6 +4,7 @@ The reply shapes come from the vendors' pages where those give one. They are con
 first real call (D-083).
 """
 
+import asyncio
 import json
 import logging
 
@@ -94,9 +95,16 @@ async def test_jina_scores_come_back_in_passage_order(server, monkeypatch) -> No
         httpx.Response(200, json={"success": False, "result": None}),
         httpx.Response(200, text="<html>busy</html>"),
         httpx.Response(500),
+        # Numbers that would upset the sorting or the threshold, or cannot be read at all.
+        '{"response": [{"id": 0, "score": NaN}, {"id": 1, "score": 0.9}, {"id": 2, "score": 0}]}',
+        '{"response": [{"id": 0, "score": 1e999}, {"id": 1, "score": 0.9}, {"id": 2, "score": 0}]}',
+        f'{{"response": [{{"id": 0, "score": {10**400}}}, {{"id": 1, "score": 0.9}}]}}',
+        "[" * 200_000,
     ],
 )
 async def test_a_reply_that_does_not_fit_counts_as_unavailable(server, cloudflare, reply) -> None:
+    if isinstance(reply, str):
+        reply = httpx.Response(200, text=reply)
     server.post(CLOUDFLARE).mock(return_value=reply)
 
     with pytest.raises(AppError) as error:
@@ -136,4 +144,38 @@ async def test_a_missing_address_is_a_configuration_error(monkeypatch) -> None:
     use(monkeypatch, "jina", "", "a-model")
 
     with pytest.raises(ValueError, match="RERANK_BASE_URL"):
+        await rerank("hostel fee", PASSAGES)
+
+
+# The limit is for the whole call, not for each step of it (DESIGN section 13).
+async def test_the_whole_call_has_one_time_limit(server, cloudflare, monkeypatch) -> None:
+    async def trickle(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(1)
+        return cloudflare_reply((0, 0.5), (1, 0.4), (2, 0.3))
+
+    monkeypatch.setattr("app.llm_gateway.rerankers.RERANK_TIMEOUT_SECONDS", 0.05)
+    server.post(CLOUDFLARE).mock(side_effect=trickle)
+
+    with pytest.raises(AppError):
+        await rerank("hostel fee", PASSAGES)
+
+
+# A wrong key and a slow vendor need different fixes, so the log tells them apart.
+async def test_a_refused_key_is_logged_as_an_error_with_its_status(
+    server, cloudflare, caplog
+) -> None:
+    server.post(CLOUDFLARE).mock(return_value=httpx.Response(401))
+
+    with pytest.raises(AppError):
+        await rerank("hostel fee", PASSAGES)
+
+    (record,) = [r for r in caplog.records if r.message == "rerank call failed"]
+    assert record.levelno == logging.ERROR and record.status == 401
+    assert record.error == "HTTPStatusError" and "cf.test" not in record.getMessage()
+
+
+async def test_a_broken_address_falls_back_too(monkeypatch) -> None:
+    use(monkeypatch, "jina", "https://jina.test:port/v1", "a-model")
+
+    with pytest.raises(AppError):
         await rerank("hostel fee", PASSAGES)
