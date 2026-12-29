@@ -25,11 +25,33 @@ ROLL_SHAPE = (
     r"(?:(?:UG|PG|यूजी|पीजी|;?wth|ihth)(?:\s?20[01]\d{6}|20[01]\d{5}|20[01]\d\s\d{5})"
     r"|[a-z]{1,2}\d{2}[a-z]{2,4}\d{3,5}|J[01]\d{4})"
 )
-ROLL_NO = re.compile(rf"(?<![a-z0-9]){ROLL_SHAPE}(?![a-z0-9])", re.IGNORECASE)
-# 2025010100123 (also with the serial number of its row in front), IITJJ25MTechCS_102 and
-# IITJ/RA/PhD/CS/101, from the admission portals.
+# Words between two numbers are no codes: "b26 to 100", "999 on 12 March".
+SHORT_WORD = r"(?:to|and|or|of|is|on|in|at|no|for|the|my)(?![a-z])"
+# A student may type the parts of a roll number apart: "m25 csa 019".
+SPACED_ROLL = (  # short words are no department: "b26 to 100" is a range
+    rf"(?:b|m|p|ph)[123]\d(?![ -]?{SHORT_WORD})"
+    r"(?:[ -][a-z]{2,4}[ -]?|[a-z]{2,4}[ -])\d{3,5}"
+)
+ROLL_NO = re.compile(rf"(?<![a-z0-9])(?:{ROLL_SHAPE}|{SPACED_ROLL})(?![a-z0-9])", re.IGNORECASE)
+# The portals also write IITJ_SoLA_25_MSc_CS_7, IITJ-Ph.D. SoLA - 7 and IITJ RL PhD CS 7: after
+# IITJ comes a year and a letter, or the name of a programme, and the number ends in digits. A
+# space counts only before digits or a code, so that the words after a number stay. Every
+# repeat is atomic: a long text must not hang the worker.
+IITJ_NO = (
+    r"\bIITJ(?:J?(?=\d{2}_?[a-z])|[\s_/.-]{0,2}+"
+    r"(?=(?:RL|RA|VS|SoLA|Ph\.?\s?D\.?[\s_-]{0,3}SoLA)(?![a-z])))"
+    r"(?:(?>\s?[_/.,-]{1,2}\s?|(?<=[a-z.])\s(?=\d|(?:PhD|Ph\.D|SoLA)\b"
+    rf"|(?!{SHORT_WORD})[a-z]{{2,5}}[\s_/.-]{{0,3}}\d))?+(?>[a-z]{{1,12}}+|\d{{1,5}}+))"
+    r"{1,10}(?<=\d)(?![a-z0-9])"
+)
+# 2025010100123 (also with the serial number of its row in front, or written in groups),
+# 25-999-2025010100, 25S99999999 and the forms above, from the admission portals.
 APPLICATION_NO = re.compile(
     r"(?<!\d)(?:20\d{11}|\d{1,2}202\d{10})(?!\d)"
+    r"|(?<!\d)20[2-9]\d(?:[ -]\d{4}[ -]?\d{5}|\d{4}[ -]\d{5}|[ -]\d{9})(?!\d)"
+    r"|(?<![\d-])\d{2}-\d{3}-\d{10}(?!\d)"
+    r"|(?<![a-z0-9])\d{2}[a-z]\d{8}(?!\d)"
+    rf"|{IITJ_NO}"
     r"|\bIITJ[A-Z]{0,2}\d{2}(?:MSc|MTech|PhD|MS|MBA)[A-Z]{0,6}_?\d{2,6}\b"
     r"|\bIITJ[/-]R[AL](?:[/-][\w.]{1,8}){1,4}[/-]\d{1,5}\b",
     re.IGNORECASE,
@@ -55,6 +77,14 @@ def mask(text: str, allowed_emails: Collection[str] = (), keep_phones: bool = Fa
     text = AADHAAR.sub(_replace_aadhaar, text)
     text = APPLICATION_NO.sub("[APPLICATION_NO]", text)
     return ROLL_NO.sub("[ROLL_NO]", text)
+
+
+# The roll and application numbers in a text, as written: what `mask` would hide of them.
+def person_numbers(text: str) -> list[str]:
+    text = EMAIL.sub(" ", text)
+    found = [match.group(0) for match in APPLICATION_NO.finditer(text)]
+    rest = APPLICATION_NO.sub(" ", text)
+    return found + [match.group(0) for match in ROLL_NO.finditer(rest)]
 
 
 # An address of the institute that is not a student's own.
