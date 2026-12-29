@@ -11,7 +11,7 @@ import re
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.chat.pipeline import Prepared, Reply, conversation_of, reply_language
-from app.corpus.public import Listing, find_listed, number_key
+from app.corpus.public import Listing, find_listed, lists_loaded, number_key
 from app.generation.public import say
 from app.guardrails.public import guard_input
 from app.retrieval.public import Cohort
@@ -20,18 +20,28 @@ from app.understanding.public import Understood, lang_of
 
 SIGNAL = "list_lookup"
 TIMEOUT_SECONDS = 3  # the Postgres limit of DESIGN section 13
-# A message with a number is a lookup when it speaks of a list, or says nothing else.
-LOOKUP_WORDS = re.compile(
-    r"\b(list(s|ed)?|short[\s-]?list\w*|select\w*|results?|merit|wait[\s-]?list\w*|waiting"
-    r"|qualified)\b|चयन|सूची|परिणाम",
-    re.IGNORECASE,
+# A message with a number is a lookup when nearly all its other words are about finding it on
+# a list. Words that speak of a list or of being chosen:
+LIST_WORDS = frozenset(
+    "list lists listed shortlist shortlisted shortlisting selected selection result results "
+    "merit waitlist waitlisted waiting qualified interview called naam "
+    "चयन चयनित सूची परिणाम शॉर्टलिस्ट शॉर्टलिस्टेड इंटरव्यू नाम".split()
 )
-# Words that only introduce a number.
+# Words that only introduce a number, or make a yes or no question of it.
 FILLER = frozenset(
-    "my is the a number no roll application appl id check please pls this for here it "
-    "mera meri hai नंबर संख्या मेरा है".split()
+    "a an the is am are was i me my it its this that there here in on of for to or not if "
+    "did do does has have had been get got see tell check please pls kindly sir madam maam hi "
+    "hello dear number no roll application appl id status short wait ph d phd mtech msc tech "
+    "sc btech admission program programme semester wf pt pto "
+    "mera meri mere main hai hain kya ka ki ke mein me aaya aya hua hui gaya "
+    "मेरा मेरी है हैं क्या का की के में नंबर संख्या रोल आवेदन अनुक्रमांक क्रमांक आईडी हुआ हुई आया "
+    "कृपया".split()
 )
-PLACEHOLDER = re.compile(r"\[[A-Z_]+\]|\([A-Za-z]{1,4}\)")
+# Someone who asks how, when or why wants an explanation, not a lookup.
+ASKS_MORE = frozenset("how when where why kaise kab kahan kyon kyun कैसे कब कहाँ कहां क्यों".split())
+MAX_OTHER_WORDS = 2  # a department, a programme
+WORD = re.compile(r"[0-9a-z\u0900-\u0963\u0966-\u097f]+")  # Hindi vowel signs are no breaks
+PLACEHOLDER = re.compile(r"\[[A-Z_]+\]")
 
 log = logging.getLogger("askiitj.chat")
 
@@ -42,16 +52,24 @@ def numbers_to_look_up(message: str) -> list[str]:
     keys = list(dict.fromkeys(number_key(number) for number in person_numbers(message)))
     if guarded.signal or not keys:  # a student in trouble comes first
         return []
-    rest = re.split(r"[\s,.?!:;=-]+", PLACEHOLDER.sub(" ", guarded.text).lower())
-    only_a_number = all(word in FILLER for word in rest if word)
-    return keys if only_a_number or LOOKUP_WORDS.search(message) else []
+    return keys if _asks_for_a_list(PLACEHOLDER.sub(" ", guarded.text).lower()) else []
+
+
+# Whether the words around a number ask to find it, and for nothing else.
+def _asks_for_a_list(rest: str) -> bool:
+    words = WORD.findall(rest)
+    others = [word for word in words if word not in FILLER and word not in LIST_WORDS]
+    if ASKS_MORE.intersection(words) or len(others) > MAX_OTHER_WORDS:
+        return False
+    return not others or bool(LIST_WORDS.intersection(words))
 
 
 # The lists that hold the number; None when they cannot be read just now.
 async def find_on_lists(key: str) -> list[Listing] | None:
     try:
         async with asyncio.timeout(TIMEOUT_SECONDS):
-            return await find_listed(get_engine(), key)
+            found = await find_listed(get_engine(), key)
+            return found if found or await lists_loaded(get_engine()) else None
     except (SQLAlchemyError, OSError) as error:
         log.error("lists unreadable", extra={"error_type": type(error).__name__})
         return None

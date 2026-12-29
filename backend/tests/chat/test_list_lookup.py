@@ -136,3 +136,58 @@ def test_too_many_lookups_are_refused(client, lists, no_model, monkeypatch):
     assert [reply.status_code for reply in codes] == [200, 200, 429]
     assert codes[2].json()["error"]["code"] == "RATE_LIMITED"
     assert int(codes[2].headers["Retry-After"]) > 0
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        f"am I called for interview {NUMBER}",
+        f"status of {NUMBER}",
+        f"did {NUMBER} get in?",
+        f"is {NUMBER} there",
+        f"sir, my application no is {NUMBER}",
+        f"hi, {NUMBER}",
+        f"#{NUMBER}",
+        f"({NUMBER})",
+        f"Am I shortlisted for the Ph.D. interview in physics? {NUMBER}",
+        f"mera naam aaya hai kya {NUMBER}",
+        f"रोल नंबर {NUMBER}",
+        f"आवेदन संख्या {NUMBER}",
+        f"मेरा रोल नंबर {NUMBER} है",
+        f"क्या {NUMBER} शॉर्टलिस्ट हुआ है",
+        f"{NUMBER} का इंटरव्यू है क्या",
+    ],
+)
+def test_the_ways_students_ask_are_lookups(message: str) -> None:
+    assert lookup.numbers_to_look_up(message) == [number_key(NUMBER)]
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "my roll no is M25CSA999, what courses can I select this semester?",
+        "I am M25CSA999. What is the merit scholarship amount?",
+        "I am M25CSA999, how do I get on the waiting list for hostel?",
+        "I am M25CSA999, how do I check my semester result?",
+        "I am B25CS1999, what is the CGPA needed to be selected for branch change?",
+        "M25CSA999 ka result kab aayega",
+        "M25CSA999 की फीस कब भरनी है",
+        "hostel rules for M25CSA999",
+        "what is the fee, M25CSA999",
+    ],
+)
+def test_a_question_that_only_mentions_a_number_is_not_a_lookup(message: str) -> None:
+    assert lookup.numbers_to_look_up(message) == []
+
+
+async def test_lists_that_were_never_loaded_cannot_be_checked(monkeypatch) -> None:
+    async def nothing(engine, key: str) -> list:
+        return []
+
+    async def empty(engine) -> bool:
+        return False
+
+    monkeypatch.setattr(lookup, "find_listed", nothing)
+    monkeypatch.setattr(lookup, "lists_loaded", empty)
+
+    assert await lookup.find_on_lists("key") is None
