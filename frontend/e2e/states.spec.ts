@@ -67,3 +67,13 @@ test("an answer that failed the check is marked and keeps its sources", async ({
   await expect(page.getByText("Could not verify", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "PG Regulations" })).toBeVisible();
 });
+
+test("the official list in a lookup answer can be opened", async ({ page }) => {
+  const url = "https://iitj.ac.in/notices/shortlist.pdf#page=2";
+  const reply = `This number is on these published lists.\n\n• Shortlist: page 2\n${url}`;
+  await fakeApi(page, { replies: [[reply, final(bare)]] });
+  await page.goto("/");
+  await ask(page, "am I shortlisted? IITJ-RL-Ph.D.-CS-999");
+
+  await expect(page.getByRole("link", { name: url })).toHaveAttribute("href", url);
+});

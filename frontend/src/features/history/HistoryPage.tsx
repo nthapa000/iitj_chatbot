@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useMe } from "../account/account";
 import { Failure } from "../api/Failure";
 import { call } from "../api/http";
+import { AnswerText } from "../chat/AnswerText";
 import { Feedback } from "../chat/Feedback";
 import type { Message as ChatMessage } from "../chat/chatReducer";
 import { Checked } from "../chat/ReplyExtras";
@@ -93,7 +94,7 @@ function OldMessage({ message }: { message: Stored }) {
   };
   return (
     <div className={`bubble bubble-${message.role}`}>
-      {message.text}
+      <AnswerText text={message.text} />
       <Sources sources={sources} />
       {message.role === "assistant" && (
         <>

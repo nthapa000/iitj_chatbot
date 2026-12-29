@@ -44,6 +44,7 @@ body {
   text-align: center;
 }
 .bubble {
+  overflow-wrap: anywhere; /* a long official address must not widen the screen */
   max-width: 85%;
   padding: 0.5rem 0.75rem;
   border-radius: 0.75rem;
