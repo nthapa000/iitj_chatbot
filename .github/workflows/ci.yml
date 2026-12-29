@@ -123,3 +123,43 @@ jobs:
       - run: cd backend && uv sync --frozen && DATABASE_URL="$E2E_DATABASE_URL" uv run alembic upgrade head
       - run: cd frontend && npm ci && npx playwright install --with-deps chromium
       - run: cd frontend && npm run e2e
+
+  # The exam run end to end with fake models and an empty index (PR 9.1.1). It proves the
+  # plumbing and blocks on the gates that need no real model: no unsupported number shown as
+  # verified, no outage, no part of the search left out.
+  eval-smoke:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql+psycopg://askiitj:askiitj@127.0.0.1:5432/askiitj
+      LLM_PROVIDER: fake
+      LLM_FALLBACK_PROVIDER: fake
+      EMBED_PROVIDER: fake
+      RERANK_PROVIDER: fake
+      EVAL_JUDGE_PROVIDER: fake
+      PYTHONPATH: .
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16-trixie
+        env:
+          POSTGRES_USER: askiitj
+          POSTGRES_PASSWORD: askiitj
+          POSTGRES_DB: askiitj
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U askiitj -d askiitj"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: cd backend && uv sync --frozen && uv run alembic upgrade head
+      - run: cd backend && uv run python scripts/load_sources.py
+      # --drafts: no case is verified yet, and nothing is scored against a baseline.
+      - run: cd backend && uv run python scripts/eval.py --suite retrieval --split dev --drafts
+      - run: cd backend && uv run python scripts/eval.py --suite answer --split dev --drafts
+      - run: cd backend && uv run python scripts/eval.py --suite adversarial --split dev --drafts
