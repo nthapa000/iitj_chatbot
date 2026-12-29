@@ -157,7 +157,7 @@ docs/
 | identity | `users`; Redis `rl:*` | `current_user()`, `require_role()`, `check_rate()` | C7 |
 | chat | `conversations`, `messages`, `citations`, `feedback` | HTTP routes only | orchestrator |
 | understanding | none | `understand(history, message, cohort)` | C8 |
-| memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `summary()` | C14 |
+| memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `keep_summary()` | C14 |
 | retrieval | `index_versions`, `index_points` (the search index) | `search(question, cohort)` (resolves the cohort's rules itself), `rerank(query, candidates)`, index reads and writes | C9, C10 |
 | generation | none | `build_prompt()`, `stream_answer()`, `resolve_citations()` | C11 |
 | guardrails | none | `guard_input()`, `verify_answer()` | C12 |
@@ -286,7 +286,7 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 | Key | Value | TTL | Owner |
 |---|---|---|---|
 | `rl:{user or ip}:{window}` | counter | window | identity |
-| `mem:{conversation_id}` | last 4 turns (list) | 2 h | memory |
+| `mem:{conversation_id}` (and `:summary`, `:count`) | last 4 turns (list), their summary, how many there were | 2 h | memory |
 | `cache:exact:{sha256(normalised question, cohort_key, index_version)}` | answer payload | 24 h | cache |
 | `cache:ret:{sha256(standalone, filters, index_version)}` | top 6 chunk ids and scores | 24 h | cache |
 | `tag:{chunk_id}` | set of cache keys citing it | 24 h | cache |
