@@ -34,7 +34,7 @@ def found(monkeypatch):
     def _found(*passages: Context) -> list:
         async def find(question: str, cohort):
             asked.append((question, cohort))
-            return list(passages), None
+            return list(passages), None, False
 
         monkeypatch.setattr(pipeline, "find_passages", find)
         return asked

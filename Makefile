@@ -95,10 +95,11 @@ label:
 	cd backend && PYTHONPATH=. uv run python scripts/label.py $(if $(c),--category $(c)) $(if $(q),--q "$(q)")
 
 # Score retrieval on the golden set: make eval s=retrieval split=dev
-# (search=dense or sparse, filters=off, drafts=1).
+# (search=dense or sparse, filters=off, drafts=1). s=answer or adversarial scores whole answers;
+# paid=1 lets them call hosted models.
 eval:
-	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --split $(or $(split),dev) --search $(or $(search),hybrid) $(if $(drafts),--drafts) $(if $(filter off,$(filters)),--no-filters)
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --split $(or $(split),dev) --search $(or $(search),hybrid) $(if $(drafts),--drafts) $(if $(filter off,$(filters)),--no-filters) $(if $(paid),--paid)
 
 # Keep a run of the verified cases as the baseline (commit it on its own, with a why).
 eval-baseline:
-	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),hybrid) --baseline
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),hybrid) --baseline $(if $(paid),--paid)

@@ -6,7 +6,7 @@ from app.llm_gateway import budget, gateway
 from app.llm_gateway.breaker import Breaker
 from app.llm_gateway.models import ChatMessage
 from app.llm_gateway.providers import DownProvider, FakeProvider
-from app.llm_gateway.public import complete
+from app.llm_gateway.public import complete, keep_spend_apart
 from app.shared.public import AppError, ErrorCode
 
 MESSAGES = [ChatMessage(role="user", content="Minimum attendance?")]
@@ -203,3 +203,24 @@ def test_a_success_ends_the_run_of_failures() -> None:
         now[0] += 40.0
 
     assert breaker.allows()
+
+
+# The judge has its own provider setting, so that it can differ from the model it judges.
+async def test_the_judge_uses_its_own_provider_and_no_fallback(providers, monkeypatch) -> None:
+    providers(DownProvider(), FakeProvider(["from the spare"]))
+    monkeypatch.setitem(gateway.PROVIDERS, "judge", lambda: FakeProvider(["verdict"]))
+    monkeypatch.setenv("EVAL_JUDGE_PROVIDER", "judge")
+
+    reply = await complete(MESSAGES, tier="judge")
+
+    assert (reply.text, reply.model) == ("verdict", "fake-judge")
+
+
+# An eval run spends from its own counter, so it cannot use up the students' day (D-091).
+async def test_spend_can_be_counted_apart(money, monkeypatch) -> None:
+    monkeypatch.setattr(budget, "ledger", budget.ledger)
+    students = budget.day_key()
+
+    keep_spend_apart("eval")
+
+    assert budget.day_key() != students and "eval" in budget.day_key()

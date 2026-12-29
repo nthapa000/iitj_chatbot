@@ -118,3 +118,14 @@ def verify_answer(answer: str, passages: list[str], dated: Iterable[str] = ()) -
     cited = normalise("\n".join(passages)).lower()
     fractions = FRACTIONS.findall(normalise(answer))
     return missing + [phrase for phrase in fractions if phrase.lower() not in cited]
+
+
+# A text without what numbers its parts: citation markers, page pointers and list numbers.
+def without_markers(text: str) -> str:
+    return without_list_markers(POINTERS.sub(" ", normalise(text)))
+
+
+# The dates a text states, however they are written.
+def dates_stated(text: str) -> list[Date]:
+    found, _ = take_dates(MARKDOWN.sub(" ", normalise(text)))
+    return [one.date for one in found]

@@ -707,3 +707,18 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **A flagged chunk is left out of the index** and its id is logged. Notices tell students to "ignore previous instructions" too, so a document is flagged only when the order goes on to say what to reply, or names the prompt.
 - **"Abuse" means a student being abused** (ragging, harassment, threats), not rude words. Distress and abuse get a fixed reply with the student counsellor (`iswc` counselling page), 112 and a national helpline (Tele-MANAS 14416, anti-ragging 1800-180-5522). **The owner should confirm these numbers** before launch.
 - **The words of such a student are not stored:** the log keeps `[not kept]`, the intent and the fixed reply, and the memory keeps nothing.
+
+### D-091 · PR 5.4 · by the agent (answer evaluation)
+- **The suite runs the real answer path** with the dialogue of the case and stores nothing: no log, no memory.
+- **A real model needs `paid=1`.** Without it the run stops and prints the number of cases and a rough price (AGENTS §3d.6).
+- **Scoring:** `blocked` counts as `refused`; `could_not_verify` counts as a refusal; clarify cases are scored apart; faithfulness is the share of judged answers whose claims are all supported by the passages they cite; a "supported" verdict needs a quote that stands in the passage.
+- **Gates:** the answer and adversarial gates are in `gates.yaml`. Only "unsupported amounts or dates" (0) blocks; the others are reported until a baseline exists. A gate may now have a `maximum`, and a metric that was not measured is skipped. The parity gate reads answer correctness; the report lists every metric's gap.
+- **Not done, waits for the owner:** verified golden cases, a judge and chat model key, the 50 labelled claims, the baseline (5.4.5) and growing the golden set to about 300. Growing it before the first 180 drafts are checked would only add unchecked work.
+- **Judge provider:** the judge tier now uses `EVAL_JUDGE_PROVIDER` and has no fallback, so the answer model never judges itself; before, it went to the chat provider.
+- **Changed in review, so that a score cannot read better than the truth:**
+  - An answer the judge failed on, or gave no claims for, counts as unsupported. A quote needs three whole words.
+  - "No model could write" and a search without meaning search or rerank are not results: `outages` and `degraded` must be 0, and an enforced gate on a value that was not measured fails.
+  - Citation markers and list numbers are not facts, a percentage needs its sign or word, and a date must carry the right year. A date trap counts without a year.
+  - An eval spends from its own daily counter (`llm:spend-eval:{date}`), capped by the same limit.
+  - The paid check runs before any suite of `s=all`. The judge is trusted from 50 labels up.
+  - Tests changed: the faked search also says whether it ran degraded, and a new test that expected an unjudged case to leave the judge metrics unmeasured now expects them to count against it.

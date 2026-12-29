@@ -10,10 +10,11 @@ GATES_FILE = Path(__file__).with_name("gates.yaml")
 
 
 class Gate(BaseModel):
-    """The lowest value a metric may have and how far it may fall under the baseline."""
+    """The bounds of a metric and how far it may fall under the baseline."""
 
-    minimum: float
-    max_drop: float
+    minimum: float | None = None
+    maximum: float | None = None  # for metrics where less is better
+    max_drop: float | None = None
     enforced: bool
 
 
@@ -34,14 +35,25 @@ def load_gates() -> dict[str, dict[str, Gate]]:
     }
 
 
-# Every gate these overall values, and their change against the baseline, miss.
+# What a value and its change against the baseline break.
+def missed(metric: str, gate: Gate, value: float, change: float) -> list[str]:
+    messages = []
+    if gate.minimum is not None and value < gate.minimum:
+        messages.append(f"{metric} is {value:.3f}, under {gate.minimum:.2f}")
+    if gate.maximum is not None and value > gate.maximum:
+        messages.append(f"{metric} is {value:.3f}, over {gate.maximum:.2f}")
+    if gate.max_drop is not None and change < -gate.max_drop:
+        messages.append(f"{metric} dropped {-change * 100:.1f} points")
+    return messages
+
+
+# Every gate these overall values miss; what was not measured has not passed.
 def check(gates: dict[str, Gate], now: dict, delta: dict) -> list[Failure]:
     failures = []
     for metric, gate in gates.items():
-        if now[metric] < gate.minimum:
-            message = f"{metric} is {now[metric]:.3f}, under {gate.minimum:.2f}"
-            failures.append(Failure(message, gate.enforced))
-        if delta.get(metric, 0) < -gate.max_drop:
-            message = f"{metric} dropped {-delta[metric] * 100:.1f} points"
-            failures.append(Failure(message, gate.enforced))
+        value = now.get(metric)
+        messages = [f"{metric} was not measured"]
+        if value is not None:
+            messages = missed(metric, gate, value, delta.get(metric, 0))
+        failures += [Failure(message, gate.enforced) for message in messages]
     return failures
