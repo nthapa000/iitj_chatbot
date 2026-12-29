@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.retrieval.builds import open_builds
 from app.retrieval.points import halfvec
 from app.retrieval.sparse import idf, query_terms, sparsevec
 
@@ -43,9 +44,14 @@ class Hit:
     score: float
 
 
-# The points nearest to the question's vector.
-async def search_dense(engine: AsyncEngine, vector: list[float], limit: int) -> list[Hit]:
+# The points nearest to the question's vector, which must come from the model of the live build.
+async def search_dense(
+    engine: AsyncEngine, vector: list[float], embed_model: str, limit: int
+) -> list[Hit]:
     async with engine.begin() as connection:
+        live = (await open_builds(connection)).get("live")
+        if live and live[1] != embed_model:
+            raise ValueError(f"the index was built with {live[1]}, not {embed_model}")
         for setting in TUNE:
             await connection.execute(text(setting))
         values = {"vector": halfvec(vector), "limit": limit}

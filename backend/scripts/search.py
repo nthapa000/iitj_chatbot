@@ -19,11 +19,12 @@ SNIPPET_CHARS = 100
 
 async def main(question: str) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
-    engine = create_async_engine(Settings().database_url.get_secret_value())
+    settings = Settings()
+    engine = create_async_engine(settings.database_url.get_secret_value())
     try:
         (vector,) = await embed([question])
         found = {
-            "by meaning": await search_dense(engine, vector, TOP),
+            "by meaning": await search_dense(engine, vector, settings.embed_model, TOP),
             "by keywords": await search_sparse(engine, question, TOP),
         }
         for name, hits in found.items():

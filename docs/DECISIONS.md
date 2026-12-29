@@ -605,3 +605,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Outages:** the worker waits 60 seconds after a model service did not answer, and a job that died is queued again only after 6 hours.
 - **Fake vectors:** `make reindex` refuses to replace a real index when the model is the fake one, which is what a shell without the `EMBED_*` settings has.
 - **Tests changed:** after a swap the chunk marks are now empty, not moved to the new build.
+
+### D-078 · PR 2.6a · by the agent (fixes from the review of search and database)
+- **Room:** a new rebuild deletes older builds first, because one build is about 230 MB and Neon's free project holds 1 GB (checked on Neon's pricing page, updated 2026-12-23). A check that finds no new facts rewrites no row.
+- **One model per index:** meaning search and rollback refuse a build made with another embedding model than the configured one.
+- **Keyword search:** the small words of a question (English, Hinglish, Hindi) are not searched; passages keep them, so no rebuild is needed to change the list. A doubled Hindi vowel sign is read once and other dashes as "-".
+- **Left as nits:** a comma list of numbers ("5,10,15") can be read as one number.

@@ -150,6 +150,8 @@ Record the result in `docs/STATUS.md` (Deploys).
 | A prompt or model | revert the config or prompt version in a PR; the canary (PR 9.1) should catch it first |
 | A migration | no automatic down-migrations in production: ship a forward fix; expand-only migrations keep old code working |
 
+A new embedding model: give its `EMBED_*` settings to `make reindex` alone, and to the app and the worker only after the swap. Search refuses a question embedded with another model than the live build's, and so does a rollback.
+
 ## 11. Costs and limits
 - Start on free or hobby tiers: Vercel, Neon, Upstash, Langfuse. Read each pricing page when you set it up; limits change.
 - Model APIs cost real money from the first call: set `LLM_DAILY_BUDGET_USD` low, keep `fake` providers in tests, and estimate eval costs first (EVALS §8).

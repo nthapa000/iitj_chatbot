@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.shared.public import today
 
-# Days an old build is kept, so that a swap can be undone.
+# Days an old build is kept, so that a swap can be undone; the next rebuild drops it sooner.
 KEEP_OLD_DAYS = 7
 
 OPEN = """
@@ -70,13 +70,16 @@ async def writable_builds(engine: AsyncEngine, embed_model: str) -> list[str]:
 
 
 # Start a new build, or go on with the one in the making if it uses the same model.
+# The database has room for two builds, so an old one goes before a new one is filled.
 async def start_build(engine: AsyncEngine, embed_model: str) -> str:
     async with engine.begin() as connection:
         await connection.execute(text(LOCK))
         building = (await open_builds(connection)).get("building")
         if building and building[1] == embed_model:
             return building[0]
-        await connection.execute(text("delete from index_versions where status = 'building'"))
+        await connection.execute(
+            text("delete from index_versions where status in ('building', 'old')")
+        )
         return await add_build(connection, "building", embed_model)
 
 
@@ -97,16 +100,19 @@ async def swap_builds(engine: AsyncEngine) -> None:
 
 
 # Undo the last swap: the newest old build answers again. Returns its name.
-async def roll_back(engine: AsyncEngine) -> str:
+async def roll_back(engine: AsyncEngine, embed_model: str) -> str:
     newest = """
-        select index_version from index_versions where status = 'old'
+        select index_version, embed_model from index_versions where status = 'old'
         order by retired_at desc limit 1
     """
     async with engine.begin() as connection:
         await connection.execute(text(LOCK))
-        name = (await connection.execute(text(newest))).scalar_one_or_none()
-        if name is None:
+        old = (await connection.execute(text(newest))).one_or_none()
+        if old is None:
             raise ValueError("there is no old build to go back to")
+        name, model = old
+        if model != embed_model:
+            raise ValueError(f"{name} was built with {model}: set EMBED_MODEL to it first")
         await connection.execute(
             text(
                 "update index_versions set status = 'old', retired_at = now() where status = 'live'"

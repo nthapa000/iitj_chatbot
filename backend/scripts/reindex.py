@@ -20,7 +20,8 @@ async def main(rollback: bool) -> None:
     try:
         if not rollback:
             print(f"embedding with {settings.embed_provider}: {settings.embed_model}")
-        name = await undo(engine) if rollback else await rebuild(engine, settings.embed_model)
+        model = settings.embed_model
+        name = await (undo if rollback else rebuild)(engine, model)
         print(f"live index: {name}")
     finally:
         await engine.dispose()

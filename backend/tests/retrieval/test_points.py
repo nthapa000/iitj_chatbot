@@ -117,3 +117,21 @@ async def test_deleting_a_version_clears_every_build(engine) -> None:
     removed = await delete_versions(engine, ["doc_a-1"])
 
     assert removed == 2 and await count(engine) == 1
+
+
+# A check that finds nothing new must not rewrite the rows: every rewrite takes room.
+async def test_writing_the_same_facts_again_rewrites_no_row(engine) -> None:
+    index, points = await build(engine), [point("hostel fee")]
+    await write_points(engine, index, facts(), points)
+    row = text("select cast(xmin as text) from index_points")
+    async with engine.connect() as connection:
+        before = (await connection.execute(row)).scalar_one()
+
+    unchanged = [point("hostel fee", points[0].chunk_id, dense=False)]  # text already indexed
+    await write_points(engine, index, facts(), unchanged)
+    async with engine.connect() as connection:
+        assert (await connection.execute(row)).scalar_one() == before
+
+    await write_points(engine, index, facts(title="New title"), unchanged)
+    async with engine.connect() as connection:
+        assert (await connection.execute(row)).scalar_one() != before

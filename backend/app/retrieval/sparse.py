@@ -19,7 +19,21 @@ B = 0.75
 # Fixed, so a passage gets the same weights whatever else is in the index.
 AVG_TERMS = 165
 
-DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789", "\u200c\u200d")
+# Hindi digits and the other dashes are read as the plain ones; invisible joiners are dropped.
+PLAIN = str.maketrans("०१२३४५६७८९\u2010\u2011\u2013", "0123456789---", "\u200c\u200d")
+# Text taken from a PDF often repeats a vowel sign or the dot above: "जोोधपुर" is जोधपुर.
+REPEATED_SIGN = re.compile(r"([\u0902\u093e-\u094c])\1+")
+# Words of a question that say nothing and are in most passages (English, Hinglish, Hindi).
+# They stay in the passages; "no", "it" and "may" are left out of this list on purpose.
+STOP_WORDS = frozenset(
+    """a an and are as at be by can could did do does for from how i if in is me my of on or
+    our should that the there these this those to was we were what when where which who will
+    with would you your
+    aur hai hain ka kab kahan kaise ke ki kitna kitne kitni ko kya liye mein mera mere meri mujhe
+    par se
+    और का कब कहाँ कहां कितना कितने कितनी की के कैसे को क्या क्यों था थी थे पर में मेरा मेरी मेरे
+    मुझे लिए से है हैं""".split()
+)
 # "M. Tech", "B Tech", "M-Des", "M.Sc" all name a degree: one token each.
 DEGREE = re.compile(r"\b([mb])\.?[\s-]*(tech|des|sc)\b")
 DOCTORATE = re.compile(r"\bph\.?\s*d\b")
@@ -34,7 +48,8 @@ TOKEN = re.compile(r"\d+(?:[.\-/:]\d+)+|(?:[^\W_]|[ऀ-ॣॱ-ॿ])+")
 
 # The tokens of a text, in order.
 def tokenize(text: str) -> list[str]:
-    text = unicodedata.normalize("NFKC", text).casefold().translate(DEVANAGARI_DIGITS)
+    text = unicodedata.normalize("NFKC", text).casefold().translate(PLAIN)
+    text = REPEATED_SIGN.sub(r"\1", text)
     text = DOCTORATE.sub("phd", DEGREE.sub(r"\1\2", text))
     text = THOUSANDS.sub("", SHORT_FORM.sub(r"\1", text))
     return TOKEN.findall(text)
@@ -54,9 +69,10 @@ def passage_weights(text: str) -> dict[int, float]:
     return {term: tf * (K1 + 1) / (tf + norm) for term, tf in counts.items()}
 
 
-# The distinct terms of a question.
+# The distinct terms of a question, without the words that would match almost everything.
 def query_terms(text: str) -> list[int]:
-    return list(dict.fromkeys(term_id(token) for token in tokenize(text)))
+    words = (token for token in tokenize(text) if token not in STOP_WORDS)
+    return list(dict.fromkeys(term_id(token) for token in words))
 
 
 # How much a term says: more the fewer of the `total` passages hold it (never negative).

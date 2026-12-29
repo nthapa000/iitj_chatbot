@@ -275,7 +275,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 
 ### 9.2 Search index (pgvector in Neon, D-072, ADR 0005)
 Owned by `retrieval`; ingestion writes it through `retrieval.public`.
-- `index_versions`: `index_version` PK, `status` (`building`, `live`, `old`), `embed_model`, `created_at`, `retired_at`. At most one `live` and one `building`. A rebuild fills a new one and swaps the statuses in one transaction (blue-green, p44); the old one is kept 7 days.
+- `index_versions`: `index_version` PK, `status` (`building`, `live`, `old`), `embed_model`, `created_at`, `retired_at`. At most one `live` and one `building`. A rebuild fills a new one and swaps the statuses in one transaction (blue-green, p44); the old one is kept 7 days, or until the next rebuild starts (the free plan holds two builds).
 - `index_points`, one row per chunk and build, PK (`index_version`, `chunk_id`): `dense` `halfvec(1024)` (cosine, HNSW), `sparse` `sparsevec` (BM25 term weights, token hashed to a dimension), `terms` `integer[]` (GIN, to find candidates and count document frequencies), `input_sha` (of the embedded text), and the facts copied from the version: `version_id`, `doc_id`, `doc_type`, `authority`, `status`, `lang`, `programs`, `mode`, `enrolled_from`, `enrolled_to`, `published`, `kind`, `section_path`, `page`, `title`.
 - IDF is computed at query time from the points of the live build, so no statistics table can go stale.
 - The index holds only chunks of indexable versions (D-071); it can always be rebuilt from `chunks`.

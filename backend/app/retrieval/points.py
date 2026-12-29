@@ -26,7 +26,10 @@ UPSERT = (
 REFRESH = (
     "update index_points set "
     + ", ".join(f"{name} = :{name}" for name in FACTS)
-    + " where index_version = :index_version and chunk_id = :chunk_id"
+    + " where index_version = :index_version and chunk_id = :chunk_id and ("
+    # a row whose facts are the same is left alone: every rewrite takes room on the free plan
+    + " or ".join(f"{name} is distinct from :{name}" for name in FACTS)
+    + ")"
 )
 DELETE_VANISHED = """
     delete from index_points

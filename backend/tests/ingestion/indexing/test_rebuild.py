@@ -73,7 +73,7 @@ async def test_undo_brings_the_old_index_back_and_forgets_the_marks(engine, corp
     old = await live_build(engine)
     await rebuild(engine, "fake-embed")
 
-    assert await undo(engine) == old
+    assert await undo(engine, "fake-embed") == old
 
     assert await live_build(engine) == old
     assert await rows(engine, "select distinct index_version from chunks") == [(None,)]

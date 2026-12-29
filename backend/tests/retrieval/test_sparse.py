@@ -93,3 +93,24 @@ def test_weights_are_written_as_a_sparse_vector() -> None:
 # A rare word says more than a common one, and no word counts against a passage.
 def test_rare_words_weigh_more() -> None:
     assert idf(1000, 1) > idf(1000, 500) > idf(1000, 1000) > 0
+
+
+def test_a_dash_between_numbers_is_the_same_however_it_is_written() -> None:
+    assert tokenize("2024\u201325") == tokenize("2024\u201125") == ["2024-25"]
+
+
+# Text taken from a PDF often repeats a Hindi vowel sign or the dot above.
+def test_a_doubled_hindi_sign_is_read_once() -> None:
+    assert tokenize("जोोधपुर संंस्थान") == tokenize("जोधपुर संस्थान")
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["what is the hostel fee for me", "hostel ka fee kitna hai", "hostel में fee कितना है"],
+)
+def test_the_small_words_of_a_question_are_not_searched(question) -> None:
+    assert query_terms(question) == query_terms("hostel fee")
+
+
+def test_words_that_look_small_but_matter_are_searched() -> None:
+    assert len(query_terms("no dues IT May")) == 4

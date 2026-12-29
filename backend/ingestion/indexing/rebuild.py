@@ -57,7 +57,7 @@ async def rebuild(engine: AsyncEngine, embed_model: str) -> str:
 
 
 # Go back to the build before the last swap; the next housekeeping run re-checks every chunk.
-async def undo(engine: AsyncEngine) -> str:
-    name = await roll_back(engine)
+async def undo(engine: AsyncEngine, embed_model: str) -> str:
+    name = await roll_back(engine, embed_model)
     await forget_index_marks(engine)
     return name

@@ -2,6 +2,8 @@
 
 from uuid import uuid4
 
+import pytest
+
 from app.retrieval.public import (
     Point,
     VersionFacts,
@@ -30,7 +32,7 @@ async def test_dense_search_returns_the_nearest_first(engine) -> None:
     near = await add(engine, index, "v1", "hostel fee", 1)
     await add(engine, index, "v2", "library fine", 2)
 
-    hits = await search_dense(engine, axis(1), limit=2)
+    hits = await search_dense(engine, axis(1), "fake-embed", limit=2)
 
     assert [hit.chunk_id for hit in hits][0] == near
     assert hits[0].version_id == "v1" and hits[0].score > hits[1].score
@@ -59,12 +61,20 @@ async def test_a_hindi_question_finds_a_hindi_passage(engine) -> None:
 
 # Only the live build answers, and an empty index or question gives nothing.
 async def test_only_the_live_build_is_searched(engine) -> None:
-    assert await search_dense(engine, axis(1), limit=5) == []
+    assert await search_dense(engine, axis(1), "fake-embed", limit=5) == []
     assert await search_sparse(engine, "fee", limit=5) == []
     await writable_builds(engine, "fake-embed")
     new = await start_build(engine, "fake-embed")
     await add(engine, new, "v1", "hostel fee", 1)
 
-    assert await search_dense(engine, axis(1), limit=5) == []
+    assert await search_dense(engine, axis(1), "fake-embed", limit=5) == []
     assert await search_sparse(engine, "fee", limit=5) == []
     assert await search_sparse(engine, "?!", limit=5) == []
+
+
+# A question vector of one model says nothing about the vectors of another.
+async def test_a_question_of_another_model_is_refused(engine) -> None:
+    await writable_builds(engine, "fake-embed")
+
+    with pytest.raises(ValueError, match="fake-embed"):
+        await search_dense(engine, axis(1), "other-model", limit=5)

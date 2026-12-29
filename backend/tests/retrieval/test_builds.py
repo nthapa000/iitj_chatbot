@@ -66,7 +66,7 @@ async def test_rolling_back_brings_the_old_index_back(engine) -> None:
     new = await start_build(engine, "fake-embed")
     await swap_builds(engine)
 
-    assert await roll_back(engine) == old
+    assert await roll_back(engine, "fake-embed") == old
 
     assert await statuses(engine) == {old: "live", new: "old"}
 
@@ -77,7 +77,7 @@ async def test_there_is_nothing_to_swap_without_a_new_build(engine) -> None:
     with pytest.raises(ValueError, match="no build"):
         await swap_builds(engine)
     with pytest.raises(ValueError, match="no old"):
-        await roll_back(engine)
+        await roll_back(engine, "fake-embed")
 
 
 # An old index is kept for a week, then its points go with it.
@@ -93,3 +93,25 @@ async def test_old_builds_are_dropped_after_a_week(engine) -> None:
 
     assert await drop_old_builds(engine) == [old]
     assert await statuses(engine) == {new: "live"}
+
+
+# Two builds are what the database has room for: an older one goes before a new one starts.
+async def test_a_new_build_drops_the_old_one_first(engine) -> None:
+    await writable_builds(engine, "fake-embed")
+    live = await start_build(engine, "fake-embed")
+    await swap_builds(engine)
+
+    new = await start_build(engine, "fake-embed")
+
+    assert await statuses(engine) == {live: "live", new: "building"}
+
+
+async def test_rolling_back_to_another_model_is_refused(engine) -> None:
+    await writable_builds(engine, "fake-embed")
+    new = await start_build(engine, "other-model")
+    await swap_builds(engine)
+
+    with pytest.raises(ValueError, match="EMBED_MODEL"):
+        await roll_back(engine, "other-model")
+
+    assert await live_build(engine) == new
