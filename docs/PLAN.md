@@ -464,8 +464,8 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 6.4.1 | PDF.js viewer at the page with a bbox highlight; HTML sources open the official page | `feat(web): open citations at the highlighted passage` | manual + e2e | [ ] |
-| 6.4.2 | Check 50 random citations: page exists, quote inside the bbox | `test(web): check citation highlights` | script report | [ ] |
+| 6.4.1 | PDF.js viewer at the page with a bbox highlight; HTML sources open the official page | `feat(web): open citations at the highlighted passage` | manual + e2e | [x] no PDF.js: the browser's viewer at the page, web pages at the passage (D-095) |
+| 6.4.2 | Check 50 random citations: page exists, quote inside the bbox | `test(web): check citation highlights` | script report | [x] `docs/evidence/citation-pages.md` |
 - **Done when:** P6 demo: a student signs in, asks in Hindi, follows up, opens the source page.
 
 ### PR 6.5 · List lookup by exact number · M (riskiest)

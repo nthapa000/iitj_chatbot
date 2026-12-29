@@ -37,7 +37,7 @@
 | FR3 | Follow-up questions keep context | PR 5.1 | multi-turn golden dialogues |
 | FR4 | Honest fallback: "not in official documents" + right office; personal questions go to ERP | PR 4.2, 5.1, 5.2 | refusal accuracy on no-answer and personal rows |
 | FR5 | New or changed document searchable within 1 hour (notices 15 min) | PR 2.2, 2.6, 8.2 | canary freshness lag metric |
-| FR6 | Click a citation: PDF opens at the page with the passage highlighted | PR 6.4 | UI check on 50 random citations |
+| FR6 | Click a citation: the passage is shown; the official PDF opens at its page, a web page at the highlighted passage (D-095) | PR 6.4 | UI check on 50 random citations |
 | FR7 | Thumbs up/down and "report wrong answer" | PR 6.2, 6.3, 9.2 | weekly review of the feedback queue |
 | FR8 | Login with institute Google account; guests get public answers with lower limits | PR 6.1 | auth integration tests |
 | FR9 | See, continue and delete your own conversations | PR 6.2, 6.3 | deletion test |
@@ -313,7 +313,7 @@ Redis is a performance layer, never the only copy (p69).
 - `raw/{sha256}.{ext}`: every fetched file, immutable.
 - `ocr/{sha256}.{engine}.json`: what a layout OCR engine returned for one file (for example `mineru-3.4.5`), written once and never changed, so a new chunking or a new check never re-runs the OCR (D-055).
 - `parsed/{sha256}.{method}.json`: the document tree of one file (C2), one per parse method; writing the same bytes with the same method gives the same key.
-- Private store; the API hands out short-lived access for the source viewer.
+- Private store; never served to a browser (D-093, D-095).
 
 ## 10. Flows
 **F1 changed document (p34, p36):** schedule fires, then crawl job, then conditional GET (304 means stop), then sha256 (same means stop), then save `raw/{sha256}`, new `document_version`, then parse, clean and metadata, chunk, context header, embed and upsert into `live`, mark old version superseded if the graph says so, purge caches of changed chunks. Target: a changed PDF is searchable in about 2 minutes after the crawl sees it.

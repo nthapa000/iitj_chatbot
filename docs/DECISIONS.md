@@ -754,3 +754,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The session is looked at again after every answer.** It ends after 30 minutes and the next question is then a guest's; the header then offers sign-in again.
 - **An old conversation shows its words, sources and number check.** The office card and the clarify options are not stored, so they are not shown again.
 - **TanStack Query and Playwright** are added (both in DESIGN §5). CI has a new job, `e2e`.
+
+### D-095 · PR 6.4 · by the agent (source viewer)
+- **No PDF.js viewer and no highlight box on PDFs.** iitj.ac.in lets only its own site read its files (`Access-Control-Allow-Origin: https://www.iitj.ac.in`), so a viewer on our site cannot load them. The other two ways were to re-serve the files through our API or to show the stored copies, which §17 forbids.
+- **Instead:** the passage is shown in the app, the official PDF opens at `#page=N` in the browser's viewer, and a web page opens with a text fragment, so the browser scrolls to the passage and marks it. Some phone browsers download a PDF and ignore the page; the page number is written beside the link.
+- **The check of 6.4.2 is on the page, not a drawn highlight:** 50 sampled citations, all pages exist, none found to be wrong (`docs/evidence/citation-pages.md`).
+- **To revisit** if the institute lets our address read its files.
