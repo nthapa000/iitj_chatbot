@@ -15,7 +15,7 @@ from app.config import Settings
 from app.identity.tokens import User
 from app.shared.public import AppError, ErrorCode, get_redis
 
-MINUTE, DAY = 60, 86400
+MINUTE, HOUR, DAY = 60, 3600, 86400
 IST_OFFSET = 19800  # days start at midnight in India
 REDIS_TIMEOUT_SECONDS = 0.2
 MAX_LOCAL_KEYS = 10_000
@@ -79,6 +79,23 @@ async def check_rate(who: str, signed_in: bool) -> None:
         number, wait = window(seconds)
         if await count(f"rl:{who}:{seconds}:{number}", 1, seconds) > limit:
             message = "Too many questions. Please wait a little and try again."
+            raise refuse(ErrorCode.RATE_LIMITED, message, wait)
+
+
+# Count one list lookup (D-096): the student, or a guest's address, a few an hour and a day; and
+# all who ask from one address together, so that new accounts do not give new lookups.
+async def check_lookups(user: User | None, request: Request) -> None:
+    settings = Settings()
+    who, address = caller(user, request), caller(None, request)
+    limits = [
+        (who, HOUR, settings.lookup_rate_per_hour),
+        (who, DAY, settings.lookup_rate_per_day),
+        (f"all:{address}", DAY, settings.lookup_address_rate_per_day),
+    ]
+    for name, seconds, limit in limits:
+        number, wait = window(seconds)
+        if await count(f"rl:{name}:lookup:{seconds}:{number}", 1, seconds) > limit:
+            message = "Too many list lookups. Please try again later."
             raise refuse(ErrorCode.RATE_LIMITED, message, wait)
 
 
