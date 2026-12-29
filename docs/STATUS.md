@@ -13,7 +13,8 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.5 (chunking and context headers, branch `p2/2.5-chunking`): built, reviewed three times, PR open (D-068 to D-071); numbers in `docs/evidence/chunk-report.md`. 39,112 chunks, 74 MB in Postgres. For the vector store decision: vectors and their index come on top, so measure them against the Neon plan before PR 2.6.
+- PR 2.6 (embed, index, worker; branch `p2/2.6-index-worker`): started with sizing the index.
+- PR 2.5 (chunking and context headers) is merged (#17, `5146533`, deployed), reviewed three times (D-068 to D-071); numbers in `docs/evidence/chunk-report.md`. 39,112 chunks, 74 MB in Postgres. For the vector store decision: vectors and their index come on top, so measure them against the Neon plan before PR 2.6.
 - PR 2.4c (labels and versions) is merged (#16, `4946e3c`, deployed): D-064 to D-067. For the owner, when there is time: tick the 54 draft labels in `docs/evidence/metadata-accuracy.md` and compare the rule register with the website before launch.
 - PR 2.4b (personal data) is merged (#15, `ab931e0`, deployed): reviewed twice and audited on the real documents (D-063); numbers in `docs/evidence/privacy-report.md`.
 - PR 2.4a (clean and copies) is merged (#14, `cec77b4`, deployed): reviewed twice (D-057 to D-062); numbers in `docs/evidence/clean-report.md`. Known: `test_many_writers_of_the_same_parsed_key_never_collide` sometimes fails on Windows (a file lock in `objectstore.py`, from PR 2.3a; Linux is fine).
@@ -49,6 +50,7 @@
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #14 merge) | cec77b4 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. The clean stage does not run in production yet. Previous good deployment: `b63db44` |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #15 merge) | ab931e0 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. The clean stage does not run in production yet. Previous good deployment: `cec77b4` |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #16 merge) | 4946e3c | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. Migrations `0006` and `0007` are not on Neon yet; the web app does not need them. Previous good deployment: `ab931e0` |
+| 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #17 merge) | 5146533 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider), CI on `main` green. Logs not checked. |
 
 ## Decisions
 See `docs/DECISIONS.md`.
