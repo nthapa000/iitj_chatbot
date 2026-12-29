@@ -1,4 +1,4 @@
-"""The routes Vercel Schedules calls: queue a crawl plan, and check the alerts."""
+"""The routes Vercel Schedules calls: queue a crawl plan, check the alerts, clean up."""
 
 import hmac
 from typing import Annotated
@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.shared.public import AppError, ErrorCode, get_session, tell
+from app.shared.public import AppError, ErrorCode, get_session, now, tell
 from ingestion.crawler.plans import Plan, enqueue_plan
 from ingestion.scheduler.alerts import firing_alerts
+from ingestion.scheduler.retention import purge_expired
 
 router = APIRouter(prefix="/internal")
 
@@ -40,3 +41,9 @@ async def check_alerts(
 ) -> dict[str, list[str]]:
     firing = await firing_alerts(session.bind)
     return {"firing": [alert.name for alert in firing], "told": await tell(firing)}
+
+
+# Remove what has passed its time (DESIGN section 17); running it again changes nothing.
+@router.post("/retention", dependencies=[Depends(require_schedule_secret)])
+async def clean_up(session: Annotated[AsyncSession, Depends(get_session)]) -> dict[str, int]:
+    return await purge_expired(session.bind, now())
