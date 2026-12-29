@@ -14,7 +14,7 @@ from functools import partial
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import DatabaseSettings, Settings
-from app.shared.public import mask
+from app.shared.public import AppError, ErrorCode, mask
 from ingestion.chunking.handler import chunk_handler_from_settings
 from ingestion.clean.handler import clean_handler_from_settings
 from ingestion.crawler.handler import crawl_handler_from_settings
@@ -38,6 +38,8 @@ MAX_ERROR_CHARS = 500
 HANDLER_TIMEOUT_SECONDS = 1800.0
 # How often an idle worker compares the corpus with the index.
 HOUSEKEEPING_SECONDS = 3600.0
+# Wait after a model service that is down or out of quota, so that it is not asked in a tight loop.
+OUTAGE_PAUSE_SECONDS = 60.0
 
 
 # Keep touching a running job until the worker cancels this task.
@@ -48,17 +50,18 @@ async def keep_alive(engine: AsyncEngine, job_id: int, every_seconds: float) -> 
 
 
 # Run one claimed job with its handler and record done or failed (error text is masked).
+# Returns True when it failed because a model service did not answer.
 async def process(
     engine: AsyncEngine,
     job: queue.Job,
     handlers: dict[str, Handler],
     heartbeat_seconds: float,
     handler_timeout_seconds: float,
-) -> None:
+) -> bool:
     handler = handlers.get(job.stage)
     if handler is None:
         await queue.fail(engine, job.job_id, f"no handler for stage {job.stage}")
-        return
+        return False
     heartbeat = asyncio.create_task(keep_alive(engine, job.job_id, heartbeat_seconds))
     try:
         async with asyncio.timeout(handler_timeout_seconds):
@@ -66,12 +69,14 @@ async def process(
     except Exception as error:
         message = mask(f"{type(error).__name__}: {error}")[:MAX_ERROR_CHARS]
         await queue.fail(engine, job.job_id, message)
+        return isinstance(error, AppError) and error.code is ErrorCode.UPSTREAM_UNAVAILABLE
     else:
         await queue.complete(engine, job.job_id)
     finally:
         heartbeat.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await heartbeat
+    return False
 
 
 # Sleep for the poll interval, but wake at once when the stop flag is set.
@@ -99,6 +104,7 @@ async def run_worker(
     handler_timeout_seconds: float = HANDLER_TIMEOUT_SECONDS,
     on_idle: Callable[[], Awaitable[None]] | None = None,
     idle_every: float = HOUSEKEEPING_SECONDS,
+    outage_pause: float = OUTAGE_PAUSE_SECONDS,
 ) -> None:
     due = 0.0  # the first idle moment runs the housekeeping
     while not stop.is_set():
@@ -110,7 +116,8 @@ async def run_worker(
                 continue
             await sleep_unless_stopped(stop, poll_seconds)
             continue
-        await process(engine, job, handlers, heartbeat_seconds, handler_timeout_seconds)
+        if await process(engine, job, handlers, heartbeat_seconds, handler_timeout_seconds):
+            await sleep_unless_stopped(stop, outage_pause)
 
 
 # Start the worker against DATABASE_URL and turn SIGTERM and Ctrl+C into a stop request.

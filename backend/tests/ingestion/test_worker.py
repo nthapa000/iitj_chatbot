@@ -5,6 +5,7 @@ import asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.shared.public import AppError, ErrorCode
 from ingestion.jobs import queue
 from ingestion.jobs.worker import run_worker
 
@@ -162,3 +163,23 @@ async def test_an_idle_worker_runs_its_housekeeping_once_per_interval(engine) ->
     await asyncio.wait_for(worker, 5)
 
     assert calls == [1]
+
+
+# A service that is down or out of quota must not be asked again and again without a pause.
+async def test_the_worker_waits_after_the_model_service_failed(engine) -> None:
+    for version_id in ("a", "b"):
+        await queue.enqueue(engine, "index", version_id=version_id)
+    stop, ran = asyncio.Event(), []
+
+    async def handler(job: queue.Job) -> None:
+        ran.append(job.version_id)
+        raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, "down")
+
+    worker = asyncio.create_task(
+        run_worker(engine, {"index": handler}, stop, poll_seconds=FAST_POLL, outage_pause=60)
+    )
+    await asyncio.sleep(0.5)
+    stop.set()
+    await asyncio.wait_for(worker, timeout=5)
+
+    assert ran == ["a"]
