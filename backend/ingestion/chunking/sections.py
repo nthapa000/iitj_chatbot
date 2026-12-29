@@ -6,7 +6,7 @@ The OCR gives nearly every heading the same level, so for files the clause numbe
 import re
 from dataclasses import dataclass, field
 
-from ingestion.chunking.tables import card_title, is_untitled_card
+from ingestion.chunking.tables import card_title, is_title_only, is_untitled_card, split_cards
 from ingestion.parser.tree import Block, DocumentTree
 
 MAX_PATH_CHARS = 80
@@ -28,7 +28,8 @@ MAX_ENTRY_CHARS = 80
 # The line above the people a letter is sent to; their numbered list looks like clauses.
 RECEIVERS = re.compile(
     r"^\W*(copy( forwarded)?( for (kind )?information( and (necessary )?action)?)? to"
-    r"( the following)?|distribution|प्रतिलिपि|वितरण)\s*([:\-–—]+\s*)?($|\(?1[.)])",
+    r"( the following)?|distribution|प्रतिलिपि|वितरण)\s*([:\-–—]+\s*)?"
+    r"(for (kind )?information( and (necessary )?action)?\s*[:\-–—]*\s*)?($|\(?1[.)])",
     re.IGNORECASE,
 )
 FIRST_LINES = 3  # a letter may open with "Copy to" before it says anything
@@ -119,9 +120,13 @@ def sections_of(tree: DocumentTree) -> list[Section]:
     is_web = tree.method == "html"
     path = _Path(levels_are_real=is_web)
     found = [Section([])]
-    course, waiting = 0, []
-    for block in _useful_blocks(tree.blocks, is_web):
-        if card_title(block) or is_untitled_card(block):
+    course, waiting, previous = 0, [], None
+    blocks = [part for block in _useful_blocks(tree.blocks, is_web) for part in split_cards(block)]
+    for block in blocks:
+        # The rest of a card that a page break cut off has no title and starts no course.
+        is_rest = previous is not None and is_title_only(previous)
+        previous = block
+        if card_title(block) or (is_untitled_card(block) and not is_rest):
             path.open_course(card_title(block))
             course += 1
             found.append(Section([text for _, text in path.stack], course=course))

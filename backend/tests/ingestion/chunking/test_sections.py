@@ -1,5 +1,7 @@
 """Tests for finding the sections of a document; each case is a shape found in the real files."""
 
+import pytest
+
 from ingestion.chunking.sections import sections_of
 from ingestion.parser.tree import Block, DocumentTree
 
@@ -140,3 +142,36 @@ def test_a_card_without_a_title_leaves_the_course_before_it():
 def test_a_distribution_of_something_with_a_dash_drops_nothing():
     lines = ["No. 5", "Subject: Maths", "Rules.", "Distribution - Binomial and normal", "Unit 2"]
     assert "Unit 2" in str(outline(*lines))
+
+
+def card(*rows: list[str]) -> Block:
+    return Block(type="table", rows=list(rows))
+
+
+def paths_of(*blocks: Block) -> list[list[str]]:
+    found = sections_of(DocumentTree(blocks=list(blocks), method="mineru", quality=1.0))
+    return [section.path for section in found]
+
+
+def test_a_card_cut_by_a_page_break_keeps_its_course():
+    start = card(["Title", "Quantum Information", "Number", "CY652"])
+    rest = card(["Department", "Chemistry", "L-T-P [C]", "3-0-0"])
+    assert paths_of(start, rest) == [["Quantum Information"]]
+
+
+def test_a_table_with_several_cards_gives_every_course_its_own_part():
+    rows = [
+        ["Title", "Mathematics II", "Number", "MAL1"],
+        ["L-T-P", "3-0-0", "", ""],
+        ["Title", "Electromagnetism", "Number", "PHL1"],
+        ["L-T-P", "3-0-0", "", ""],
+    ]
+    assert paths_of(card(*rows)) == [["Mathematics II"], ["Electromagnetism"]]
+
+
+@pytest.mark.parametrize(
+    "line", ["Copy to – for kind information", "Copy to: for kind information"]
+)
+def test_a_list_of_receivers_for_information_is_left_out(line):
+    lines = ["No. 5", "Subject: Rules", "The rules are attached.", line, "1. Director"]
+    assert "Director" not in str(outline(*lines))

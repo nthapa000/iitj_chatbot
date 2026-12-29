@@ -21,6 +21,22 @@ TITLE_LABELS = (
     "course title department",
     "title department offered for",
 )
+# Heads of columns in lists of courses; "Course Title | Description" names no course.
+COLUMN_NAMES = (
+    "category",
+    "code",
+    "course code",
+    "course no",
+    "course number",
+    "credit",
+    "credits",
+    "department",
+    "description",
+    "number",
+    "type",
+)
+# A row that names a department or a term starts another group, even when it is cut into cells.
+GROUP_WORDS = re.compile(r"(department|school|centre|semester)\b", re.IGNORECASE)
 CARD_WORDS = re.compile(r"l-t-p|\bltp\b|\bnumber\b|course no", re.IGNORECASE)
 CARD_ROWS = 3  # the title stands in one of the first rows
 MAX_HEADER_TOKENS = 150  # a longer first row is text, not a header to repeat
@@ -54,13 +70,20 @@ def _is_title_row(row: list[str]) -> bool:
     words = _words(row)
     if len(words) < 2 or words[0].lower().rstrip(" :.") not in TITLE_LABELS:
         return False
-    return not CARD_WORDS.fullmatch(words[1])
+    value = words[1].lower().rstrip(" :.")
+    return value not in COLUMN_NAMES and "l-t-p" not in value and value != "ltp"
+
+
+# True when the second row names another course: the first is left over from the card before.
+def _is_stale(row: list[str], following: list[str]) -> bool:
+    are_titles = _is_title_row(row) and _is_title_row(following)
+    return are_titles and _words(row)[1] != _words(following)[1]
 
 
 # Rows without the stale title row of an earlier course card.
 def _rows(block: Block) -> list[list[str]]:
     rows = block.rows
-    if len(rows) > 1 and _is_title_row(rows[0]) and _is_title_row(rows[1]):
+    if len(rows) > 1 and _is_stale(rows[0], rows[1]):
         return rows[1:]
     return rows
 
@@ -77,11 +100,37 @@ def card_title(block: Block) -> str:
     return next(titles, "")
 
 
+# One table for every course card that the parser joined into one table.
+def split_cards(block: Block) -> list[Block]:
+    if block.type != "table" or not CARD_WORDS.search(" ".join(map(" ".join, block.rows))):
+        return [block]
+    parts: list[list[list[str]]] = [[]]
+    title = ""
+    for at, row in enumerate(block.rows):
+        if at + 1 < len(block.rows) and _is_stale(row, block.rows[at + 1]):
+            continue
+        starts = CARD_WORDS.search(" ".join(map(" ".join, block.rows[at : at + CARD_ROWS])))
+        if _is_title_row(row) and starts and _words(row)[1] != title:
+            if title:
+                parts.append([])
+            title = _words(row)[1]
+        parts[-1].append(row)
+    if len(parts) == 1:
+        return [block]
+    return [block.model_copy(update={"rows": rows, "header_rows": 0}) for rows in parts]
+
+
 # True for a course card that lost its title row: it starts with the department and the hours.
 def is_untitled_card(block: Block) -> bool:
     words = _words(block.rows[0]) if block.type == "table" and block.rows else []
     is_first = bool(words) and words[0].lower() == "department"
     return is_first and "l-t-p" in " ".join(words).lower() and not card_title(block)
+
+
+# True for the top of a course card: its title, without the hours that every whole card states.
+def is_title_only(block: Block) -> bool:
+    words = " ".join(map(" ".join, block.rows)).lower()
+    return bool(card_title(block)) and "l-t-p" not in words
 
 
 # True for a table of values: not a course card and not a box around running text. A note that
@@ -173,7 +222,11 @@ def _with_labels(pieces: list[list[str]], rows: list[str]) -> list[list[str]]:
     for piece in pieces:
         lead = [label] if label and piece[0] not in labels else []
         found.append([*lead, *piece])
-        label = next((line for line in reversed(piece) if line in labels), label)
+        for line in piece:
+            if line in labels:
+                label = line
+            elif GROUP_WORDS.search(line.replace(" | ", "")):
+                label = ""  # better no name than the name of the group before
     return found
 
 
@@ -187,7 +240,8 @@ def _has_header(block: Block) -> bool:
 def table_pieces(block: Block) -> list[str]:
     lines = _row_lines(block)
     size = block.header_rows if _has_header(block) else 0
-    if estimate_tokens("\n".join(lines[:size])) > MAX_HEADER_TOKENS:
+    words = dict.fromkeys(" | ".join(lines[:size]).split(" | "))  # without merged copies
+    if estimate_tokens(" ".join(words)) > MAX_HEADER_TOKENS:
         size = 0
     header, body = _unique(lines[:size]), _unique(lines[size:])
     if not body:

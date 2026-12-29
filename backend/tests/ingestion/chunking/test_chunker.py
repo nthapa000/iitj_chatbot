@@ -198,8 +198,9 @@ def test_the_header_does_not_name_a_programme_called_other():
     who = {"programs": ["PGD", "MBA", "Other"], "mode": ["executive"]}
     [chunk] = chunk_document(source(applies_to=who), tree([para("The calendar.")]))
     assert "For PGD and MBA students, executive mode." in chunk.context_header
-    [chunk] = chunk_document(source(applies_to={"programs": ["Other"]}), tree([para("x.")]))
-    assert "For " not in chunk.context_header
+    who = {"programs": ["Other"], "enrolled_from": 202307}
+    [chunk] = chunk_document(source(applies_to=who), tree([para("x.")]))
+    assert "For students of other programmes, who joined from July 2023." in chunk.context_header
 
 
 def test_the_name_of_a_table_moves_to_the_table():

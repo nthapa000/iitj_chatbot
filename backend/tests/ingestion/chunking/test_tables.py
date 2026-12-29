@@ -156,3 +156,30 @@ def test_a_sentence_of_a_long_cell_is_not_repeated_as_a_label():
     pieces = table_pieces(table([["Item", "Decision"], ["1", "a"], ["", prose]]))
     assert len(pieces) > 1
     assert sum(piece.count("The board noted") for piece in pieces) == 3
+
+
+# The course number stands in the first of two rows that repeat the title.
+def test_two_title_rows_of_the_same_course_are_both_kept():
+    rows = [["Title", "Heat Transfer", "MEL3XX0"], ["Title", "Heat Transfer", "L-T-P 3-0-0"]]
+    assert "MEL3XX0" in " ".join(as_lines(table(rows)))
+
+
+@pytest.mark.parametrize("name", ["Description", "L-T-P C", "Course No."])
+def test_a_name_of_a_column_is_no_course_title(name):
+    rows = [["Course Title", name, "Course no."], ["Signals", "3-0-0", "1"]]
+    assert card_title(table(rows)) == ""
+
+
+def test_merged_header_cells_do_not_stop_the_header_from_repeating():
+    head = ["Semester wise plan of the whole programme for students"] * 6 + ["Credits"]
+    rows = [head, *[[f"Row {n} " + "z " * 40, "1"] for n in range(30)]]
+    assert all("Credits" in piece for piece in table_pieces(table(rows)))
+
+
+# A heading that the parser cut into two cells still ends the group before it.
+def test_a_group_name_is_not_carried_past_the_next_group():
+    rows = [["Name", "Talk"], ["Electrical Engineering", "Electrical Engineering"]]
+    rows += [["Departm", "ent of Humanities"]]
+    rows += [[f"Person {n}", "a talk " + "x " * 40] for n in range(30)]
+    later = table_pieces(table(rows))[1:]
+    assert later and not any("Electrical" in piece for piece in later)

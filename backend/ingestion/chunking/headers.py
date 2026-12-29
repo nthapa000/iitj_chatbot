@@ -16,16 +16,17 @@ def _listed(names: list[str]) -> str:
     return " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else names[0]
 
 
-# "For MTech students, regular mode, who joined from July 2022." Empty when it is for everyone,
-# or only for programmes that cannot be named.
+# "For MTech students, regular mode, who joined from July 2022." Empty when it is for everyone.
 def _who(applies_to: dict | None) -> str:
     rule = applies_to or {}
     given, mode = rule.get("programs") or [], rule.get("mode") or []
     programs = [name for name in given if name != UNNAMED_PROGRAM]
     start, end = rule.get("enrolled_from"), rule.get("enrolled_to")
-    if (given and not programs) or not (programs or mode or start or end):
+    if not (given or mode or start or end):
         return ""
     who = f"For {_listed(programs)} students" if programs else "For students"
+    if given and not programs:
+        who = "For students of other programmes"
     if mode:
         who += f", {_listed(mode)} mode"
     if start:
