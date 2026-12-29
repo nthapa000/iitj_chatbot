@@ -554,3 +554,25 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The register refuses a `mode` on a regulation or amendment,** because `resolve_rules` does not know one. A row can hold several quotes, and all must be in the text; the branch change page needs both of its rules.
 - **After a change in the register** run `make sources` and clean the documents again. Nothing does this by itself yet; PR 2.6 builds the reindex command.
 - **Alternatives:** read the YAML file at run time (the API would need the data folder, and the join would run in Python); keep the lookup on the index and add a warning (the wrong answer would stay).
+
+### D-068 · PR 2.5 · by the agent (how a document is cut)
+- **Sections:** in web pages the heading levels are real. In files the OCR gives almost every heading the same level, so the clause number gives the depth ("6.3" lies under "6"). A heading with no text under it is written above the next text, so no heading line is lost. A course card table starts a part of its own.
+- **Dropped on purpose:** a block that lists many clause numbers close together (a list of contents) and, in files, a "Copy to" or "Distribution:" list up to the end of its page. The first version also skipped the whole page after a "Contents" heading; the review showed that course curricula use that word for the syllabus (only about 16 of 782 such headings start a real list), so that rule is gone. A short contents list may now stay in as noise.
+- **One chunk for a short document:** up to 450 tokens. A page of questions and answers is cut between the questions, also when they sit in a layout table.
+- **"Merge below 80" is narrower than planned:** a numbered clause stays alone however short it is, so that a citation names one clause. Only unnumbered pieces of the same part, and the rest of a split, are packed.
+- **Cost:** 1,275 of 38,000 chunks have fewer than 30 tokens: short clauses, names, captions and a few page headers that the OCR took for headings. 21 chunks are above 500 tokens (the largest 696), where a short rest was added to the piece before it.
+- **Alternatives:** fixed windows with overlap (cuts clauses in half); merging every small piece (mixes clauses).
+
+### D-069 · PR 2.5 · by the agent (tables)
+- **Decision:** a table is cut between rows and every piece repeats its header rows. In a table of values every column keeps its place, so an empty cell stays empty between its bars and a value is never read under the wrong header. Long copies that the parser makes of merged cells are written once; equal short values, such as two equal fees, stay. Two equal rows are both kept (curricula list two "Programme Elective" rows); only a repeated label or long note counts as a copy. A box around running text, or a course card, is read as text. A later piece of a cut table repeats the header and the name of its group of rows ("Semester II"); a first row that starts with a serial number or is very long is no header.
+- **Course cards** are recognised in the layouts found in the files; one without a title row ends the course before it, so its text is not filed under another course.
+- **Rows of their own only for fee tables,** not for every table as PLAN 2.5.2 could be read: the files hold 113,000 table rows, and lists of courses or projects gain nothing from one chunk each.
+- **Known limit:** a table that runs onto the next page is not joined, so its later part has no header when the parser gave none.
+
+### D-070 · PR 2.5 · by the agent (context header and parents)
+- **Context header:** a template only: title, the students it is for, month of publication and the path of headings. The optional sentence from a small model (PLAN 2.5.4, DESIGN §12) is not built: there is no key, and nothing yet shows that it is needed. Ablation E5 decides.
+- **Parents:** `parent_id` is the id of the first chunk of a run of chunks under the same heading with at most 1,200 tokens together. A fee row has its table (or the one-chunk page) as parent and no neighbours.
+
+### D-071 · PR 2.5 · by the agent (which versions have chunks)
+- **Decision:** only a version that belongs in the index is cut; the chunk job of any other version removes its chunks. The clean stage queues a chunk job for every version.
+- **Known limits, both for PR 2.6.4:** (1) when a newer copy takes the place of an older one, the older one keeps its chunks, so the index must only take chunks of `indexable_versions`. (2) The other way round, a copy that becomes the chosen one later (the first one changed or was retired, or a Hindi page lost its English page) has no chunks yet: the index stage must queue a chunk job for every indexable version without chunks. Cutting every usable version instead would store six times as much.

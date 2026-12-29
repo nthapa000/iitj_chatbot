@@ -1,5 +1,6 @@
 """The part of `corpus` other code uses: load and store the source allow-list (DESIGN section 6)."""
 
+from app.corpus.chunks import Chunk, ChunkSource, get_chunk_source, replace_chunks
 from app.corpus.index_choice import (
     Labels,
     ParsedVersion,
@@ -42,6 +43,8 @@ from app.corpus.versions import (
 
 __all__ = [
     "AppliesTo",
+    "Chunk",
+    "ChunkSource",
     "ContactOffice",
     "Exclusions",
     "FetchedFile",
@@ -54,6 +57,7 @@ __all__ = [
     "VersionFile",
     "check_allowed_url",
     "find_entry",
+    "get_chunk_source",
     "get_crawl_state",
     "get_parsed_version",
     "get_version_file",
@@ -69,6 +73,7 @@ __all__ = [
     "record_fetch",
     "record_not_found",
     "record_parse",
+    "replace_chunks",
     "resolve_rules",
     "save_rule_register",
     "upsert_sources",

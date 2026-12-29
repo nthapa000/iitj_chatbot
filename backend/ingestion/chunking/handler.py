@@ -1,0 +1,38 @@
+"""The `chunk` stage of the worker: one job cuts one version into the passages to be indexed."""
+
+import logging
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.config import Settings
+from app.corpus.public import get_chunk_source, replace_chunks
+from ingestion.chunking.chunker import chunk_document
+from ingestion.clean.privacy import tree_for_index
+from ingestion.jobs import queue
+from ingestion.objectstore import LocalObjectStore
+from ingestion.parser.tree import DocumentTree
+
+logger = logging.getLogger("askiitj.chunk")
+
+
+# Build the handler: a version that belongs in the index gets its chunks, any other one has none.
+def make_chunk_handler(
+    engine: AsyncEngine, store: LocalObjectStore
+) -> Callable[[queue.Job], Awaitable[None]]:
+    async def handle(job: queue.Job) -> None:
+        source = await get_chunk_source(engine, job.version_id or "")
+        chunks = []
+        if source:
+            tree = DocumentTree.model_validate_json(store.get(source.parsed_uri))
+            chunks = chunk_document(source, tree_for_index(tree, source.source_url))
+        await replace_chunks(engine, job.version_id, chunks)
+        logger.info("chunked", extra={"version": job.version_id, "chunks": len(chunks)})
+
+    return handle
+
+
+# The handler configured from the app settings (what `make worker` registers).
+def chunk_handler_from_settings(engine: AsyncEngine, settings: Settings):
+    return make_chunk_handler(engine, LocalObjectStore(Path(settings.blob_local_dir)))

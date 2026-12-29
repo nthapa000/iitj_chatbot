@@ -131,6 +131,8 @@ def make_clean_handler(
             skip_reason=found.skip_reason,
             labels=found.labels,
         )
+        # Also for a skipped version: the chunk stage then removes what it had before.
+        await queue.enqueue(engine, "chunk", version_id=job.version_id)
         if found.skip_reason:
             level = logging.WARNING if found.skip_reason == NEEDS_REVIEW else logging.INFO
             extra = {"version": job.version_id, "reason": found.skip_reason}

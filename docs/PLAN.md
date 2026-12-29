@@ -256,11 +256,11 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 2.5.1 | Clause chunks: split above 450 tokens with 1 to 2 sentence overlap, merge below 80; section_path, prev, next | `feat(chunking): chunk by clause with size limits` | 6.2, 6.3 and 6.4 become separate chunks | [ ] |
-| 2.5.2 | Table-row chunks with repeated header, whole-table chunk, notice chunks (title, date, first paragraph) | `feat(chunking): add table-row and notice chunks` | fee row reads "Admission Fee (One Time) 3,800" with headers | [ ] |
-| 2.5.3 | Small-to-big parents (max 1,200 tokens) and stable chunk ids (UUID v5) | `feat(chunking): add parent links and stable chunk ids` | re-run gives identical ids | [ ] |
-| 2.5.4 | Context header template; optional LLM sentence (`context.v1.md`, max 50 tokens) only for chunks that point outside themselves | `feat(chunking): add contextual headers` | "Such students shall pay..." gets a sentence; others template only | [ ] |
-| 2.5.5 | Chunk stats report: token distribution, kinds, chunks per document | `feat(chunking): add chunk stats report` | outliers reviewed and logged | [ ] |
+| 2.5.1 | Clause chunks: split above 450 tokens with 1 to 2 sentence overlap, merge below 80; section_path, prev, next | `feat(chunking): chunk by clause with size limits` | 6.2, 6.3 and 6.4 become separate chunks | [x] (numbered clauses are never merged, D-068) |
+| 2.5.2 | Table-row chunks with repeated header, whole-table chunk, notice chunks (title, date, first paragraph) | `feat(chunking): add table-row and notice chunks` | fee row reads "Admission Fee (One Time) 3,800" with headers | [x] (rows only for fee tables, D-069) |
+| 2.5.3 | Small-to-big parents (max 1,200 tokens) and stable chunk ids (UUID v5) | `feat(chunking): add parent links and stable chunk ids` | re-run gives identical ids | [x] |
+| 2.5.4 | Context header template; optional LLM sentence (`context.v1.md`, max 50 tokens) only for chunks that point outside themselves | `feat(chunking): add contextual headers` | "Such students shall pay..." gets a sentence; others template only | [x] template; sentence postponed (D-070) |
+| 2.5.5 | Chunk stats report: token distribution, kinds, chunks per document | `feat(chunking): add chunk stats report` | outliers reviewed and logged | [x] |
 
 ### PR 2.6 · Embed, index and run the worker in production · L
 - **Branch:** `p2/2.6-index-worker`
@@ -273,7 +273,7 @@ Every requirement and component, and the PRs that build it.
 | 2.6.1 | Embeddings in the gateway: fake (deterministic), hosted provider by config, batches of 64 | `feat(llm_gateway): add embeddings with batching` | fake is deterministic; respx tests | [ ] |
 | 2.6.2 | Sparse vectors: tokenizer for en, hi, Hinglish; term frequencies; Qdrant IDF modifier | `feat(indexing): add bm25-style sparse vectors` | "M.Des." stays one token; Hindi tokens kept | [ ] |
 | 2.6.3 | Qdrant collection: named dense (HNSW, int8 with rescoring) and sparse vectors, payload indexes | `feat(indexing): create qdrant collection with payload indexes` | collection info matches DESIGN §9.2 | [ ] |
-| 2.6.4 | Delta upserts and deletes; `index_version` on chunks | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [ ] |
+| 2.6.4 | Delta upserts and deletes; `index_version` on chunks; only chunks of `indexable_versions`, and a chunk job for every indexable version without chunks (D-071) | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [ ] |
 | 2.6.5 | Blue-green rebuild: build, check, swap alias `live`, keep the old one 7 days; `make reindex` | `feat(indexing): add blue-green rebuild with alias swap` | swap and swap back locally | [ ] |
 | 2.6.6 | Kill switch: `make retire doc=`, `make pin doc=`, audit row, gone from `live` in under 1 minute | `feat(corpus): add retire and pin commands` | retire, then search finds nothing from it | [ ] |
 | 2.6.7 | Worker image on the runtime ADR 0003 picks (Python; OCR runs on the college GPU or the MinerU API, so no OCR engine in the image unless the 2.3.4 ADR keeps one); `MINERU_API_TOKEN` added to Vercel by the owner; first full crawl; measured inventory | `build(ingestion): add worker image and production runtime` | DATASET §3 "Measured" column filled; ADR 0003 Accepted | [ ] |
