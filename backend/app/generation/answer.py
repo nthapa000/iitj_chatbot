@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from app.generation.messages import say
 from app.guardrails.public import verify_answer
 from app.llm_gateway.public import ChatMessage, complete
-from app.shared.public import AppError, ErrorCode
+from app.shared.public import AppError, ErrorCode, span
 
 log = logging.getLogger("askiitj.chat")
 
@@ -88,7 +88,8 @@ async def write_answer(
             raise
         return withheld("no_model", lang, len(sources))
     used = {"in": reply.tokens_in, "out": reply.tokens_out, "cached": reply.cached_tokens}
-    written = judge(reply.text.strip(), sources, given, lang)
+    with span("verify"):
+        written = judge(reply.text.strip(), sources, given, lang)
     return replace(written, model=reply.model, tokens=used, cost_usd=reply.cost_usd)
 
 

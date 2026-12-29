@@ -9,6 +9,7 @@ from app.shared.errors import register_error_handlers
 from app.shared.health import router as health_router
 from app.shared.logging import configure_logging
 from app.shared.request_id import RequestIdMiddleware
+from app.shared.telemetry import configure_telemetry
 from ingestion.public import schedule_router
 
 
@@ -32,6 +33,8 @@ def create_app() -> FastAPI:
     return app
 
 
-# Entry point for `uvicorn app.main:app`: JSON logs are switched on for the real server only.
+# Entry point for `uvicorn app.main:app`: JSON logs and traces are switched on for the real server
+# only.
 configure_logging()
+configure_telemetry()
 app = create_app()

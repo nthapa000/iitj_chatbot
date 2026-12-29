@@ -9,6 +9,8 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from functools import partial
 
@@ -32,7 +34,7 @@ from app.generation.public import (
 from app.guardrails.public import Guarded, guard_input
 from app.memory.public import Memory, Turn, append, keep_summary, load
 from app.retrieval.public import Cohort, rerank, search
-from app.shared.public import AppError, ErrorCode, get_engine, today
+from app.shared.public import AppError, ErrorCode, get_engine, span, today
 from app.understanding.public import Understood, lang_of, understand
 
 # Embedding, search and rerank together; each model call has its own shorter limit.
@@ -59,7 +61,8 @@ async def find_passages(
     try:
         # A stalled database must not hold the student: a TimeoutError is an OSError, below.
         async with asyncio.timeout(SEARCH_TIMEOUT_SECONDS):
-            found = await search(engine, question, cohort, settings.embed_model, **fewer)
+            with span("search"):
+                found = await search(engine, question, cohort, settings.embed_model, **fewer)
             chosen = await rerank(engine, question, found.hits, settings)
             ids = [item.hit.chunk_id for item in chosen.passages]
             contexts = await get_contexts(engine, ids, cached.CONTEXT_MAX_TOKENS) if ids else []
@@ -101,6 +104,15 @@ def elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
+# Time one stage of an answer, for the message log, and trace it.
+@contextmanager
+def stage(stages: dict, name: str) -> Iterator[None]:
+    started = time.monotonic()
+    with span(name):
+        yield
+    stages[name] = elapsed_ms(started)
+
+
 # What the student wrote decides; the language of the screen settles an English question.
 def reply_language(written: str, screen: str | None) -> str:
     return written if written != "en" else screen or "en"
@@ -132,7 +144,8 @@ async def prepare(
 ) -> Prepared:
     started = time.monotonic()
     conversation = conversation_of(conversation_id)
-    guarded = guard_input(message)
+    with span("guard.input"):
+        guarded = guard_input(message)
     if guarded.signal:
         return stopped(conversation, guarded, lang, cohort)
     message = guarded.text
@@ -140,13 +153,13 @@ async def prepare(
     if kept:
         memory = await memory_of(conversation, conversation_id)
     level = await degrade.current_level() if kept else 0  # an eval measures the full service
-    stages, clock = {}, time.monotonic()
+    stages = {}
     given_up = {
         "quick": level >= degrade.SKIP_REWRITE,
         "no_model": level >= degrade.SEARCH_ONLY,
     }
-    understood = await understand(message, memory.turns, memory.summary, cohort, **given_up)
-    stages["understand"] = elapsed_ms(clock)
+    with stage(stages, "understand"):
+        understood = await understand(message, memory.turns, memory.summary, cohort, **given_up)
     lang = reply_language(understood.lang, lang)
     summary = "" if understood.new_topic else memory.summary
     if understood.new_topic and kept:
@@ -155,12 +168,11 @@ async def prepare(
     so_far = {"level": level, "stages": stages}
     if reply := without_search(understood, lang):
         return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started), **so_far)
-    asked, clock = None, time.monotonic()
-    if kept:  # an eval asks afresh every time
-        asked = await cached.question_for(get_engine(), message, memory, understood, lang)
-    narrow = level >= degrade.NARROW
-    hit = await cached.recall(get_engine(), asked, narrow) if asked else None
-    stages["cache"] = elapsed_ms(clock)
+    asked, narrow = None, level >= degrade.NARROW
+    with stage(stages, "cache"):
+        if kept:  # an eval asks afresh every time
+            asked = await cached.question_for(get_engine(), message, memory, understood, lang)
+        hit = await cached.recall(get_engine(), asked, narrow) if asked else None
     if hit:
         return given_before(known, hit, elapsed_ms(started), so_far)
     return await searched(known, summary, asked, kept, started, so_far)
@@ -179,12 +191,11 @@ async def searched(
     narrow = so_far["level"] >= degrade.NARROW
     search_of = (understood.standalone, understood.cohort)
     find = partial(find_passages, narrow=True) if narrow else find_passages
-    clock = time.monotonic()
-    if kept:
-        found = await cached.passages_for(get_engine(), *search_of, find, narrow)
-    else:
-        found = await find(*search_of)
-    so_far["stages"]["retrieve"] = elapsed_ms(clock)
+    with stage(so_far["stages"], "retrieve"):
+        if kept:
+            found = await cached.passages_for(get_engine(), *search_of, find, narrow)
+        else:
+            found = await find(*search_of)
     passages, rules, degraded = found
     made = {"prepare_ms": elapsed_ms(started), "degraded": degraded, **so_far}
     if not passages:
@@ -192,7 +203,8 @@ async def searched(
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
     if narrow:
         student += "\nKeep the answer under 60 words."
-    messages = build_messages(understood.standalone, student, summary, passages)
+    with span("prompt", passages=len(passages)):
+        messages = build_messages(understood.standalone, student, summary, passages)
     given = "\n".join(known_facts(understood.cohort, rules))
     return Prepared(*known, passages, messages, given=given, asked=asked, **made)
 
@@ -275,4 +287,5 @@ async def remember(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: 
         exchange = (prepared.conversation_id, prepared.question, reply.text)
         # A summary is written by a model, so none at the level that asks no model.
         writes.append(append(*exchange, may_summarise=prepared.level < degrade.SEARCH_ONLY))
-    await asyncio.shield(asyncio.gather(*writes))
+    with span("save"):
+        await asyncio.shield(asyncio.gather(*writes))
