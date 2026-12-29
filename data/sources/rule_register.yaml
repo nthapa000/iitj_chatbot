@@ -5,9 +5,11 @@
 #
 # - sha256: a file, by its content. page: a web page, by its address (lower case, no https://www.).
 # - quotes: words that must all still be in the text. If they are gone, the page changed and needs
-#   review. A file with another hash that has the quotes of an amendment or calendar needs review as well.
+#   review. A file with another hash that has the quotes of an amendment or calendar needs review as
+#   well, so the quote of a calendar has no year: it must also find the one of next year.
 # - After a change here run `make sources` (table `rules`), and clean the documents again.
-# - programs, mode: empty means all; a regulation or amendment has no mode. enrolled_from, enrolled_to: the joining month (YYYYMM).
+# - programs, mode: empty means all; a regulation or amendment has no mode.
+# - enrolled_from, enrolled_to: the joining month (YYYYMM).
 # - A student follows the regulation that names the programme and has the latest `enrolled_from`
 #   not after the joining month, and every amendment for the cohort.
 # - source: the page of the website that says who the document is for.
@@ -173,7 +175,7 @@
   title: Academic Calendar for Executive Students, AY 2026-27
   mode: [executive]
   quotes:
-    - Academic Calendar for Executive Students (AY 2026-27)
+    - Academic Calendar for Executive Students
   source: https://iitj.ac.in/office-of-academics/en/academic-calendar
 - id: calendar-bs-first-year
   sha256: 9cb1dfda9f26b5ffa36d7640fd64a1da19c2f6c31027bc5f0a046fd8a84bbc3c

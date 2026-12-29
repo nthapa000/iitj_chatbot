@@ -87,6 +87,14 @@ def test_the_quotes_of_the_branch_change_page_hold_the_year_it_ends():
     assert any("Discontinuation" in quote and "2026–27" in quote for quote in quotes)
 
 
+# The calendar of next year is a new file. Only a quote without a year finds it, so that it waits
+# for review instead of being shown to everyone.
+def test_the_quotes_of_a_calendar_hold_no_year():
+    quotes = [quote for entry in REGISTER if entry.doc_type == "calendar" for quote in entry.quotes]
+    assert quotes
+    assert not [quote for quote in quotes if "20" in quote]
+
+
 # ---- The loader refuses a register with mistakes ----
 
 ENTRY = """

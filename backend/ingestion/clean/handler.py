@@ -63,13 +63,12 @@ def _has_quotes(entry: RegisterEntry, tree: DocumentTree) -> bool:
     return all(quote.lower() in content for quote in entry.quotes)
 
 
-# True for a new upload of an amendment or calendar of the register: its words in another file, so
+# True for a new upload of an amendment or calendar of the register: its words elsewhere, so
 # nobody has confirmed who it is for. Regulations are found by their type. The words of a policy
 # also stand in reports, and a web page can name a calendar only to link to it.
 def _is_new_upload(register: list[RegisterEntry], tree: DocumentTree) -> bool:
-    if tree.method == "html":
-        return False
-    entries = [entry for entry in register if entry.doc_type in ("amendment", "calendar")]
+    types = ("amendment",) if tree.method == "html" else ("amendment", "calendar")
+    entries = [entry for entry in register if entry.doc_type in types]
     return any(_has_quotes(entry, tree) for entry in entries)
 
 

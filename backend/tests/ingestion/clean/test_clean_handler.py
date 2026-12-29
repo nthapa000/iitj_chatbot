@@ -220,6 +220,11 @@ async def test_a_new_upload_of_a_document_in_the_register_waits_for_review(engin
     assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
 
 
+async def test_an_amendment_published_as_a_web_page_waits_for_review(engine, clean):
+    lines = [*TITLE, "This holds with effect from Academic Year 2030-31."]
+    assert (await labels_in_db(engine, await clean(FEES, lines)))[-1] == "needs_review"
+
+
 # The page with the links to all calendars names each of them.
 async def test_a_page_that_names_a_document_of_the_register_is_indexed(engine, clean):
     lines = [*TITLE, "Academic Calendar for Executive Students", RULE]
