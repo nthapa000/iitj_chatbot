@@ -37,7 +37,7 @@
 | FR3 | Follow-up questions keep context | PR 5.1 | multi-turn golden dialogues |
 | FR4 | Honest fallback: "not in official documents" + right office; personal questions go to ERP | PR 4.2, 5.1, 5.2 | refusal accuracy on no-answer and personal rows |
 | FR5 | New or changed document searchable within 1 hour (notices 15 min) | PR 2.2, 2.6, 8.2 | canary freshness lag metric |
-| FR6 | Click a citation: PDF opens at the page with the passage highlighted | PR 6.4 | UI check on 50 random citations |
+| FR6 | Click a citation: the passage is shown; the official PDF opens at its page, a web page at the highlighted passage (D-095) | PR 6.4 | UI check on 50 random citations |
 | FR7 | Thumbs up/down and "report wrong answer" | PR 6.2, 6.3, 9.2 | weekly review of the feedback queue |
 | FR8 | Login with institute Google account; guests get public answers with lower limits | PR 6.1 | auth integration tests |
 | FR9 | See, continue and delete your own conversations | PR 6.2, 6.3 | deletion test |
@@ -96,7 +96,7 @@ The deck's answer stays the "production answer" for an institute-run deployment.
 ## 5. Stack
 | Layer | Choice | Why | Deck |
 |---|---|---|---|
-| Frontend | React + Vite + TypeScript PWA, SSE client over `fetch`, PDF.js viewer, i18next (en, hi) | as deck; Vite deploys cleanly on Vercel | same |
+| Frontend | React + Vite + TypeScript PWA, SSE client over `fetch`, the browser's own PDF viewer (D-095), i18next (en, hi) | as deck; Vite deploys cleanly on Vercel | same |
 | API | Python 3.12, FastAPI (async), Pydantic v2, httpx | async suits SSE and many I/O calls | same |
 | Platform | Vercel Functions with Fluid compute, grouped by Vercel Services; Vercel Firewall for WAF and rate rules | §4 row 1 | Kubernetes |
 | Worker | Python worker in a Docker image (no OCR engine: PDF layout OCR is MinerU, ADR 0004) as a Vercel Daemon | §4 row 5 | K8s workers |
@@ -206,7 +206,7 @@ docs/
 | `GET /v1/conversations/{id}` | user | messages of one own conversation | 6.2 |
 | `DELETE /v1/conversations/{id}` | user | delete own history (FR9) | 6.2 |
 | `POST /v1/feedback` | user | `answer_id`, `rating` (+1 or -1), `reason`, `comment` | 6.2 |
-| `GET /v1/sources/{chunk_id}` | user, guest | the cited passage, page, highlight boxes, official URL (FR6); the stored file is not linked (D-093) | 6.2, 6.4 |
+| `GET /v1/sources/{chunk_id}` | user, guest | the cited passage, page, boxes (not drawn, D-095), official URL (FR6); the stored file is not linked (D-093) | 6.2, 6.4 |
 | `GET /v1/me` and `PUT /v1/me/profile` | user | profile with `program`, `mode`, `joined` | 6.1 |
 | `GET /v1/suggestions` | all | seasonal suggested questions (FR10) | 6.2 |
 | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout` | all | Google OIDC sign-in (FR8) | 6.1 |
@@ -313,7 +313,7 @@ Redis is a performance layer, never the only copy (p69).
 - `raw/{sha256}.{ext}`: every fetched file, immutable.
 - `ocr/{sha256}.{engine}.json`: what a layout OCR engine returned for one file (for example `mineru-3.4.5`), written once and never changed, so a new chunking or a new check never re-runs the OCR (D-055).
 - `parsed/{sha256}.{method}.json`: the document tree of one file (C2), one per parse method; writing the same bytes with the same method gives the same key.
-- Private store; the API hands out short-lived access for the source viewer.
+- Private store; never served to a browser (D-093, D-095).
 
 ## 10. Flows
 **F1 changed document (p34, p36):** schedule fires, then crawl job, then conditional GET (304 means stop), then sha256 (same means stop), then save `raw/{sha256}`, new `document_version`, then parse, clean and metadata, chunk, context header, embed and upsert into `live`, mark old version superseded if the graph says so, purge caches of changed chunks. Target: a changed PDF is searchable in about 2 minutes after the crawl sees it.

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Failure } from "../api/Failure";
 import { ApiError, getJson } from "../api/http";
 import type { ShownSource } from "./events";
+import { openAt } from "./sourceLink";
 
 // GET /v1/sources/{chunk_id} (DESIGN section 8.1).
 const sourceSchema = z.object({
@@ -37,7 +38,7 @@ function Passage({ chunkId }: { chunkId: string }) {
         {section ? `, ${section}` : ""}
       </p>
       <blockquote>{text}</blockquote>
-      <a href={official_url} target="_blank" rel="noreferrer">
+      <a href={openAt(official_url, page, text)} target="_blank" rel="noreferrer">
         {t("chat.openOfficial")}
       </a>
     </div>
@@ -53,7 +54,7 @@ function Source({ source }: { source: ShownSource }) {
     <li>
       [{source.n}]{" "}
       {source.official_url ? (
-        <a href={source.official_url} target="_blank" rel="noreferrer">
+        <a href={openAt(source.official_url, source.page ?? 1)} target="_blank" rel="noreferrer">
           {title}
         </a>
       ) : (
