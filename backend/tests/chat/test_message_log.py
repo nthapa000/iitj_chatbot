@@ -158,3 +158,12 @@ async def test_a_checked_answer_says_so(engine, monkeypatch) -> None:  # noqa: F
     assert events["final"]["verified"] is True
     answered = (await rows(engine, "select * from messages where role = 'assistant'"))[0]
     assert answered["verified"] is True and answered["draft_masked"] is None
+
+
+# What a student in trouble wrote is not kept, only that a safe reply was given.
+async def test_a_distress_message_is_not_kept(engine) -> None:  # noqa: F811
+    await events_of("I want to end my life")
+
+    asked, answered = await rows(engine, "select * from messages order by role desc")
+    assert asked["text_masked"] == asked["rewritten"] == "[not kept]"
+    assert answered["intent"] == "distress" and "14416" in answered["text_masked"]

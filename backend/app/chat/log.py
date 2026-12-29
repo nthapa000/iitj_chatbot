@@ -40,7 +40,7 @@ RECENT = """
     select q.text_masked as question, a.text_masked as answer
     from messages a join messages q on q.message_id = a.message_id || '_q'
     where a.conversation_id = :id and a.role = 'assistant'
-      and a.intent not in ('chit_chat', 'personal', 'off_topic')
+      and a.intent not in ('chit_chat', 'personal', 'off_topic', 'injection', 'distress', 'abuse')
     order by a.created_at desc limit :kept
 """
 EXCHANGE = """

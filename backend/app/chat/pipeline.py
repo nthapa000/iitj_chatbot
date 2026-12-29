@@ -20,17 +20,19 @@ from app.config import Settings
 from app.corpus.public import Context, RuleSet, RulesNotLoadedError, get_contexts
 from app.generation.public import (
     build_messages,
+    contact_of,
     known_facts,
     office_for,
     say,
     student_line,
     write_answer,
 )
+from app.guardrails.public import Guarded, guard_input
 from app.llm_gateway.public import ChatMessage
 from app.memory.public import Memory, Turn, append, keep_summary, load
 from app.retrieval.public import Cohort, rerank, search
 from app.shared.public import AppError, ErrorCode, get_engine, today
-from app.understanding.public import Understood, understand
+from app.understanding.public import Understood, lang_of, understand
 
 ERP_LINK = "https://erp.iitj.ac.in"
 CONTEXT_MAX_TOKENS = 1200  # DESIGN section 13, small to big
@@ -41,6 +43,8 @@ SERVER_ID = re.compile(r"c_[A-Za-z0-9_-]{32}")
 LANGUAGES = {"en": "English", "hi": "Hindi", "hi-Latn": "Hinglish"}
 # Exchanges a follow-up cannot lean on.
 NOT_REMEMBERED = ("chit_chat", "personal", "off_topic")
+# What a student in trouble wrote is not stored.
+NOT_KEPT = "[not kept]"
 
 log = logging.getLogger("askiitj.chat")
 
@@ -76,6 +80,7 @@ class Prepared:
     reply: Reply | None = None  # set when no answer has to be written
     prepare_ms: int = 0
     given: str = ""  # what code knows about the student, which an answer may repeat
+    signal: str | None = None  # why the input guard stopped the message
 
 
 # Messages that are never searched for.
@@ -147,16 +152,39 @@ def elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
+# What the student wrote decides; the language of the screen settles an English question.
+def reply_language(written: str, screen: str | None) -> str:
+    return written if written != "en" else screen or "en"
+
+
+# The fixed reply to a message the input guard stopped: no search and no model (C12).
+def stopped(conversation: str, guarded: Guarded, screen: str | None, cohort: Cohort) -> Prepared:
+    written = lang_of(guarded.text)
+    lang = reply_language(written, screen)
+    if guarded.signal == "injection":
+        reply = Reply("blocked", say("blocked", lang))
+    else:
+        counsellor, students = contact_of("counselling"), contact_of("students")
+        words = say(guarded.signal, lang, counsellor=counsellor["email"], office=students["email"])
+        reply = Reply("answered", words, office=counsellor)
+    understood = Understood(guarded.text, written, "off_topic", cohort)
+    known = (conversation, guarded.text, understood, lang)
+    return Prepared(*known, reply=reply, signal=guarded.signal)
+
+
 # Understand the message and, when it needs an answer, find the passages and build the prompt.
 async def prepare(
     message: str, conversation_id: str | None, lang: str | None, cohort: Cohort
 ) -> Prepared:
     started = time.monotonic()
     conversation = conversation_of(conversation_id)
+    guarded = guard_input(message)
+    if guarded.signal:
+        return stopped(conversation, guarded, lang, cohort)
+    message = guarded.text
     memory = await memory_of(conversation, conversation_id)
     understood = await understand(message, memory.turns, memory.summary, cohort)
-    # What the student wrote decides; the language of the screen settles an English question.
-    lang = understood.lang if understood.lang != "en" else lang or "en"
+    lang = reply_language(understood.lang, lang)
     summary = "" if understood.new_topic else memory.summary
     if understood.new_topic:
         await keep_summary(conversation, "")
@@ -213,13 +241,14 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
     # A withheld answer lists its sources without having cited them.
     cited = {item.n for item in reply.citations} if reply.status == "answered" else set()
     numbered = enumerate(prepared.passages, 1)
+    private = prepared.signal in ("distress", "abuse")
     return Exchange(
         prepared.conversation_id,
         answer_id,
-        prepared.question,
-        understood.standalone,
+        NOT_KEPT if private else prepared.question,
+        NOT_KEPT if private else understood.standalone,
         reply.text,
-        understood.intent,
+        prepared.signal or understood.intent,
         prepared.lang,
         reply.status,
         asdict(understood.cohort),
