@@ -296,6 +296,7 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 | `tag:{chunk_id}` | set of cache keys citing it | 24 h | cache |
 | `ops:degrade_level` | 0 to 4 | none | shared |
 | `llm:spend:{date}` | US dollars spent on chat models that day (Asia/Kolkata) | 48 h | llm_gateway |
+| `llm:spend-eval:{date}` | the same for eval runs, counted apart from the students' day (D-091) | 48 h | llm_gateway |
 Redis is a performance layer, never the only copy (p69).
 
 ### 9.4 Vercel Blob
