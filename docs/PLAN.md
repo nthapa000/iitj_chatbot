@@ -549,11 +549,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 8.3.1 | Retention job: drop message partitions after 180 days; feedback 2 years; audit 3 years | `feat(ops): enforce data retention` | clock-driven test | [ ] |
-| 8.3.2 | User delete everywhere (Postgres, memory keys, trace ids) | `feat(chat): delete user data everywhere` | test | [ ] |
-| 8.3.3 | Privacy notice, consent, grievance contact, unofficial-project label | `feat(web): add privacy notice and consent` | e2e | [ ] |
-| 8.3.4 | Red-team suite in CI; a poisoned hidden-text document through ingestion | `test(guardrails): add red-team suite` | all pass | [ ] |
-| 8.3.5 | Security headers, CORS, Vercel Firewall rules; `/security-review` | `chore(security): harden headers and firewall rules` | findings fixed or logged | [ ] |
+| 8.3.1 | Retention job: drop message partitions after 180 days; feedback 2 years; audit 3 years | `feat(ops): enforce data retention` | clock-driven test (rows are deleted, partitions stay, D-101) | [x] |
+| 8.3.2 | User delete everywhere (Postgres, memory keys, trace ids) | `feat(chat): delete user data everywhere` | test (no trace ids are kept, D-101) | [x] |
+| 8.3.3 | Privacy notice, consent, grievance contact, unofficial-project label | `feat(web): add privacy notice and consent` | e2e (built; the grievance contact waits for the owner) | [ ] |
+| 8.3.4 | Red-team suite in CI; a poisoned hidden-text document through ingestion | `test(guardrails): add red-team suite` | all pass | [x] |
+| 8.3.5 | Security headers, CORS, Vercel Firewall rules; `/security-review` | `chore(security): harden headers and firewall rules` | findings fixed or logged (headers and review done; the owner adds the firewall rule, DEPLOYMENT) | [ ] |
 - **Done when:** P8 demo: a runbook drill from alert to recovery, with the trace.
 
 ---

@@ -106,6 +106,7 @@ Each runbook: symptom, check, fix, verify. R1, R2, R3 and R6 were drilled in PR 
 
 ## 9. Routine
 - **Weekly (while active):** feedback queue, content-gap report, 20 judge verdicts re-checked (EVALS §7), dead jobs.
+- **Retention:** `POST /internal/retention` runs daily from Vercel Schedules (DESIGN §17).
 - **Monthly:** retention job ran, cost vs forecast, dependency updates, expired golden cases re-labelled.
 - **Each semester:** load test, golden set refresh with the new calendar and fee structure, deadline dates in the suggestions file.
 
