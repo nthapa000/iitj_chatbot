@@ -31,7 +31,8 @@ PRIVATE_TEXT = re.compile(
 # In a title these refuse too; in the text they are part of the conditions of any admission.
 PRIVATE_TITLE = re.compile(
     r"disciplin(?!es?\b)|probation|terminat|penalt|debar|suspen|warning|backlog|\bdues\b"
-    r"|scholarship|freeship|fee (waiver|remission)|financial|\bsenate\b|अनुशासन",
+    r"|scholarship|freeship|fee (waiver|remission)|financial|\bsenate\b"
+    r"|medical(?!\s+technolog)|disabilit|अनुशासन|छात्रवृत्ति|बकाया",
     re.IGNORECASE,
 )
 # The only words of a list that are stored; anything else a cell says is left out.

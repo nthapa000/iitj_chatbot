@@ -109,3 +109,21 @@ def test_an_admission_list_is_read_whatever_its_conditions_say() -> None:
     )
 
     assert listing(conditions, table(HEADER, ["1", FIRST, "A", ""]), title="Ph.D. admission") != []
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Students selected for medical treatment support",
+        "Shortlisted students with a disability",
+        "छात्रवृत्ति के लिए चयन सूची",
+    ],
+)
+def test_lists_about_health_or_money_are_refused(title: str) -> None:
+    assert listing(table(HEADER, ["1", FIRST, "A", ""]), title=title) == []
+
+
+def test_a_department_of_medical_technologies_is_no_matter_of_health() -> None:
+    title = "Shortlisted candidates, Ph.D. in Medical Technologies"
+
+    assert listing(table(HEADER, ["1", FIRST, "A", ""]), title=title) != []
