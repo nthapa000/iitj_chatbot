@@ -113,7 +113,14 @@ def labels_of(url: str, *lines: str):
             "notice",
             2,
         ),
-        # "Synthesis" is no thesis, and a brochure that calls for applications is a notice.
+        # "Synthesis" is no thesis.
+        (
+            f"{GALLERY}/03-2025/Facilities-Asymmetric-Synthesis.pdf",
+            ["Asymmetric Synthesis Facilities"],
+            "dept_page",
+            3,
+        ),
+        # A brochure that calls for applications is a notice.
         (
             f"{GALLERY}/02-2025/PhD-Admission-Open-July-2025-638760067040486545.pdf",
             ["Department of Chemistry", "Organic Synthesis", "PhD admission is open"],
@@ -275,6 +282,8 @@ def test_the_office_of_a_file_comes_from_its_letterhead():
         ("Indian Institute of Technology Jodhpur Office of Hostel Affairs", "Hostel Affairs"),
         ("Talk by a guest from the Department of Physics, IIT Delhi", None),
         ("The keys are kept in the office of the dean", None),
+        # One of the receivers of a letter, in the list under "Copy to".
+        ("1. Office of Director", None),
     ],
 )
 def test_a_letterhead_in_one_line_still_names_its_office(line, office):
@@ -295,6 +304,12 @@ def test_dates_with_raised_letters_are_read():
     lines = ["Date: 30<sup>th</sup> April 2026", "Last date to apply: 21<sup>st</sup> May 2026"]
     labels = labels_of(f"{GALLERY}/05-2026/Advertisement.pdf", *lines)
     assert (labels.published, labels.closes_on) == (date(2026, 4, 30), date(2026, 5, 21))
+
+
+# The second deadline is far away in the same long line, so "exactly one" cannot be known.
+def test_a_very_long_line_gives_no_closing_date():
+    line = f"Last date for round 1: 12.10.2026. {'text ' * 500} Last date for round 2: 20.11.2026"
+    assert labels_of(f"{GALLERY}/05-2026/Advertisement.pdf", line).closes_on is None
 
 
 def test_the_upload_month_of_a_file_is_not_its_date():

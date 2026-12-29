@@ -125,8 +125,9 @@ OFFICE_PATH = re.compile(
 OFFICE_NAME = re.compile(r"^(office|कार्यालय)\b|\bcell$|कार्यालय$", re.IGNORECASE)
 OWNER = re.compile(r"^\W*((office|department|school) of (the )?[A-Z][\w&, ]{3,60})$", re.IGNORECASE)
 # Often one line holds the Hindi name, the institute and the office. A department at the end of a
-# longer line is mostly the address of a guest, so only offices count here.
-OFFICE_AT_END = re.compile(r"[ /](Office of (?:the )?[A-Z][\w&, ]{3,60})$")
+# longer line is mostly the address of a guest, so only offices count here. A numbered line
+# is one of the receivers.
+OFFICE_AT_END = re.compile(r"^(?!\W*\d+[.)]).*[ /](Office of (?:the )?[A-Z][\w&, ]{3,60})$")
 
 SUBJECT = re.compile(r"^.{0,40}?(?:\bsubject|\bsub|विषय)\s*[:.;][\s:.;-]*(.{6,})", re.IGNORECASE)
 # Lines of a letterhead say nothing about the subject.
@@ -269,5 +270,5 @@ def _owner(url: str, is_page: bool, lines: list[str]) -> str | None:
         return lines[0][:MAX_TITLE_CHARS] if _is_main_site(url) else None
     if SENATE_LETTER.search(" ".join(lines[:TOP_LINES])):
         return "Office of Academics"
-    found = (OWNER.match(line) or OFFICE_AT_END.search(line) for line in lines[:TOP_LINES])
+    found = (OWNER.match(line) or OFFICE_AT_END.match(line) for line in lines[:TOP_LINES])
     return next((match[1] for match in found if match), None)

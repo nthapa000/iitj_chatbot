@@ -54,6 +54,15 @@ REGISTER = [
         quotes=["with effect from Academic Year 2030-31"],
         source="https://iitj.ac.in/x",
     ),
+    RegisterEntry(
+        id="calendar",
+        sha256="8" * 64,
+        doc_type="calendar",
+        title="Calendar",
+        mode=["executive"],
+        quotes=["Academic Calendar for Executive Students"],
+        source="https://iitj.ac.in/x",
+    ),
 ]
 RULE = "The tuition fee is due in the first week of July."
 
@@ -185,23 +194,37 @@ async def test_every_quote_of_a_page_must_still_be_there(engine, clean):
     assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
 
 
-# Without its English page the Hindi copy would be a rule for everyone.
+# The real Hindi page holds the rule in English as well, so it would pass the check of the quotes
+# and keep an old rule alive when the English page changes.
 async def test_the_hindi_copy_of_a_page_in_the_register_is_never_indexed(engine, clean):
     await clean(
         BRANCH_CHANGE, ["Bachelor of Technology", "Branch Change", "You need a CGPA of 9.0."]
     )
     hindi = await clean(
         BRANCH_CHANGE.replace("/en/", "/hi/"),
-        ["प्रौद्योगिकी स्नातक", "शाखा परिवर्तन", "शाखा बदलने के लिए 8.5 सीजीपीए चाहिए।"],
+        ["प्रौद्योगिकी स्नातक", "शाखा परिवर्तन", "Branch Change: you need a CGPA of 8.5."],
     )
     assert (await labels_in_db(engine, hindi))[-1] == "needs_review"
     assert await indexable_versions(engine) == set()
 
 
-async def test_a_new_upload_of_an_amendment_waits_for_review(engine, clean):
-    lines = ["CIRCULAR", "This holds with effect from Academic  Year 2030-31."]
-    version_id = await clean("https://iitj.ac.in/upload.pdf", lines, "mineru")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This holds with effect from Academic  Year 2030-31.",
+        "Academic Calendar for Executive Students",
+    ],
+)
+async def test_a_new_upload_of_a_document_in_the_register_waits_for_review(engine, clean, text):
+    version_id = await clean("https://iitj.ac.in/upload.pdf", ["CORRECTED", text], "mineru")
     assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
+
+
+# The page with the links to all calendars names each of them.
+async def test_a_page_that_names_a_document_of_the_register_is_indexed(engine, clean):
+    lines = [*TITLE, "Academic Calendar for Executive Students", RULE]
+    version_id = await clean(FEES, lines)
+    assert await indexable_versions(engine) == {version_id}
 
 
 async def test_a_regulation_that_is_not_in_the_register_waits_for_review(engine, clean):

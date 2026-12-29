@@ -103,8 +103,9 @@ def _deadline(line: str, dates: list[tuple[int, int, date]], start: int, end: in
 def closing_date(tree: DocumentTree) -> date | None:
     found = set()
     for line in (line for block in tree.blocks for line in block.text.split("\n")):
-        line = line[:MAX_DEADLINE_LINE]
         words = list(DEADLINE.finditer(line))
+        if words and len(line) > MAX_DEADLINE_LINE:
+            return None
         dates = _dates(line) if words else []
         in_line = [_deadline(line, dates, *match.span()) for match in words] if dates else []
         in_line = [value for value in in_line if value]

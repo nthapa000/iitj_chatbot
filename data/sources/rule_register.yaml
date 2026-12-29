@@ -5,7 +5,7 @@
 #
 # - sha256: a file, by its content. page: a web page, by its address (lower case, no https://www.).
 # - quotes: words that must all still be in the text. If they are gone, the page changed and needs
-#   review. A file with another hash that has the quotes of an amendment needs review as well.
+#   review. A file with another hash that has the quotes of an amendment or calendar needs review as well.
 # - After a change here run `make sources` (table `rules`), and clean the documents again.
 # - programs, mode: empty means all; a regulation or amendment has no mode. enrolled_from, enrolled_to: the joining month (YYYYMM).
 # - A student follows the regulation that names the programme and has the latest `enrolled_from`
@@ -145,7 +145,7 @@
   enrolled_from: 202507
   quotes:
     - This will be applicable to UG Students admitted in academic year 2025-26
-    - Discontinuation of Branch Change from Academic Year
+    - Discontinuation of Branch Change from Academic Year 2026–27
   source: https://iitj.ac.in/bachelor-of-technology/en/registration-academic-session
 
 # ---- Other documents whose text does not say clearly who they are for ----
@@ -178,7 +178,7 @@
 - id: calendar-bs-first-year
   sha256: 9cb1dfda9f26b5ffa36d7640fd64a1da19c2f6c31027bc5f0a046fd8a84bbc3c
   doc_type: calendar
-  title: Academic Calendar, BS/BSc in Applied AI and Data Science, Cohort 1, Semester I (AY 2024-25) and Semester II (AY 2025-26)
+  title: Academic Calendar, BS/BSc in Applied AI and Data Science, Semester I of the January and June 2024 batches (AY 2024-25), Semester II of Cohort 1 (AY 2025-26)
   programs: [BS]
   mode: [executive]
   quotes:
@@ -193,12 +193,13 @@
   quotes:
     - Academic Calendar BS/BSc. In Applied AI and Data Science program
   source: https://iitj.ac.in/office-of-academics/en/academic-calendar
-# "PG Certificate" is not in the list of programmes, so it is "Other" (and PGD, its closest name).
+# The Office of Executive Education runs these programmes. "PG Certificate" is not in the list of programmes, so it is "Other" (and PGD, its closest name).
 - id: calendar-pg-trimester-2024
   sha256: 0dd0954f8107ebc39849a552cb3307aa1399c67bd6b20bc8f2f9236a924a0f80
   doc_type: calendar
   title: Academic Calendar for PG Certificate, PG Diploma and MBA-Tech (trimester model), AY 2024-25
   programs: [PGD, MBA, Other]
+  mode: [executive]
   quotes:
     - Academic Calendar PG-Certificate/PG Diploma/MBA-Tech
   source: https://iitj.ac.in/office-of-academics/en/academic-calendar
@@ -207,6 +208,7 @@
   doc_type: calendar
   title: Academic Calendar for PG Certificate, PG Diploma and MBA-Tech (trimester model), AY 2025-26
   programs: [PGD, MBA, Other]
+  mode: [executive]
   quotes:
     - Academic Calendar PG-Certificate/PG Diploma/MBA-Tech
   source: https://iitj.ac.in/office-of-academics/en/academic-calendar
@@ -215,6 +217,7 @@
   doc_type: calendar
   title: Academic Calendar for the PG Certificate in ML and AI, AY 2024-25
   programs: [PGD, Other]
+  mode: [executive]
   quotes:
     - Academic Calendar PG Certification in ML & AI
   source: https://iitj.ac.in/office-of-academics/en/academic-calendar
@@ -223,6 +226,7 @@
   doc_type: calendar
   title: Academic Calendar for the PG Certificate in ML and AI, AY 2024-25, May to August 2025
   programs: [PGD, Other]
+  mode: [executive]
   quotes:
     - Academic Calendar PG-Certificate in Machine Learning and Artificial
   source: https://iitj.ac.in/office-of-academics/en/academic-calendar

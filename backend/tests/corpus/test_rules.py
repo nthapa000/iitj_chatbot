@@ -81,6 +81,12 @@ def test_the_title_of_the_branch_change_page_says_that_it_ends():
     assert "discontinued from Academic Year 2026-27" in title
 
 
+# The title states the year, so a page with another year must fail the check of the quotes.
+def test_the_quotes_of_the_branch_change_page_hold_the_year_it_ends():
+    quotes = next(entry.quotes for entry in REGISTER if entry.id == "branch-change-2025")
+    assert any("Discontinuation" in quote and "2026–27" in quote for quote in quotes)
+
+
 # ---- The loader refuses a register with mistakes ----
 
 ENTRY = """

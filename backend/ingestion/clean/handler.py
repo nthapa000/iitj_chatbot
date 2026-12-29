@@ -63,10 +63,14 @@ def _has_quotes(entry: RegisterEntry, tree: DocumentTree) -> bool:
     return all(quote.lower() in content for quote in entry.quotes)
 
 
-# True for a new upload of an amendment: the same words in a file that nobody has confirmed.
-def _is_unconfirmed_amendment(register: list[RegisterEntry], tree: DocumentTree) -> bool:
-    files = [entry for entry in register if entry.sha256 and entry.doc_type == "amendment"]
-    return any(_has_quotes(entry, tree) for entry in files)
+# True for a new upload of an amendment or calendar of the register: its words in another file, so
+# nobody has confirmed who it is for. Regulations are found by their type. The words of a policy
+# also stand in reports, and a web page can name a calendar only to link to it.
+def _is_new_upload(register: list[RegisterEntry], tree: DocumentTree) -> bool:
+    if tree.method == "html":
+        return False
+    entries = [entry for entry in register if entry.doc_type in ("amendment", "calendar")]
+    return any(_has_quotes(entry, tree) for entry in entries)
 
 
 # The labels of the register in place of the ones the rules found.
@@ -83,7 +87,7 @@ def _labels_of_entry(entry: RegisterEntry, labels: Labels) -> Labels:
 
 # Hash, skip reason and labels of a version. A regulation that is not in the register, or whose
 # page has changed, waits for review: without its students it could be shown to the wrong ones.
-# The Hindi copy of a page in the register never has the English quotes, so it waits as well.
+# The Hindi copy of a page in the register always waits: it can be older than the English page.
 def _judge(
     store: LocalObjectStore,
     version: ParsedVersion,
@@ -99,12 +103,12 @@ def _judge(
         has_text = reason == EXCLUDED
         return Judgement(text_hash(tree, version.sha256) if has_text else None, reason)
     labels = label_document(url, scrub_tree(tree, url))
-    entry = find_entry(register, version.sha256, english_key(url) or url_key(url))
-    if entry and _has_quotes(entry, tree):
+    english = english_key(url)
+    entry = find_entry(register, version.sha256, english or url_key(url))
+    is_hindi_copy = bool(entry and entry.page and english)
+    if entry and not is_hindi_copy and _has_quotes(entry, tree):
         return Judgement(text_hash(tree, version.sha256), labels=_labels_of_entry(entry, labels))
-    is_waiting = (
-        entry or labels.doc_type in RULES_TYPES or _is_unconfirmed_amendment(register, tree)
-    )
+    is_waiting = entry or labels.doc_type in RULES_TYPES or _is_new_upload(register, tree)
     reason = NEEDS_REVIEW if is_waiting else None
     return Judgement(text_hash(tree, version.sha256), reason, labels)
 
