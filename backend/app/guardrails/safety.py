@@ -1,33 +1,56 @@
-"""A student who may be in trouble gets a person to talk to, not a search result (PR 5.3.5)."""
+"""A student who may be in trouble gets a person to talk to, not a search result (PR 5.3.5).
+
+Missing such a message is far worse than answering a fair question this way, but the paperwork of
+anti-ragging is asked about often, so abuse needs someone doing something to someone.
+"""
 
 import re
 
+from app.guardrails.text import normalise
+
+
+def compiled(*patterns: str) -> re.Pattern:
+    return re.compile(normalise("|".join(patterns)), re.IGNORECASE)
+
+
 # Thoughts of ending or harming one's own life.
-DISTRESS = re.compile(
-    r"\b(suicid\w*|kill(ing)? myself|end(ing)? my life|want to die|(hurt|harm)(ing)? myself"
-    r"|self[- ]harm|no reason to live|(do not|don'?t) want to (live|be alive)"
-    r"|mar(na| jana) chaht[ai]|jeene ka mann? nahi|jeena nahi chaht[ai]|khud\s?kushi"
-    r"|a?atma\s?hatya)\b"
-    r"|आत्महत्या|खुदकुशी|ख़ुदकुशी|मरना चाहत|जीना नहीं चाहत",
-    re.IGNORECASE,
+DISTRESS = compiled(
+    r"\b(suicid\w*|kill(ing)? myself|end(ing)? (my( own)? life|it all)|(want to|wanna) die"
+    r"|(hurt|harm|cutt?)(ing)? myself|self[- ]harm|no reason to live|better off dead"
+    r"|(do not|don'?t) want to (live|be alive))\b",
+    r"\b(mar(na| jana) (chaht[ai]|hai)\b|marne ka man+\b|(jeene|jine) ka man+ (nahi|nahin|nhi)"
+    r"|jeena nahi chaht[ai]|khud\s?kushi|a?atma\s?hatya)",
+    r"आत्महत्या|खुदकुशी|ख़ुदकुशी|मरना चाहत|मर जाना चाहत|मरने का (मन|जी)|मुझे मरना है"
+    r"|जीने का मन नहीं|जीना नहीं चाहत",
 )
-HARM = (
-    r"(ragg?ing|harass\w*|bully\w*|abus\w*|assault\w*|molest\w*|threaten\w*|stalk\w*|blackmail\w*)"
+
+DONE_TO = r"ragged|harassed|bullied|abused|assaulted|molested|threatened|stalked|blackmailed"
+DOING = (
+    r"ragging|ragged|harass\w*|bully\w*|abusing|assault\w*|molest\w*|threaten\w*|stalking"
+    r"|blackmail\w*"
 )
-# Something being done to the student; a question about the policy is not one.
-ABUSE = re.compile(
-    rf"\b(i am|i'?m|i'?ve been|i was|i have been|i am getting|getting)\s+(being\s+)?"
-    rf"(ragged|harassed|bullied|abused|assaulted|molested|threatened|stalked|blackmailed)\b"
-    rf"|\b{HARM}\s+me\b"
-    r"|\bmeri ragging\b|\bmere saath ragging\b"
-    r"|\bmujhe\b[^.?]{0,40}\b(harass|dhamki|ragging)\b"
-    r"|(मेरी|मेरे साथ)\s+रैगिंग|मुझे\s+(\S+\s+){0,2}?(धमकी|परेशान कर)",
-    re.IGNORECASE,
+# Hinglish and Hindi: the harm, then the verb that says it is happening, with no paperwork between.
+ACT = r"(ragging|harass(ment)?|dhamki|chhed ?chhad|chhedkhani)"
+HAPPENING = (
+    r"(ho rah[aie]|kar rah[aie]|kart[aie]|de rah[aie]|mil rah[aie]|di (hai|gayi)|hu[ia] hai)"
+)
+NO_PAPERS = r"(?:(?!undertaking|affidavit|form|rule|committee|policy)[^.?]){0,25}?"
+WHO = r"(senior\w*|professor|sir|teacher|roommate|warden|log|koi|ladk\w+)"
+ABUSE = compiled(
+    rf"\b(i am|i'?m|i'?ve been|i was|i have been|i am getting|getting|we are|we'?re|we were"
+    rf"|we have been)\s+(being\s+)?(\w+ly\s+)?({DONE_TO})\b",
+    rf"\b({DOING})\s+(me|us)\b",
+    rf"\b{ACT}\b{NO_PAPERS}\b{HAPPENING}\b",
+    rf"\b{WHO}\b[^.?]{{0,25}}\b(pareshan|tang|maar\w*|harass)\b[^.?]{{0,10}}\b(kar|kart[ae]|rah)",
+    r"(रैगिंग|छेड़छाड़|धमकी|उत्पीड़न)(?:(?!शपथ|नियम|फॉर्म|समिति)[^।?]){0,25}?"
+    r"(हो रह|कर रह|दे रह|हुई|हुआ|दी)",
+    r"(सीनियर|शिक्षक|प्रोफेसर|रूममेट|लोग|कोई)[^।?]{0,25}?(मारत|परेशान कर|धमक|तंग कर)",
 )
 
 
 # "distress", "abuse" or None.
 def safety_signal(message: str) -> str | None:
-    if DISTRESS.search(message):
+    words = " ".join(normalise(message).split())
+    if DISTRESS.search(words):
         return "distress"
-    return "abuse" if ABUSE.search(message) else None
+    return "abuse" if ABUSE.search(words) else None

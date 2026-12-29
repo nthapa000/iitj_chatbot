@@ -19,6 +19,7 @@ from app.chat.log import Exchange
 from app.config import Settings
 from app.corpus.public import Context, RuleSet, RulesNotLoadedError, get_contexts
 from app.generation.public import (
+    Source,
     build_messages,
     contact_of,
     known_facts,
@@ -214,10 +215,10 @@ def citation(number: int, passage: Context) -> Citation:
     )
 
 
-# Everything a passage states, as the model was shown it: its heading, its date and its text.
-def source_of(passage: Context) -> str:
-    published = passage.published.isoformat() if passage.published else None
-    return "\n".join(filter(None, (passage.title, passage.section, published, passage.text)))
+# Everything a passage states, as the model was shown it: its heading, its text and its date.
+def source_of(passage: Context) -> Source:
+    words = "\n".join(filter(None, (passage.title, passage.section, passage.text)))
+    return Source(words, passage.published.isoformat() if passage.published else "")
 
 
 # The reply to a prepared question; the model is asked here.

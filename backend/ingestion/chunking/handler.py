@@ -23,10 +23,8 @@ def safe_chunks(source: ChunkSource, tree: DocumentTree) -> list[Chunk]:
     chunks = chunk_document(source, tree_for_index(tree, source.source_url))
     safe = [c for c in chunks if not instructs_the_assistant(f"{c.context_header}\n{c.text}")]
     if len(safe) < len(chunks):
-        logger.warning(
-            "chunks left out",
-            extra={"version": source.version_id, "count": len(chunks) - len(safe)},
-        )
+        left_out = [str(c.chunk_id) for c in chunks if c not in safe]
+        logger.warning("chunks left out", extra={"version": source.version_id, "ids": left_out})
     return safe
 
 

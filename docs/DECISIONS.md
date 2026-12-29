@@ -695,10 +695,14 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **A withheld answer** is never streamed. Its masked text is kept in `messages.draft_masked` (migration 0010); no separate review table until the review tool of PR 9.2.
 - **Same strictness when rerank is down:** the check has no lenient mode, so there is nothing to tighten.
 - **Tests changed:** `write_answer` now takes what each passage states instead of a count, and one status test now expects `verified: true`, because the check exists.
+- **Changed in review:** "one" and "a" before a scale or a unit of time are numbers; k, L, Cr, million, सौ and Indian-language number words are scales; "2 lakh 50 thousand" is one amount; only a run counting from 1 is a list marker; Markdown, Hinglish and Hindi month spellings are read; "30/12" must stand in a passage as written; half and quarter amounts only if the passage says the same words.
+- **A document's own date is not a deadline.** Publication dates, the joining month and rule dates may be repeated, but not next to words such as "last date", "due" or "तक"; there the passage itself must state the date.
+- **Also not checked:** negation ("no late fee"), am against pm, a unit swapped for another, "half" or "dozen" on their own. The faithfulness judge of PR 5.4 is the measure for these.
+- **Measured:** a passage copied word for word is withheld for 12 of the 39,112 chunks of the local index, mostly garbled scans.
 
 ### D-090 · PR 5.3 · by the agent (input guard and safe replies)
 - **Every message is masked first**, so search, models, memory and the log never see the personal data.
 - **Injection is found by rules only**; the optional small model waits for the adversarial eval (PR 5.4). The patterns are narrow: all 10 injection golden cases are flagged, no other golden question is, and none of the 39,112 chunks of the local index.
-- **A flagged chunk is left out of the index** and counted in a warning line.
+- **A flagged chunk is left out of the index** and its id is logged. Notices tell students to "ignore previous instructions" too, so a document is flagged only when the order goes on to say what to reply, or names the prompt.
 - **"Abuse" means a student being abused** (ragging, harassment, threats), not rude words. Distress and abuse get a fixed reply with the student counsellor (`iswc` counselling page), 112 and a national helpline (Tele-MANAS 14416, anti-ragging 1800-180-5522). **The owner should confirm these numbers** before launch.
 - **The words of such a student are not stored:** the log keeps `[not kept]`, the intent and the fixed reply, and the memory keeps nothing.

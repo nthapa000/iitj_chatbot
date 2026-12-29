@@ -2,14 +2,16 @@
 
 import pytest
 
-from app.generation.public import office_for, say, write_answer
+from app.generation.public import Source, office_for, say, write_answer
 from app.llm_gateway import gateway
 from app.llm_gateway.models import ChatMessage
 from app.llm_gateway.providers import FakeProvider
 from app.retrieval.public import Cohort
 
 MESSAGES = [ChatMessage(role="user", content="Minimum attendance?")]
-SOURCES = ["Applies from 2022.", "A student needs 75% attendance.", "Laundry rules."]
+SOURCES = [
+    Source(words) for words in ("Applies from 2022.", "A student needs 75% attendance.", "Laundry.")
+]
 
 
 @pytest.fixture
@@ -115,3 +117,12 @@ async def test_what_code_told_the_model_may_be_repeated(replies) -> None:
     written = await write_answer(MESSAGES, SOURCES, "joined July 2025", "en")
 
     assert written.status == "answered" and written.verified
+
+
+# "[1-2]" cites both passages.
+async def test_a_range_of_passages_may_be_cited(replies) -> None:
+    replies("You need 75% [1-2].")
+
+    written = await write_answer(MESSAGES, SOURCES, "", "en")
+
+    assert (written.status, written.cited) == ("answered", [1, 2])

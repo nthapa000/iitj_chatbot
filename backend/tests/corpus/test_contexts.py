@@ -103,3 +103,12 @@ async def test_a_passage_already_read_is_not_repeated(engine, version):
     found = await get_contexts(engine, [SECOND, FIRST, THIRD], max_tokens=1200)
 
     assert [passage.chunk_id for passage in found] == [SECOND]
+
+
+# A chunk left out of the index leaves a gap; what follows it must keep its own words.
+async def test_a_chunk_after_a_gap_in_its_group_keeps_its_own_words(engine, version):
+    await replace_chunks(engine, version, [c for c in document() if c.chunk_id != SECOND])
+
+    found = (await get_contexts(engine, [THIRD], max_tokens=1200))[0]
+
+    assert found.text == "Rules.\nthree" and found.covers == {THIRD}

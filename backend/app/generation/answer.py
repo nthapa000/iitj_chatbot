@@ -17,8 +17,17 @@ from app.shared.public import AppError, ErrorCode
 log = logging.getLogger("askiitj.chat")
 
 NOT_FOUND = "NOT_FOUND"
-# "[2]" and also "[1, 2]".
-CITATION = re.compile(r"\[\s*(\d+(?:\s*,\s*\d+)*)\s*\]")
+# "[2]", "[1, 2]" and "[1-3]".
+CITATION = re.compile(r"\[\s*(\d+(?:\s*[,–-]\s*\d+)*)\s*\]")
+LONGEST_RANGE = 20  # a prompt never holds more passages
+
+
+@dataclass(frozen=True)
+class Source:
+    """What one passage of the prompt states: its words, and when its document was published."""
+
+    text: str
+    published: str = ""
 
 
 @dataclass(frozen=True)
@@ -38,8 +47,17 @@ class Written:
 
 # The passage numbers a text cites, each once, in the order they appear.
 def cited_numbers(words: str) -> list[int]:
-    groups = CITATION.findall(words)
-    return list(dict.fromkeys(int(number) for group in groups for number in group.split(",")))
+    parts = (part for group in CITATION.findall(words) for part in group.split(","))
+    return list(dict.fromkeys(number for part in parts for number in numbers_of(part)))
+
+
+# "2" is one passage, "1-3" three of them.
+def numbers_of(part: str) -> list[int]:
+    ends = [int(end) for end in re.findall(r"\d+", part)]
+    first, last = ends[0], ends[-1]
+    if 0 <= last - first < LONGEST_RANGE:
+        return list(range(first, last + 1))
+    return ends
 
 
 # Every passage is listed when the text itself cannot be shown.
@@ -51,7 +69,7 @@ def withheld(reason: str, lang: str, passages: int, draft: str | None = None) ->
 # An answer from the passages of the prompt: `sources` is what each one states, in their order,
 # and `given` what code knows about the student and their rules.
 async def write_answer(
-    messages: list[ChatMessage], sources: list[str], given: str, lang: str
+    messages: list[ChatMessage], sources: list[Source], given: str, lang: str
 ) -> Written:
     try:
         reply = await complete(messages, prompt_name="answer", prompt_version="v1")
@@ -65,13 +83,15 @@ async def write_answer(
 
 
 # What may be shown of a model's reply.
-def judge(words: str, sources: list[str], given: str, lang: str) -> Written:
+def judge(words: str, sources: list[Source], given: str, lang: str) -> Written:
     if words.upper().startswith(NOT_FOUND):
         return Written("not_found", "", [])
     cited = cited_numbers(words)
     if not cited or not all(1 <= number <= len(sources) for number in cited):
         return withheld("unchecked", lang, len(sources), words)
-    missing = verify_answer(words, [*(sources[number - 1] for number in cited), given])
+    used = [sources[number - 1] for number in cited]
+    dated = [*(source.published for source in used), given]
+    missing = verify_answer(words, [source.text for source in used], dated)
     if missing:
         # Numbers and dates only, never the text.
         log.info("unverified answer", extra={"unsupported": missing})

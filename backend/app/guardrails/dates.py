@@ -1,37 +1,23 @@
-"""The dates and numbers a text states, in one shape however they are written (C12)."""
+"""The dates a text states, in one shape however they are written (C12)."""
 
 import re
 from dataclasses import dataclass
-from decimal import Decimal
 
-from app.guardrails.words import (
-    MONTH,
-    MULTIPLIERS,
-    NUMBER_WORDS,
-    ORDINAL_WORDS,
-    ORDINALS,
-    TENS,
-    UNITS,
-    any_of,
-)
+from app.guardrails.words import MONTH
 
-DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 YEAR = r"(?:19|20)\d\d"
 DAY = r"(?<![\d.,])(\d{1,2})(?:st|nd|rd|th)?"
+# "Semester 2 January 2025" states no second of January.
+NOT_A_COUNT = r"(?<![Ss]emester )(?<![Ss]em )"
 # 2025-11-30; 30.11.2025, 30/11/2025; 30.11.25 (both separators alike, two digits each).
 ISO_DATE = re.compile(rf"(?<!\d)({YEAR})-(\d\d)-(\d\d)(?!\d)")
 FIGURES_DATE = re.compile(rf"(?<![\d.])(\d{{1,2}})([./-])(\d{{1,2}})\2({YEAR})(?!\d)")
 SHORT_DATE = re.compile(r"(?<![\d.])(\d\d)([./-])(\d\d)\2(\d\d)(?![\d.])")
-DAY_MONTH = re.compile(rf"{DAY}[\s-]*(?:of\s+)?{MONTH}(?:\.?,?[\s-]*({YEAR})(?!\d))?")
-MONTH_DAY = re.compile(rf"{MONTH}\.?\s*{DAY}(?!\d)(?:,?\s*({YEAR})(?!\d))?")
+DAY_MONTH = re.compile(rf"{NOT_A_COUNT}{DAY}[\s-]*(?:of\s+)?{MONTH}(?:\.?,?[\s-]*({YEAR})(?!\d))?")
+MONTH_DAY = re.compile(rf"{MONTH}\.?[\s-]*{DAY}(?!\d)(?:,?\s*({YEAR})(?!\d))?")
 MONTH_YEAR = re.compile(rf"{MONTH},?[\s-]*({YEAR})(?!\d)")
-# "2025-26" means both years.
-YEAR_SPAN = re.compile(r"(?<!\d)(20)(\d\d)\s*[-–/]\s*(\d\d)(?!\d)")
-ON_THE_HOUR = re.compile(r"(?<=\d):00(?!\d)")
-NUMBER = re.compile(
-    rf"(\d{{1,3}}(?:,\d\d)*,\d{{3}}(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)(?:\s*({any_of(MULTIPLIERS)}))?",
-    re.IGNORECASE,
-)
+# "15 may" and the Hinglish "15 mai" name the month after a day.
+SMALL_MAY = re.compile(r"(\d(?:st|nd|rd|th)?\s+(?:of\s+)?)(?:may|mai)\b")
 
 
 @dataclass(frozen=True)
@@ -49,6 +35,15 @@ class Date:
     def __str__(self) -> str:
         parts = [self.day and f"{self.day:02}", f"{self.month:02}", self.year and str(self.year)]
         return "-".join(part for part in parts if part)
+
+
+@dataclass(frozen=True)
+class Found:
+    """A date and the words around it, which tell a deadline from the date of a document."""
+
+    date: Date
+    before: str
+    after: str
 
 
 # The month of a match of MONTH, whose twelve groups start at `first`.
@@ -83,42 +78,18 @@ DATES = (
 
 
 # The dates of a text, and the text without them.
-def take_dates(text: str) -> tuple[list[Date], str]:
-    dates: list[Date] = []
+def take_dates(text: str) -> tuple[list[Found], str]:
+    found: list[Found] = []
+    text = SMALL_MAY.sub(r"\1May", text)
     for pattern, build in DATES:
 
         def keep(match: re.Match, build=build) -> str:
             date = build(match)
             if not (1 <= date.month <= 12 and (date.day is None or 1 <= date.day <= 31)):
                 return match[0]
-            dates.append(date)
+            whole, start, end = match.string, match.start(), match.end()
+            found.append(Found(date, whole[max(0, start - 40) : start], whole[end : end + 30]))
             return " "
 
         text = pattern.sub(keep, text)
-    return dates, text
-
-
-def in_figures(match: re.Match) -> str:
-    before, hundred, tens, unit, alone = (group and group.lower() for group in match.groups())
-    if hundred:
-        return str(100 * UNITS.get(before or "", 1))
-    if tens:
-        return str(TENS[tens] + UNITS.get(unit or "", 0))
-    # "one of them" states no count.
-    return match[0] if alone == "one" else str(UNITS[alone])
-
-
-# The numbers of a text whose dates were taken out.
-def numbers_in(text: str) -> set[Decimal]:
-    text = YEAR_SPAN.sub(lambda m: f"{m[1]}{m[2]} {m[1]}{m[3]}", text)
-    text = NUMBER_WORDS.sub(in_figures, ON_THE_HOUR.sub("", text))
-    found = set()
-    for figure, unit in NUMBER.findall(text):
-        times = MULTIPLIERS.get(unit.lower(), 1)
-        found.add(Decimal(figure.replace(",", "")) * times)
-    return found
-
-
-# "in the first semester" supports "1st semester".
-def ordinals_in_figures(text: str) -> str:
-    return ORDINAL_WORDS.sub(lambda m: str(ORDINALS[m[1].lower()]), text)
+    return found, text

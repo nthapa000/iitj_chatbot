@@ -4,32 +4,100 @@ Plain code, no model. It errs towards withholding: an answer it cannot match is 
 """
 
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from decimal import Decimal
 
-from app.guardrails.facts import (
-    DEVANAGARI_DIGITS,
-    Date,
-    numbers_in,
+from app.guardrails.dates import Date, Found, take_dates
+from app.guardrails.numbers import (
+    SLASHED,
+    amounts,
+    in_figures,
     ordinals_in_figures,
-    take_dates,
+    slashed,
+)
+from app.guardrails.text import normalise
+from app.guardrails.words import FRACTION
+
+# "[2]", "[1, 2]", "[1-3]", and the words that point at a passage or a page.
+POINTERS = re.compile(
+    r"\[\s*\d+(?:\s*[,–-]\s*\d+)*\s*\]|\b(?:passages?|page)\s+\d{1,3}\b", re.IGNORECASE
+)
+# "1." or "1)" at the start of a line, and "(1)" or "1)" within one.
+MARKER = re.compile(
+    r"(?:^[ \t>#*_-]*(\d{1,2})[.)]|(?<![\w.,])\((\d{1,2})\)|(?<![\w.,(])(\d{1,2})\))(?=[ \t*_]|$)",
+    re.MULTILINE,
+)
+MARKDOWN = re.compile(r"[*_`~|]+")
+# Around a date these words make it a deadline, which a document's own date does not support.
+DUE_BEFORE = re.compile(
+    normalise(
+        r"last date|deadline|\bdue\b|clos(?:es?|ing)\b|\btill\b|\buntil\b|\bbefore\b|\bby\s*$"
+        r"|\bpay\w*|submi|अंतिम|आखिरी|\bantim\b|\ba+khri\b"
+    ),
+    re.IGNORECASE,
+)
+FRACTIONS = re.compile(FRACTION, re.IGNORECASE)
+DUE_AFTER = re.compile(
+    normalise(r"^\W{0,3}(?:तक|tak\b|(?:is|was) the (?:last date|deadline))"), re.IGNORECASE
 )
 
-# "[2]", "[1, 2]", and the numbers of a list.
-MARKERS = re.compile(r"\[\s*\d+(?:\s*,\s*\d+)*\s*\]|^\s*\d{1,2}[.)](?=\s)", re.MULTILINE)
+
+@dataclass(frozen=True)
+class Stated:
+    """What some texts state."""
+
+    dates: list[Date]
+    numbers: set[Decimal]
+    slashed: set[str]
 
 
-# Everything the sources state: their dates, and their numbers with the years of those dates.
-def facts_of_sources(sources: list[str]) -> tuple[list[Date], set[Decimal]]:
-    text = "\n".join(sources).translate(DEVANAGARI_DIGITS)
-    dates, rest = take_dates(text)
-    years = {Decimal(date.year) for date in dates if date.year}
-    return dates, numbers_in(ordinals_in_figures(rest)) | years
+def stated_by(texts: Iterable[str]) -> Stated:
+    text = MARKDOWN.sub(" ", normalise("\n".join(texts)))
+    found, rest = take_dates(text)
+    years = {Decimal(one.date.year) for one in found if one.date.year}
+    figures = in_figures(rest)
+    numbers = amounts(ordinals_in_figures(figures)) | years
+    return Stated([one.date for one in found], numbers, slashed(text) | slashed(figures))
 
 
-# The dates and numbers of the answer that no source states, as readable strings; empty is good.
-def verify_answer(answer: str, sources: list[str]) -> list[str]:
-    stated_dates, stated_numbers = facts_of_sources(sources)
-    dates, rest = take_dates(MARKERS.sub(" ", answer.translate(DEVANAGARI_DIGITS)))
-    missing = [str(date) for date in dates if not any(s.covers(date) for s in stated_dates)]
-    missing += [f"{n.normalize():f}" for n in sorted(numbers_in(rest) - stated_numbers)]
-    return missing
+# Take out "1. 2. 3." and "(1) (2)": only a run that counts from 1 is a list.
+def without_list_markers(text: str) -> str:
+    runs: list[list[re.Match]] = []
+    for match in MARKER.finditer(text):
+        number = int(next(group for group in match.groups() if group))
+        if number == 1:
+            runs.append([match])
+        elif runs and number == len(runs[-1]) + 1:
+            runs[-1].append(match)
+    spans = [match.span() for run in runs if len(run) > 1 for match in run]
+    for start, end in sorted(spans, reverse=True):
+        text = f"{text[:start]} {text[end:]}"
+    return text
+
+
+def is_deadline(found: Found) -> bool:
+    before = found.before.split("\n")[-1]
+    return bool(DUE_BEFORE.search(before) or DUE_AFTER.search(found.after))
+
+
+def date_is_stated(found: Found, passages: Stated, dated: Stated) -> bool:
+    known = passages.dates if is_deadline(found) else passages.dates + dated.dates
+    return any(date.covers(found.date) for date in known)
+
+
+# The facts of the answer that nothing states, as readable strings; empty is good. `passages` is
+# the text of the cited passages; `dated` is when they were published and what code knows about the
+# student, which may be repeated but is never a deadline.
+def verify_answer(answer: str, passages: list[str], dated: Iterable[str] = ()) -> list[str]:
+    said, about = stated_by(passages), stated_by(dated)
+    text = without_list_markers(POINTERS.sub(" ", normalise(answer)))
+    found, rest = take_dates(MARKDOWN.sub(" ", text))
+    missing = [str(one.date) for one in found if not date_is_stated(one, said, about)]
+    rest = in_figures(rest)
+    missing += sorted(slashed(rest) - said.slashed - about.slashed)
+    unmatched = amounts(SLASHED.sub(" ", rest)) - said.numbers - about.numbers
+    missing += [f"{number.normalize():f}" for number in sorted(unmatched)]
+    cited = normalise("\n".join(passages)).lower()
+    fractions = FRACTIONS.findall(normalise(answer))
+    return missing + [phrase for phrase in fractions if phrase.lower() not in cited]

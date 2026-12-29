@@ -48,7 +48,9 @@ def group_of(found: RowMapping, members: dict[UUID, RowMapping]) -> list[RowMapp
     while current is not None and current["parent_id"] == found["parent_id"]:
         group.append(current)
         current = members.get(current["next_id"])
-    return group
+    # A chunk left out of the index leaves a gap; what lies beyond it is read on its own.
+    reached = any(member["chunk_id"] == found["chunk_id"] for member in group)
+    return group if reached else []
 
 
 # The words of a passage with its group. A long table is cut into pieces and a row's parent is the

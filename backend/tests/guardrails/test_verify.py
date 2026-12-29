@@ -70,3 +70,119 @@ def test_each_fact_may_come_from_any_of_the_cited_passages() -> None:
 # The [n] markers point at passages; they are not facts.
 def test_citation_numbers_are_not_read_as_numbers() -> None:
     assert verify_answer("Yes [7][12].", ["Yes."]) == []
+
+
+# Ways an ordinary correct answer writes what the passage says (review of PR 28).
+ALSO_SUPPORTED = [
+    ("It takes 1 year [1].", "It takes one year."),
+    ("The fine is Rs 1000 [1].", "A fine of one thousand rupees."),
+    ("The fee is ₹1,000,000 [1].", "The fee is Rs 10 lakh."),
+    ("The fee is Rs 50,000 [1].", "Fee: Rs 50K"),
+    ("The total is 1 lakh 50 thousand [1].", "Rs 1,50,000"),
+    ("The total is two thousand five hundred [1].", "Rs 2,500"),
+    ("It costs between 1 lakh and 2 lakh [1].", "Rs 1 lakh to Rs 2 lakh"),
+    ("It is Rs 5 500 [1].", "Rs 5,500"),
+    ("पाँच हज़ार रुपये [1]।", "Rs 5,000"),
+    ("Steps:\n1. Pay the fee\n2. Register [1]", "Pay, then register."),
+    ("**1.** Pay\n**2.** Register [1].", "Pay, then register."),
+    ("Do (1) payment and (2) registration [1].", "Pay, then register."),
+    ("It is open 24/7 [1].", "The library is open 24/7."),
+    ("See page 12 of Passage 1 [1-2].", "Yes."),
+    ("अंतिम तिथि 15 अक्तूबर है [1]।", "The last date is 15 October 2025."),
+    ("Apply by 15 Aug [1].", "अंतिम तिथि 15 अगस्त है।"),
+    ("Registration for Semester 2 January 2025 [1].", "Semester 2, January 2025"),
+]
+# One source for the inventions below: it holds small numbers that must not carry a big claim.
+LATE_FEE = "Late fee Rs 500 applies after 5 days. There are 15 seats and 30 students. 2 halls."
+INVENTED = [
+    "The fine is one lakh rupees [1].",
+    "The fine is one crore [1].",
+    "The fine is a lakh [1].",
+    "The fine is a thousand rupees [1].",
+    "You have one month to pay [1].",
+    "Pay within a week [1].",
+    "Fine 5 hazaar [1].",
+    "Fine 5 hazar [1].",
+    "Fine paanch hazaar [1].",
+    "Fine Rs 5k [1].",
+    "Fine ₹5K [1].",
+    "Fine Rs 2L [1].",
+    "Fine 5 Cr [1].",
+    "Fine Rs 5 million [1].",
+    "Fine 9 सौ [1].",
+    "Fine पाँच हज़ार [1].",
+    "Fine Rs 5 500 [1].",
+    "Fine two and a half lakh [1].",
+    "Fine dedh lakh [1].",
+    "Fine 5 lakh 500 [1].",
+    "The credits you need are\n**96.** [1]",
+    "Attendance required:\n**75)** [1]",
+    "**45.** That is the number of days you get [1].",
+    "Apply by **15** August [1].",
+    "Apply by *August* 30 [1].",
+    "| 15 | August |\n[1]",
+    "Apply by 15 agast [1].",
+    "Apply by 15 julai [1].",
+    "Apply by 15 may [1].",
+    "Apply by Jul-15 [1].",
+    "अंतिम तिथि 15 फ़रवरी [1]।",
+    "अंतिम तिथि 15 अप्रेल [1]।",
+    "Apply by 30/12 [1].",
+    "Apply by 5/2/25 [1].",
+]
+
+
+@pytest.mark.parametrize(("answer", "passage"), ALSO_SUPPORTED)
+def test_another_way_of_writing_a_fact_passes(answer: str, passage: str) -> None:
+    assert verify_answer(answer, [passage]) == []
+
+
+@pytest.mark.parametrize("answer", INVENTED)
+def test_an_invention_built_from_small_numbers_is_caught(answer: str) -> None:
+    assert verify_answer(answer, [LATE_FEE]) != []
+
+
+# "Rs 1,000,000" must not be read as 10,000 and 0.
+def test_western_commas_are_one_number() -> None:
+    assert verify_answer("Fine Rs 1,000,000 [1].", ["Rs 1,000 and Rs 0"]) == ["1000000"]
+
+
+# A publication date, a joining month or a rule's start date is not a deadline.
+@pytest.mark.parametrize(
+    ("answer", "dated", "missing"),
+    [
+        ("Under the rules dated 20 February 2023 you need 75% [1].", "2023-02-20", []),
+        (
+            "You need 75% [1].\nApplies to: students who joined in July 2025.",
+            "joined July 2025",
+            [],
+        ),
+        ("The last date to pay is 30 June 2025 [1].", "2025-06-30", ["30-06-2025"]),
+        ("Fees are due in July 2025 [1].", "joined July 2025", ["07-2025"]),
+        ("फीस की अंतिम तिथि 30 जून 2025 है [1]।", "2025-06-30", ["30-06-2025"]),
+    ],
+)
+def test_the_date_of_a_document_is_not_a_deadline(answer, dated, missing) -> None:
+    assert verify_answer(answer, ["You need 75% attendance. Pay the fee."], [dated]) == missing
+
+
+# "one hundred and fifty" is one amount, not the 100 and the 50 a passage happens to hold.
+@pytest.mark.parametrize("answer", ["one hundred and fifty", "two thousand and fifty"])
+def test_a_tail_after_a_scale_belongs_to_the_amount(answer: str) -> None:
+    passage = "100 seats, 50 rooms and 2,000 books."
+
+    assert verify_answer(f"There are {answer} [1].", [passage]) != []
+    assert verify_answer(f"There are {answer} [1].", ["Exactly 150 or 2,050."]) == []
+
+
+# A passage copied word for word is the plainest correct answer (taken from real chunks).
+@pytest.mark.parametrize(
+    "passage",
+    [
+        "Springer. https://doi.org/10.1007/978-3-031-44312-1",
+        "IITJ/R&D/2022-23/08 Date: 10.01.2023",
+        "The symposium was a two and a half days' event.",
+    ],
+)
+def test_a_copied_passage_passes(passage: str) -> None:
+    assert verify_answer(passage, [passage]) == []
