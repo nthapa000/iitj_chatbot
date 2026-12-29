@@ -29,6 +29,8 @@ SET_PROFILE = f"""
 """
 FIND = f"select {COLUMNS} from users where user_id = :user_id"
 
+REMOVE = f"delete from users where user_id = :user_id returning {COLUMNS}"
+
 log = logging.getLogger("askiitj.identity")
 
 
@@ -69,3 +71,8 @@ async def set_profile(
 ) -> Account | None:
     values = {"user_id": user_id, "program": program, "mode": mode, "joined": joined}
     return await run(engine, SET_PROFILE, values)
+
+
+# Remove the account: the row holds no name or email, only the batch and the consent time.
+async def delete(engine: AsyncEngine, user_id: str) -> None:
+    await run(engine, REMOVE, {"user_id": user_id})

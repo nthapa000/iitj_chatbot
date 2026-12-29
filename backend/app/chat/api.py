@@ -10,14 +10,14 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.chat import history, pipeline
 from app.chat.suggestions import suggest
 from app.corpus.public import get_cited_chunk
-from app.identity.public import User, signed_in
+from app.identity.public import User, clear_session, delete_account, signed_in
 from app.memory.public import forget
 from app.shared.public import AppError, ErrorCode
 
@@ -150,6 +150,17 @@ async def delete_conversation(conversation_id: str, user: SignedIn) -> None:
     if not gone:
         raise not_found()
     await forget(conversation_id)
+
+
+# Everything kept about the student: their words first, then the account and the session (FR9).
+@router.delete("/me", status_code=204)
+async def delete_me(user: SignedIn, response: Response) -> None:
+    async with reachable():
+        conversations = await history.delete_all(pipeline.get_engine(), user.user_id)
+    for conversation_id in conversations:
+        await forget(conversation_id)
+    await delete_account(pipeline.get_engine(), user.user_id)
+    clear_session(response)
 
 
 @router.post("/feedback", status_code=204)

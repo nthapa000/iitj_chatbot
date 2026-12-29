@@ -43,6 +43,13 @@ CLOSE = """
     where conversation_id = :id and user_id = :user_id and deleted_at is null
     returning conversation_id
 """
+# Every conversation of one student, those already deleted included.
+CLOSE_ALL = """
+    update conversations
+    set deleted_at = coalesce(deleted_at, now()), title = null, summary = null
+    where user_id = :user_id
+    returning conversation_id
+"""
 ERASE = [
     """delete from feedback where message_id in
        (select message_id from messages where conversation_id = :id)""",
@@ -112,6 +119,16 @@ async def delete(engine: AsyncEngine, user_id: str, conversation_id: str) -> boo
         for statement in ERASE:
             await connection.execute(text(statement), {"id": conversation_id})
     return True
+
+
+# Delete everything of the student; returns the conversations, so that memory can forget them.
+async def delete_all(engine: AsyncEngine, user_id: str) -> list[str]:
+    async with engine.begin() as connection:
+        found = list(await connection.scalars(text(CLOSE_ALL), {"user_id": user_id}))
+        for conversation_id in found:
+            for statement in ERASE:
+                await connection.execute(text(statement), {"id": conversation_id})
+    return found
 
 
 # Keep a thumb on one of the student's answers; False when the answer is not theirs.

@@ -28,7 +28,8 @@ LOGIN_MINUTES = 10
 CONSENT_NOTICE = (
     "AskIITJ is an unofficial student project. It keeps your programme, mode and joining month, "
     "and your questions with phone, roll and ID numbers masked. A masked question may be sent to "
-    "a hosted model service to write the answer."
+    "a hosted model service to write the answer. Questions are deleted after 180 days, and you "
+    "can delete all your data from your profile."
 )
 
 router = APIRouter()
