@@ -637,3 +637,11 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Embedding down:** the search answers from keywords alone and says so (`degraded`); an eval stops instead of reporting that as hybrid.
 - **Eval default** is now hybrid with the cohort filters on, as students get it; `search=dense` or `sparse` and `filters=off` measure the parts. A run without filters cannot become a baseline.
 - **Rules lookup:** `resolve_rules` chooses the indexed copy among the rules' own texts only, not all 33,754 versions.
+
+### D-083 · PR 4.2 · by the agent (reranking)
+- **Two adapters:** `cloudflare` (Workers AI, `@cf/baai/bge-reranker-base`, same account as the embeddings, no card) and `jina`. Both give one score per passage; no retry, 3 s timeout, then the fused order.
+- **Not confirmed yet:** Cloudflare's pages do not show how the REST reply is wrapped, and Jina's show no reply at all. Both readers are tested against made-up replies; the first real call (only with the owner's OK) confirms them.
+- **Scores are passed on as the vendor gives them,** so `RERANK_MIN_SCORE` must be set per vendor by experiment E3 before a real reranker answers students.
+- **The minimum applies to the best passage only** (DESIGN F2): once one passage is good, the next five come along. At most two per document.
+- **A content gap is logged without the question:** only how many candidates there were and the best score. The report (PR 9.2) reads the questions from the message log.
+- **Changed test:** the message for `RERANK_PROVIDER=openai_compat` now names the two providers.
