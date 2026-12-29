@@ -44,7 +44,9 @@ class Prepared:
     prepare_ms: int = 0
     given: str = ""  # what code knows about the student, which an answer may repeat
     signal: str | None = None  # why the input guard stopped the message
-    degraded: bool = False  # the search ran without meaning search or without the rerank
+    degraded: bool = False  # part of the search was lost or left out
+    level: int = 0  # how many features were given up (DESIGN section 15)
+    stages: dict = field(default_factory=dict)  # milliseconds by stage
     user_id: str | None = None  # None for a guest
     asked: cached.Asked | None = None  # set when the answer may be kept for others
     cache: str | None = None  # exact or semantic, when it was given before

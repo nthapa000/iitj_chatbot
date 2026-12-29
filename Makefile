@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace replay prewarm golden-check label eval eval-baseline
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace replay prewarm load spend golden-check label eval eval-baseline
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -90,6 +90,14 @@ replay:
 # Answers to the season's questions, kept before a deadline: cohorts="MTech,regular,202507 ..."
 prewarm:
 	cd backend && PYTHONPATH=. uv run python scripts/prewarm.py $(foreach c,$(cohorts),--cohort $(c)) $(if $(hindi),--lang en --lang hi) $(if $(paid),--paid)
+
+# What answers cost this week, and what today is heading for.
+spend:
+	cd backend && PYTHONPATH=. uv run python scripts/spend.py
+
+# Students asking at once, against a running API with fake models (docs/evidence/load-test.md).
+load:
+	cd backend && uv run --group load locust -f load/locustfile.py --headless -u $(or $(users),50) -r 10 -t $(or $(time),60s) --host $(or $(host),http://127.0.0.1:8000)
 
 golden-check:
 	cd backend && PYTHONPATH=. uv run python scripts/golden_check.py $(if $(db),--db)

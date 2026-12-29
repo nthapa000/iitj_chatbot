@@ -1,7 +1,7 @@
 """Ask a question before students do, so that theirs is answered from the cache (p59)."""
 
 from app.cache.public import read
-from app.chat import pipeline
+from app.chat import degrade, pipeline
 from app.retrieval.public import Cohort
 
 
@@ -12,6 +12,7 @@ async def warm_up(question: str, lang: str, cohort: Cohort) -> str:
     if prepared.cache:
         return "already kept"
     # Only what can be read back counts: a cache that cannot be reached keeps nothing.
-    if prepared.asked and await read(prepared.asked.key):
+    narrow = prepared.level >= degrade.NARROW
+    if prepared.asked and await read(prepared.asked.key_at(narrow)):
         return "kept"
     return f"not kept: {reply.status}"

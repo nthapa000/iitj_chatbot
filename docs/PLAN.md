@@ -507,10 +507,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 7.2.1 | Per-stage timing; re-set the latency budget with measured API numbers (contract change to DESIGN §13) | `perf(chat): measure stage latency against the budget` | budget table updated | [ ] |
-| 7.2.2 | Locust load test on a preview deployment (fake LLM for infrastructure, a small real run for TTFT) | `test(load): add load test` | `docs/evidence/load-test.md` | [ ] |
-| 7.2.3 | Degradation ladder levels 0 to 4, automatic and forced with `ops:degrade_level` | `feat(chat): add degradation ladder` | a test per level; level 4 is search-only | [ ] |
-| 7.2.4 | Cost per answer and daily spend forecast | `feat(ops): forecast daily llm spend` | report | [ ] |
+| 7.2.1 | Per-stage timing; re-set the latency budget with measured API numbers (contract change to DESIGN §13) | `perf(chat): measure stage latency against the budget` | budget table updated | [x] own stages measured; model API times need keys |
+| 7.2.2 | Locust load test on a preview deployment (fake LLM for infrastructure, a small real run for TTFT) | `test(load): add load test` | `docs/evidence/load-test.md` | [x] run locally with fake models (D-098) |
+| 7.2.3 | Degradation ladder levels 0 to 4, automatic and forced with `ops:degrade_level` | `feat(chat): add degradation ladder` | a test per level; level 4 is search-only | [x] |
+| 7.2.4 | Cost per answer and daily spend forecast | `feat(ops): forecast daily llm spend` | report | [x] `make spend` |
 - **Done when:** P7 demo: the load report names the bottleneck and the ladder holds correctness at every level.
 
 ---

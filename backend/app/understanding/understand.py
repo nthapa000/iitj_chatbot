@@ -54,14 +54,19 @@ def lang_of(message: str) -> Lang:
     return "hi-Latn" if HINGLISH.search(message) else "en"
 
 
-# A first English question that stands on its own, from a student whose batch we know, needs no
-# model (PLAN 5.1.2).
-def is_clear(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> bool:
+# A first English question from a student whose batch we know: there is nothing to ask them,
+# translate or carry over, so it can be searched as typed.
+def is_simple(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> bool:
     if turns or summary or not (cohort.program and cohort.joined):
         return False
+    return lang_of(message) == "en"
+
+
+# A simple question that also stands on its own needs no model (PLAN 5.1.2).
+def is_clear(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> bool:
     leans = LEANS_BACK.search(message) or ABOUT_SELF.search(message)
     stands_alone = len(message.split()) >= CLEAR_WORDS and not leans
-    return stands_alone and lang_of(message) == "en"
+    return stands_alone and is_simple(message, turns, summary, cohort)
 
 
 # Whether the question shares no word of substance with the chat so far.
@@ -72,12 +77,22 @@ def changes_topic(question: str, turns: list[Turn], summary: str) -> bool:
 
 
 # Greetings and questions about the student's own records end here; the rest is made searchable.
-async def understand(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> Understood:
+# `quick` searches every simple question as typed (degradation level 1); with `no_model` none is
+# rewritten at all (level 4).
+async def understand(
+    message: str,
+    turns: list[Turn],
+    summary: str,
+    cohort: Cohort,
+    quick: bool = False,
+    no_model: bool = False,
+) -> Understood:
     if is_chit_chat(message):
         return Understood(message, lang_of(message), "chit_chat", cohort)
     if is_personal(message):
         return Understood(message, lang_of(message), "personal", cohort)
-    needed = not is_clear(message, turns, summary, cohort)
+    skipped = no_model or (quick and is_simple(message, turns, summary, cohort))
+    needed = not skipped and not is_clear(message, turns, summary, cohort)
     read = await rewrite(message, turns, summary) if needed else None
     standalone = read.standalone if read else message
     intent = read.intent if read else rule_intent(message)
@@ -92,6 +107,6 @@ async def understand(message: str, turns: list[Turn], summary: str, cohort: Coho
         cohort,
         clarify=clarify_for(cohort, today()) if ask else None,
         # Without the rewrite a follow-up looks like a new subject, so nothing is dropped then.
-        new_topic=not failed and changes_topic(standalone, turns, summary),
+        new_topic=not (failed or no_model) and changes_topic(standalone, turns, summary),
         fallback=failed,
     )

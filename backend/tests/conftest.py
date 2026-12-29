@@ -15,6 +15,7 @@ from app.cache import store
 from app.config import DatabaseSettings, Settings
 from app.identity import limits
 from app.llm_gateway import budget, gateway
+from app.shared import degrade
 
 
 # Turn the .env file off for every test, so results are the same on every machine.
@@ -60,6 +61,7 @@ class MemoryRedis:
 def cache_redis(monkeypatch) -> MemoryRedis:
     redis = MemoryRedis()
     monkeypatch.setattr(store, "get_redis", lambda: redis)
+    monkeypatch.setattr(degrade, "get_redis", lambda: redis)
     return redis
 
 

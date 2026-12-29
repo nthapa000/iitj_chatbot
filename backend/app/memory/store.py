@@ -104,9 +104,11 @@ async def summarise(previous: str, turns: list[Turn]) -> str | None:
 
 
 # Remember one exchange, with personal data masked, and renew the summary every few exchanges.
-async def append(conversation_id: str, question: str, answer: str) -> None:
+async def append(
+    conversation_id: str, question: str, answer: str, may_summarise: bool = True
+) -> None:
     count = await store_turn(conversation_id, Turn(mask(question), mask(answer)))
-    if not count or count % SUMMARY_EVERY:
+    if not count or count % SUMMARY_EVERY or not may_summarise:
         return
     memory = await load(conversation_id)
     if not memory.turns:

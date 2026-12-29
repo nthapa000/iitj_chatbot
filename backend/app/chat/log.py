@@ -36,11 +36,11 @@ OWNER = """
 ADD_MESSAGE = """
     insert into messages (message_id, conversation_id, role, text_masked, rewritten, intent, lang,
                           cohort_used, status, verified, index_version, prompt_version, model,
-                          latency_ms, tokens, cost_usd, draft_masked, cache)
+                          latency_ms, tokens, cost_usd, draft_masked, cache, degrade_level)
     values (:message_id, :conversation_id, :role, :text_masked, :rewritten, :intent, :lang,
             cast(:cohort_used as jsonb), :status, :verified, :index_version, :prompt_version,
             :model, cast(:latency_ms as jsonb), cast(:tokens as jsonb), :cost_usd, :draft_masked,
-            :cache)
+            :cache, :degrade_level)
 """
 ADD_CITATION = """
     insert into citations (message_id, n, chunk_id, cited)
@@ -87,6 +87,7 @@ class Exchange:
     draft: str | None = None  # the model's text when it was withheld
     user_id: str | None = None  # None for a guest
     cache: str | None = None  # exact or semantic, when the answer was given before
+    degrade_level: int = 0
 
 
 # The two rows of an exchange: the question is `<answer id>_q`.
@@ -99,7 +100,9 @@ def message_rows(exchange: Exchange, index_version: str | None) -> list[dict]:
     }
     empty = dict.fromkeys(
         ("rewritten", "status", "verified", "index_version", "prompt_version", "model")
-    ) | dict.fromkeys(("latency_ms", "tokens", "cost_usd", "draft_masked", "cache"))
+    ) | dict.fromkeys(
+        ("latency_ms", "tokens", "cost_usd", "draft_masked", "cache", "degrade_level")
+    )
     question = shared | empty | {
         "message_id": f"{exchange.answer_id}_q",
         "role": "user",
@@ -120,6 +123,7 @@ def message_rows(exchange: Exchange, index_version: str | None) -> list[dict]:
         "tokens": json.dumps(exchange.tokens),
         "cost_usd": exchange.cost_usd,
         "cache": exchange.cache,
+        "degrade_level": exchange.degrade_level,
     }  # fmt: skip
     return [question, answer]
 

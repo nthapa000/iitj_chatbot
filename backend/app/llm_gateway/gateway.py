@@ -186,7 +186,19 @@ async def check_budget(providers: list[Provider]) -> None:
         await budget.check(get_settings().llm_daily_budget_usd)
 
 
-# Ask the chat model for a full answer: the main service, else the fallback.
+# The share of today's budget that is spent, and whether the main answer model is being left
+# alone. Stand-ins cost nothing.
+async def chat_health() -> tuple[float, bool]:
+    settings = get_settings()
+    named = (settings.llm_provider, settings.llm_fallback_provider)
+    paid = any(name and name not in FREE_PROVIDERS for name in named)
+    limit = settings.llm_daily_budget_usd
+    share = 0.0 if not paid else await budget.spent() / limit if limit > 0 else 1.0
+    return share, breaker_of("main", model_for("main")).is_open()
+
+
+# Ask the chat model for a full answer: the main service, else the fallback; `spare_first` turns
+# that order round.
 async def complete(
     messages: list[ChatMessage],
     *,
@@ -194,9 +206,12 @@ async def complete(
     prompt_name: str = "adhoc",
     prompt_version: str = "-",
     max_tokens: int | None = None,
+    spare_first: bool = False,
 ) -> Completion:
     settings = get_settings()
     routes = chat_routes(tier)
+    if spare_first:
+        routes.reverse()
     await check_budget([provider for _, provider, _ in routes])
     masked = mask_messages(messages)
     for route in routes:
