@@ -304,8 +304,8 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 | `rl:{who}:{seconds}:{window}` and `rl:{who}:tokens:{day}`, `who` being `u:<user id>` or `ip:<hash of the address>` | questions in the window; tokens used that day | window | identity |
 | `mem:{conversation_id}` (and `:summary`, `:count`) | last 4 turns (list), their summary, how many there were | 2 h | memory |
 | `mem:{conversation_id}:gone` | the conversation was deleted: a write that finishes later is dropped | 2 h | memory |
-| `cache:exact:{sha256(question, scope)}`, the scope being reply language, cohort, index state, chat model, prompt version and day | chunk ids, answer text, cited numbers | 24 h | cache |
-| `cache:ret:{sha256(question, cohort, index state, embed and rerank models, day)}` | chunk ids of the passages found | 24 h | cache |
+| `cache:exact:{sha256(question, scope)}`, the scope being reply language, cohort, index state, the cohort's rules, chat model, prompt version and day | chunk ids, answer text, cited numbers | 24 h | cache |
+| `cache:ret:{sha256(question, cohort, index state and rules, embed and rerank models, day)}` | chunk ids of the passages found | 24 h | cache |
 | `ops:degrade_level` | 0 to 4 | none | shared |
 | `llm:spend:{date}` | US dollars spent on chat models that day (Asia/Kolkata) | 48 h | llm_gateway |
 | `llm:spend-eval:{date}` | the same for eval runs, counted apart from the students' day (D-091) | 48 h | llm_gateway |
@@ -410,11 +410,11 @@ Use a model only in these places; plain code everywhere else.
 ## 14. Caching (C13, p59, p60)
 | Cache | Store | Key | Invalidated when |
 |---|---|---|---|
-| Exact answer | Redis | normalised question + reply language, cohort, index state, chat model, prompt version, day | the index state changes; the day changes; TTL 24 h |
+| Exact answer | Redis | normalised question + reply language, cohort, index state, the cohort's rules, chat model, prompt version, day | the index state or the rules change; the day changes; TTL 24 h |
 | Semantic answer | Postgres `semcache` | question vector inside the same scope; threshold 0.95 and the same words apart from filler, in order | as the exact cache; off (`SEMCACHE_ENABLED=false`) until E9 |
-| Retrieval | Redis | normalised question + cohort, index state, embed and rerank models, day | the index state changes; the day changes; TTL 24 h |
+| Retrieval | Redis | normalised question + cohort, index state, the cohort's rules, embed and rerank models, day | the index state or the rules change; the day changes; TTL 24 h |
 | Prompt prefix | provider side | fixed system block | prompt version changes |
-- **Index state** (D-097) is `<live index_version>.<revision>`: any indexed, removed or retired passage and any blue-green swap changes it, so every older entry is simply never found again. There are no tag sets to keep and no purge to miss.
+- **Index state** (D-097) is `<live index_version>.<revision>`: any indexed, removed or retired passage and any blue-green swap changes it, so every older entry is simply never found again. There are no tag sets to keep and no purge to miss. Loading rules changes no passage, so the rules the cohort resolves to are part of every key too; when they cannot be read, nothing is cached.
 - A cached answer is given only while every passage it was written from is still current.
 - Never cached: answers that failed verification, clarify prompts, personal intents, follow-ups (a chat with earlier turns or a summary), a message with a masked number, a message about oneself that holds a number, anything found by a degraded search, and lists lookups.
 - A cache that cannot be reached is a miss, never an error.

@@ -42,6 +42,7 @@ def index(monkeypatch, found) -> Index:
     fake = Index()
     monkeypatch.setattr(cached, "live_state", fake.live_state)
     monkeypatch.setattr(cached, "get_contexts", fake.get_contexts)
+    monkeypatch.setattr(cached, "rules_for", fake.rules_for)
     return fake
 
 

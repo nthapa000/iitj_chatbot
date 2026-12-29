@@ -4,7 +4,8 @@ import pytest
 from chat_fakes import PASSAGE
 
 from app.chat import cached
-from app.memory.public import Turn
+from app.corpus.public import AppliesTo, Rule, RuleSet
+from app.memory.public import Memory, Turn
 from app.retrieval.public import Cohort
 
 GOOD = "You need 75% attendance [1]."
@@ -75,6 +76,45 @@ def test_an_answer_whose_passage_was_retired_is_not_given_again(ask, replies, in
     asked(ask)
 
     assert len(model.calls) == 2
+
+
+def test_a_change_of_the_students_rules_is_a_miss(ask, replies, index) -> None:
+    model = replies(GOOD, GOOD)
+
+    index.rules = RuleSet(None)
+    asked(ask)
+    index.rules = RuleSet(Rule("new", "Regulations", "regulation", AppliesTo(), None))
+    asked(ask)
+
+    assert len(model.calls) == 2
+
+
+def test_a_database_that_stalls_on_a_kept_answer_does_not_hold_the_student(
+    ask, replies, index, monkeypatch
+) -> None:
+    monkeypatch.setattr(cached, "QUERY_TIMEOUT_SECONDS", 0.05)
+    model = replies(GOOD, GOOD)
+
+    asked(ask)
+    index.stalled = True
+    _, final, _ = asked(ask)
+
+    assert final["status"] == "answered" and len(model.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "मेरे 60% attendance हैं, क्या होगा",
+        "मैं 60% पर हूँ",
+        "हमारे 2 backlogs हैं",
+        "we have 60% attendance, can we sit",
+        "our CGPA is 6.5",
+        "hum 60% pe hai",
+    ],
+)
+def test_a_number_the_student_says_about_themself_is_personal(message: str) -> None:
+    assert not cached.shareable(message, Memory([], ""))
 
 
 def test_an_answer_that_failed_the_check_is_not_kept(ask, replies, index, cache_redis) -> None:
@@ -157,14 +197,10 @@ async def test_found_passages_are_searched_once_until_the_index_changes(monkeypa
         searched.append(question)
         return [PASSAGE], None, False
 
-    async def rules(engine, cohort):
-        return None
-
-    monkeypatch.setattr(cached, "rules_for", rules)
-
-    for state in ("v1.1", "v1.1", "v1.2"):
-        index.state = state
-        passages, _, _ = await cached.passages_for(None, "attendance", Cohort(), find)
+    # The third ask follows a change of the index, the fourth a change of the rules.
+    for state, rules in (("v1.1", None), ("v1.1", None), ("v1.2", None), ("v1.2", RuleSet(None))):
+        index.state, index.rules = state, rules
+        passages, followed, _ = await cached.passages_for(None, "attendance", Cohort(), find)
         assert passages == [PASSAGE]
 
-    assert len(searched) == 2
+    assert len(searched) == 3
