@@ -404,11 +404,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 5.4.1 | Correctness, refusal and clarify metrics with the normaliser | `feat(evals): add answer correctness, refusal and clarify metrics` | EVALS §3 examples as unit tests | [ ] |
-| 5.4.2 | Judge for claims, faithfulness and citation precision | `feat(evals): add llm judge for faithfulness and citations` | fake judge tests | [ ] |
-| 5.4.3 | Judge calibration on 50 human labels: agreement and kappa | `test(evals): calibrate the judge` | EVALS §7 kappa example (0.65) as a unit test | [ ] |
-| 5.4.4 | Language parity report | `feat(evals): add language parity report` | gap per metric | [ ] |
-| 5.4.5 | Golden set to about 300; answer baseline; gates on; experiment E8 | `test(evals): record answer baseline and enable gates` | `docs/evidence/eval-answer-baseline.md` | [ ] |
+| 5.4.1 | Correctness, refusal and clarify metrics with the normaliser | `feat(evals): add answer correctness, refusal and clarify metrics` | EVALS §3 examples as unit tests | [x] |
+| 5.4.2 | Judge for claims, faithfulness and citation precision | `feat(evals): add llm judge for faithfulness and citations` | fake judge tests | [x] |
+| 5.4.3 | Judge calibration on 50 human labels: agreement and kappa | `test(evals): calibrate the judge` | EVALS §7 kappa example (0.65) as a unit test | [x] tool; the 50 labels wait for a real judge (D-091) |
+| 5.4.4 | Language parity report | `feat(evals): add language parity report` | gap per metric | [x] |
+| 5.4.5 | Golden set to about 300; answer baseline; gates on; experiment E8 | `test(evals): record answer baseline and enable gates` | `docs/evidence/eval-answer-baseline.md` | [ ] waits for verified cases and a model (D-091) |
 - **Done when:** P5 demo: real cited answers with a verified tick; every deck gate passes on dev or has a logged decision.
 
 ---

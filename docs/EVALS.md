@@ -170,6 +170,7 @@ All four read the ranked list of chunk ids returned for a case and compare it wi
 | Clarify accuracy (cohort traps) | >= 0.85 | our choice | PR 5.4 |
 | Judge agreement with human labels | >= 85% and kappa >= 0.6 | our choice | PR 5.4, then monthly |
 - "Our choice" gates are set after the first baseline and logged as decisions; changing any gate is a `contract-change` PR (AGENTS.md §3d).
+- Until a baseline exists with verified cases and real models, only "unsupported amounts or dates" blocks; the others are reported (D-091). The parity gate reads answer correctness; the report lists the gap of every metric.
 
 ## 7. LLM as judge
 - **Why:** faithfulness and citation support need reading comprehension; a judge model scales it (p62).
@@ -189,12 +190,14 @@ make eval s=retrieval search=dense filters=off  # one part alone (also search=sp
 make eval s=answer split=dev                    # correctness, faithfulness, citations, refusal, clarify, parity (PR 5.4)
 make eval s=adversarial                         # injection, personal, off-topic (PR 5.4)
 make eval s=all split=dev
+make eval s=answer drafts=1                     # plumbing only; a hosted model also needs paid=1
+cd backend && PYTHONPATH=. uv run python scripts/calibrate.py evals/out/<run>/claims.jsonl
 make eval-baseline s=retrieval                  # write backend/evals/baselines/retrieval-<search>-<split>.json (own commit, with a why)
 ```
 - **Modes:** `fake` checks the plumbing (runner, metrics, report) with fake providers; the numbers mean nothing; CI runs it on every PR. `real` uses real providers against a real index; it costs money; run on demand and nightly (PR 9.1).
 - **Reproducible index:** real retrieval evals run against a named index version built from a corpus snapshot (`make reindex` builds it; the alias is recorded in the report). Comparing two runs on different index versions is a different experiment.
 - **Cost estimate before a real run:** cases x (input tokens x input price + output tokens x output price), plus judge and rerank calls. Example: 700 cases x (3,000 x $0.15 + 300 x $0.60) per million tokens = 700 x $0.00063 = **about $0.44** for answers; the judge roughly doubles it; rerank APIs add their per-search price. Re-check prices; `/eval` shows this estimate and asks first.
-- **Outputs:** `backend/evals/out/<timestamp>-<suite>/report.md`, `report.json`, `results.jsonl` (one row per case: retrieved ids and scores, answer, verdicts, latency, tokens, versions). `out/` is not committed; baselines are.
+- **Outputs:** `backend/evals/out/<timestamp>-<suite>/report.md`, `report.json`, `results.jsonl` (one row per case: retrieved ids and scores, answer, verdicts, latency, tokens, versions); answer suites also write `claims.jsonl`, whose empty `human` fields you fill in to calibrate the judge (§7). `out/` is not committed; baselines are.
 
 **Reading a report (shape):**
 ```
