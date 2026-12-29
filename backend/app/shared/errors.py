@@ -57,28 +57,38 @@ HTTP_STATUS_TO_CODE: dict[int, ErrorCode] = {
 }
 
 
-# The exception our code raises; handlers turn it into the envelope.
+# The exception our code raises; handlers turn it into the envelope. `headers` go with the
+# response, such as Retry-After.
 class AppError(Exception):
-    def __init__(self, code: ErrorCode, message: str, details: Any = None) -> None:
+    def __init__(
+        self,
+        code: ErrorCode,
+        message: str,
+        details: Any = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.details = details
+        self.headers = headers or {}
 
 
 # Build the JSON response: {"error": {code, message, details, request_id}}.
-def error_response(code: ErrorCode, message: str, details: Any = None) -> JSONResponse:
+def error_response(
+    code: ErrorCode, message: str, details: Any = None, headers: dict[str, str] | None = None
+) -> JSONResponse:
     request_id = get_request_id()
     body = {
         "error": {"code": code, "message": message, "details": details, "request_id": request_id}
     }
-    headers = {REQUEST_ID_HEADER: request_id}
+    headers = {REQUEST_ID_HEADER: request_id} | (headers or {})
     return JSONResponse(body, status_code=STATUS_OF_CODE[code], headers=headers)
 
 
 # Our own errors keep the code, message and details they were raised with.
 async def handle_app_error(request: Request, exc: AppError) -> JSONResponse:
-    return error_response(exc.code, exc.message, exc.details)
+    return error_response(exc.code, exc.message, exc.details, exc.headers)
 
 
 # Framework HTTP errors (404 unknown path, 405, ...) map to the nearest code.

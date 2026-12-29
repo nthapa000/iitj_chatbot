@@ -12,6 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 from app.config import DatabaseSettings, Settings
+from app.identity import limits
 from app.llm_gateway import budget, gateway
 
 
@@ -35,6 +36,11 @@ class NoSpend:
         return None
 
 
+# The limits then count in this process, as they do when Redis is down.
+def no_redis():
+    raise ConnectionError("tests use no Redis")
+
+
 # The gateway caches settings and providers; clear them so each test starts clean.
 @pytest.fixture(autouse=True)
 def fresh_gateway(monkeypatch):
@@ -55,6 +61,8 @@ def fresh_gateway(monkeypatch):
     gateway.breakers.clear()
     budget.spent_here.clear()
     monkeypatch.setattr(budget, "get_redis", NoSpend)
+    limits.counted_here.clear()
+    monkeypatch.setattr(limits, "get_redis", no_redis)
     yield
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()
