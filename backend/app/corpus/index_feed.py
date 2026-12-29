@@ -88,6 +88,16 @@ async def get_index_entry(engine: AsyncEngine, version_id: str) -> IndexEntry | 
     return IndexEntry(**facts._mapping, chunks=chunks)
 
 
+# The status of these versions; a version that does not exist is left out.
+async def version_statuses(engine: AsyncEngine, version_ids: list[str]) -> dict[str, str]:
+    query = text(
+        "select version_id, status from document_versions "
+        "where version_id = any(cast(:ids as text[]))"
+    )
+    async with engine.connect() as connection:
+        return dict((await connection.execute(query, {"ids": version_ids})).all())
+
+
 # The document id, title and text of these chunks, for people looking at search results.
 async def get_previews(engine: AsyncEngine, chunk_ids: list[UUID]) -> dict[UUID, tuple]:
     query = text(

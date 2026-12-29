@@ -17,10 +17,13 @@ from app.corpus.index_feed import (
     get_previews,
     index_gaps,
     mark_indexed,
+    version_statuses,
 )
 from app.corpus.overrides import pin_document, retire_document
 from app.corpus.rules import (
     AppliesTo,
+    Mode,
+    Program,
     RegisterEntry,
     Rule,
     RuleSet,
@@ -54,6 +57,8 @@ from app.corpus.versions import (
 
 __all__ = [
     "AppliesTo",
+    "Mode",
+    "Program",
     "Chunk",
     "ChunkSource",
     "ContactOffice",
@@ -99,4 +104,5 @@ __all__ = [
     "save_rule_register",
     "upsert_sources",
     "url_key",
+    "version_statuses",
 ]

@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search golden-check label
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -77,3 +77,11 @@ retire pin:
 # Best passages for a question, by meaning and by keywords: make search q="..."
 search:
 	cd backend && PYTHONPATH=. uv run python scripts/search.py "$(q)"
+
+# Check the golden set; db=1 also looks every quote up in the corpus.
+golden-check:
+	cd backend && PYTHONPATH=. uv run python scripts/golden_check.py $(if $(db),--db)
+
+# Check golden drafts (c=<category>), or add a case from a search (q="...").
+label:
+	cd backend && PYTHONPATH=. uv run python scripts/label.py $(if $(c),--category $(c)) $(if $(q),--q "$(q)")

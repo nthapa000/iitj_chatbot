@@ -49,7 +49,7 @@ select = ["E", "F", "I", "N", "UP", "B"]
 extend-immutable-calls = ["fastapi.Depends"]
 
 [tool.importlinter]
-root_packages = ["app", "ingestion"]
+root_packages = ["app", "evals", "ingestion"]
 
 # One contract per module: the rest of the code may import it only through its public.py.
 # app.main and app.config are the composition root and are not restricted.
@@ -57,109 +57,109 @@ root_packages = ["app", "ingestion"]
 [[tool.importlinter.contracts]]
 name = "cache is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.cache"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.cache.public", "ingestion.** -> app.cache.public"]
+ignored_imports = ["app.** -> app.cache.public", "ingestion.** -> app.cache.public", "evals.** -> app.cache.public"]
 
 [[tool.importlinter.contracts]]
 name = "chat is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.chat"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.chat.public", "ingestion.** -> app.chat.public"]
+ignored_imports = ["app.** -> app.chat.public", "ingestion.** -> app.chat.public", "evals.** -> app.chat.public"]
 
 [[tool.importlinter.contracts]]
 name = "corpus is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.corpus"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.corpus.public", "ingestion.** -> app.corpus.public"]
+ignored_imports = ["app.** -> app.corpus.public", "ingestion.** -> app.corpus.public", "evals.** -> app.corpus.public"]
 
 [[tool.importlinter.contracts]]
 name = "generation is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.generation"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.generation.public", "ingestion.** -> app.generation.public"]
+ignored_imports = ["app.** -> app.generation.public", "ingestion.** -> app.generation.public", "evals.** -> app.generation.public"]
 
 [[tool.importlinter.contracts]]
 name = "guardrails is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.guardrails"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.guardrails.public", "ingestion.** -> app.guardrails.public"]
+ignored_imports = ["app.** -> app.guardrails.public", "ingestion.** -> app.guardrails.public", "evals.** -> app.guardrails.public"]
 
 [[tool.importlinter.contracts]]
 name = "identity is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.identity"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.identity.public", "ingestion.** -> app.identity.public"]
+ignored_imports = ["app.** -> app.identity.public", "ingestion.** -> app.identity.public", "evals.** -> app.identity.public"]
 
 [[tool.importlinter.contracts]]
 name = "llm_gateway is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.memory", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.llm_gateway"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.llm_gateway.public", "ingestion.** -> app.llm_gateway.public"]
+ignored_imports = ["app.** -> app.llm_gateway.public", "ingestion.** -> app.llm_gateway.public", "evals.** -> app.llm_gateway.public"]
 
 [[tool.importlinter.contracts]]
 name = "memory is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.retrieval", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.retrieval", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.memory"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.memory.public", "ingestion.** -> app.memory.public"]
+ignored_imports = ["app.** -> app.memory.public", "ingestion.** -> app.memory.public", "evals.** -> app.memory.public"]
 
 [[tool.importlinter.contracts]]
 name = "retrieval is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.shared", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.shared", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.retrieval"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.retrieval.public", "ingestion.** -> app.retrieval.public"]
+ignored_imports = ["app.** -> app.retrieval.public", "ingestion.** -> app.retrieval.public", "evals.** -> app.retrieval.public"]
 
 [[tool.importlinter.contracts]]
 name = "shared is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.understanding", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.understanding", "ingestion", "evals"]
 forbidden_modules = ["app.shared"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.shared.public", "ingestion.** -> app.shared.public"]
+ignored_imports = ["app.** -> app.shared.public", "ingestion.** -> app.shared.public", "evals.** -> app.shared.public"]
 
 [[tool.importlinter.contracts]]
 name = "understanding is used only through its public.py"
 type = "forbidden"
-source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "ingestion"]
+source_modules = ["app.cache", "app.chat", "app.corpus", "app.generation", "app.guardrails", "app.identity", "app.llm_gateway", "app.memory", "app.retrieval", "app.shared", "ingestion", "evals"]
 forbidden_modules = ["app.understanding"]
 allow_indirect_imports = true
 # Some ignore lines name public.py files that later PRs create.
 unmatched_ignored_imports_alerting = "none"
-ignored_imports = ["app.** -> app.understanding.public", "ingestion.** -> app.understanding.public"]
+ignored_imports = ["app.** -> app.understanding.public", "ingestion.** -> app.understanding.public", "evals.** -> app.understanding.public"]

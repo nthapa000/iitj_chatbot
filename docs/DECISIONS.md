@@ -611,3 +611,8 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **One model per index:** meaning search and rollback refuse a build made with another embedding model than the configured one.
 - **Keyword search:** the small words of a question (English, Hinglish, Hindi) are not searched; passages keep them, so no rebuild is needed to change the list. A doubled Hindi vowel sign is read once and other dashes as "-".
 - **Left as nits:** a comma list of numbers ("5,10,15") can be read as one number.
+
+### D-079 · PR 3.1 · by the agent (how the golden drafts are made)
+- **Decision:** the drafts are written by the coding agent, which reads the stored documents, because there is no chat provider yet. So `prompts/golden/draft.v1.md` (PLAN 3.1.3) is not written now; it comes with the first chat provider, if more drafts are needed. Every draft stays `draft` until the owner checks it with `make label`.
+- **Checks on every case:** the quote must be in a chunk of a version that search holds; an answered case needs a quote and `must_contain`; the files may hold no personal data, and `test_golden_files.py` runs these checks in CI.
+- **Contract change:** `evals` is a new root package for import-linter and uses other modules only through `public.py`; `corpus.public` also exports `Program`, `Mode` and `version_statuses`; new make targets `golden-check` and `label`.
