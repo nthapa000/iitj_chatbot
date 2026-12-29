@@ -2,6 +2,7 @@ import { Outlet, Route, Routes, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useMe } from "../features/account/account";
 import { AccountFailed } from "../features/account/AccountFailed";
+import { PrivacyPage } from "../features/account/PrivacyPage";
 import { ProfilePage } from "../features/account/ProfilePage";
 import { ChatPage } from "../features/chat/ChatPage";
 import { useChat } from "../features/chat/useChat";
@@ -44,6 +45,7 @@ export function App() {
           <Route path="history/:id" element={<ConversationPage onDeleted={chat.dropped} />} />
         </Route>
         <Route path="profile" element={<ProfilePage onSaved={saved} />} />
+        <Route path="privacy" element={<PrivacyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

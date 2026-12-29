@@ -49,10 +49,20 @@ export function useSaveProfile() {
   });
 }
 
-// Sign out and start again. The page is emptied before it is left, so that the Back button
-// cannot show this student's words to the next person.
-export async function signOut(): Promise<void> {
-  await call("POST", "/auth/logout");
+// Start again as a guest. The page is emptied before it is left, so that the Back button cannot
+// show this student's words to the next person.
+function startOver(): void {
   document.body.replaceChildren();
   window.location.replace("/");
+}
+
+export async function signOut(): Promise<void> {
+  await call("POST", "/auth/logout");
+  startOver();
+}
+
+// Remove everything kept about the student; the server also ends the session.
+export async function deleteMyData(): Promise<void> {
+  await call("DELETE", "/v1/me");
+  startOver();
 }
