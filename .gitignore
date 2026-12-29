@@ -39,6 +39,7 @@ data/blob/
 # The local object store is relative to the folder the crawler runs from (backend/).
 backend/data/blob/
 reports/out/
+backend/evals/out/
 
 # AI / LLM artefacts (never commit weights, caches, vector stores or raw prompt logs)
 *.gguf
