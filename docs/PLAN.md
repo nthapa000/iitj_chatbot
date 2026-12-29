@@ -389,11 +389,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 5.3.1 | Mask PII before storage, model calls and telemetry | `feat(guardrails): mask personal data in questions` | roll number, phone, email, Aadhaar-like masked | [ ] |
-| 5.3.2 | Injection check on input (rules + optional small LLM) and on new chunks at ingest | `feat(guardrails): detect prompt injection` | adversarial fixtures flagged | [ ] |
-| 5.3.3 | Verifier: citations valid; numbers and dates normalised and found in cited passages | `feat(guardrails): verify citations, numbers and dates` | "Rs 3,600 vs 3,800" blocked; "30th November" equals "30 Nov" | [ ] |
-| 5.3.4 | `could_not_verify` path: no risky text, sources shown, review queue row | `feat(chat): show sources when an answer cannot be verified` | final event status `could_not_verify` | [ ] |
-| 5.3.5 | Abuse and distress signals give a safe reply and a counselling contact | `feat(guardrails): add safe replies for abuse and distress` | tests | [ ] |
+| 5.3.1 | Mask PII before storage, model calls and telemetry | `feat(guardrails): mask personal data in questions` | roll number, phone, email, Aadhaar-like masked | [x] |
+| 5.3.2 | Injection check on input (rules + optional small LLM) and on new chunks at ingest | `feat(guardrails): detect prompt injection` | adversarial fixtures flagged | [x] rules only (D-090) |
+| 5.3.3 | Verifier: citations valid; numbers and dates normalised and found in cited passages | `feat(guardrails): verify citations, numbers and dates` | "Rs 3,600 vs 3,800" blocked; "30th November" equals "30 Nov" | [x] |
+| 5.3.4 | `could_not_verify` path: no risky text, sources shown, review queue row | `feat(chat): show sources when an answer cannot be verified` | final event status `could_not_verify` | [x] |
+| 5.3.5 | Abuse and distress signals give a safe reply and a counselling contact | `feat(guardrails): add safe replies for abuse and distress` | tests | [x] |
 - **Eval:** gate on: 0 unsupported amounts or dates.
 
 ### PR 5.4 · Answer evaluation · M
