@@ -3,6 +3,7 @@
 from app.retrieval.builds import (
     drop_old_builds,
     live_build,
+    live_model,
     roll_back,
     start_build,
     swap_builds,
@@ -29,6 +30,7 @@ __all__ = [
     "indexed_versions",
     "input_sha",
     "live_build",
+    "live_model",
     "point_hashes",
     "roll_back",
     "search_dense",

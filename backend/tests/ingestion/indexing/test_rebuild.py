@@ -3,10 +3,13 @@
 import pytest
 from index_helpers import chunk, rows
 
+from app.corpus.public import replace_chunks
 from app.retrieval.public import live_build
 from ingestion.indexing import handler
+from ingestion.indexing import rebuild as rebuilding
 from ingestion.indexing.handler import index_one
 from ingestion.indexing.rebuild import rebuild, undo
+from ingestion.indexing.reconcile import reconcile
 
 POINTS = "select index_version, count(*) from index_points group by 1 order by 1"
 
@@ -20,7 +23,8 @@ async def test_the_new_build_holds_everything_and_takes_over(engine, corpus):
 
     assert new != old and await live_build(engine) == new
     assert await rows(engine, POINTS) == [(old, 2), (new, 2)]
-    assert await rows(engine, "select distinct index_version from chunks") == [(new,)]
+    # forgotten, so that the next check compares every version with the new build
+    assert await rows(engine, "select distinct index_version from chunks") == [(None,)]
 
 
 async def test_a_new_model_gives_a_new_index(engine, corpus):
@@ -104,3 +108,34 @@ async def test_a_rebuild_copies_the_vectors_it_already_has(engine, corpus, monke
     copies = "select count(distinct cast(dense as text)), count(*) from index_points"
     assert await rows(engine, copies) == [(2, 4)]
     assert await live_build(engine) == new
+
+
+# The worker may cut a page again while the new build is filled; only the old build hears of it.
+async def test_a_page_cut_again_during_a_rebuild_is_indexed_after_the_swap(
+    engine, corpus, monkeypatch
+):
+    version_id = await corpus("fees", [chunk("one")])
+    await index_one(engine, version_id, "fake-embed")
+    real = rebuilding.check_build
+
+    async def worker_meanwhile(*arguments):
+        await replace_chunks(engine, version_id, [chunk("two")])
+        await index_one(engine, version_id, "fake-embed")
+        await real(*arguments)
+
+    monkeypatch.setattr(rebuilding, "check_build", worker_meanwhile)
+    await rebuild(engine, "other-model")
+    await reconcile(engine)
+
+    assert await rows(engine, "select stage, version_id from jobs") == [("index", version_id)]
+
+
+# A shell without the EMBED_* settings must not swap random vectors in.
+async def test_fake_vectors_never_replace_a_real_index(engine, corpus):
+    await index_one(engine, await corpus("fees", [chunk("one")]), "real-model")
+    old = await live_build(engine)
+
+    with pytest.raises(ValueError, match="EMBED_"):
+        await rebuild(engine, "fake-embed")
+
+    assert await live_build(engine) == old

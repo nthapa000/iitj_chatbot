@@ -12,11 +12,11 @@ from app.corpus.index_feed import (
     IndexChunk,
     IndexEntry,
     IndexGaps,
+    forget_index_marks,
     get_index_entry,
     get_previews,
     index_gaps,
     mark_indexed,
-    move_index_marks,
 )
 from app.corpus.overrides import pin_document, retire_document
 from app.corpus.rules import (
@@ -73,6 +73,7 @@ __all__ = [
     "find_entry",
     "get_chunk_source",
     "get_crawl_state",
+    "forget_index_marks",
     "get_index_entry",
     "get_previews",
     "get_parsed_version",
@@ -87,7 +88,6 @@ __all__ = [
     "load_sources",
     "mark_crawled",
     "mark_indexed",
-    "move_index_marks",
     "pin_document",
     "record_clean",
     "record_fetch",

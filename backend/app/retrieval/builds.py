@@ -33,6 +33,13 @@ async def live_build(engine: AsyncEngine) -> str | None:
     return live[0] if live else None
 
 
+# The model whose vectors the live build holds, or None before the first write.
+async def live_model(engine: AsyncEngine) -> str | None:
+    async with engine.connect() as connection:
+        live = (await open_builds(connection)).get("live")
+    return live[1] if live else None
+
+
 # "idx_2026_12_29", then "idx_2026_12_29_2" for the next build of the same day.
 async def add_build(connection: AsyncConnection, status: str, model: str) -> str:
     base = "idx_" + today().strftime("%Y_%m_%d")

@@ -18,6 +18,8 @@ async def main(rollback: bool) -> None:
     settings = Settings()
     engine = create_async_engine(settings.database_url.get_secret_value())
     try:
+        if not rollback:
+            print(f"embedding with {settings.embed_provider}: {settings.embed_model}")
         name = await undo(engine) if rollback else await rebuild(engine, settings.embed_model)
         print(f"live index: {name}")
     finally:

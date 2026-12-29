@@ -71,6 +71,7 @@ class IndexGaps:
     """`indexable` is every version that belongs in the index; the others are work still to do."""
 
     indexable: set[str]
+    chunked: set[str]
     to_chunk: set[str]
     to_index: set[str]
 
@@ -108,14 +109,11 @@ async def mark_indexed(engine: AsyncEngine, chunk_ids: list[UUID], index_version
         await connection.execute(statement, {"name": index_version, "ids": chunk_ids})
 
 
-# After a swap the marks of the old build count for the new one; None forgets every mark.
-async def move_index_marks(engine: AsyncEngine, old: str | None, new: str | None) -> None:
-    statement = text(
-        "update chunks set index_version = :new "
-        "where cast(:old as text) is null or index_version = :old"
-    )
+# After a swap or a rollback no mark can be trusted: the next check compares every version.
+async def forget_index_marks(engine: AsyncEngine) -> None:
+    statement = text("update chunks set index_version = null where index_version is not null")
     async with engine.begin() as connection:
-        await connection.execute(statement, {"old": old, "new": new})
+        await connection.execute(statement)
 
 
 # Which versions still need their chunks or their points, compared with the live build.
@@ -124,6 +122,7 @@ async def index_gaps(engine: AsyncEngine, live: str | None) -> IndexGaps:
         rows = (await connection.execute(text(GAPS), {"live": live or ""})).all()
     return IndexGaps(
         indexable={row.version_id for row in rows},
+        chunked={row.version_id for row in rows if row.chunks},
         to_chunk={row.version_id for row in rows if not row.chunks and not row.cut},
         to_index={row.version_id for row in rows if row.unindexed},
     )

@@ -46,3 +46,28 @@ async def test_points_of_versions_no_longer_indexed_are_removed(engine, corpus):
     await reconcile(engine)
 
     assert await rows(engine, "select 1 from index_points") == []
+
+
+# Points can leave while the chunks keep their mark: another copy took over, then lost again.
+async def test_a_version_that_lost_its_points_is_indexed_again(engine, corpus):
+    version_id = await corpus("fees", [chunk("one")])
+    await index_one(engine, version_id, "fake-embed")
+    await rows(engine, "delete from index_points")
+
+    await reconcile(engine)
+
+    assert await rows(engine, PENDING) == [("index", version_id)]
+
+
+async def test_a_job_that_died_is_queued_again_only_hours_later(engine, corpus):
+    version_id = await corpus("fees", [chunk("one")])
+    await reconcile(engine)
+    await rows(engine, "update jobs set status = 'dead', updated_at = now()")
+
+    await reconcile(engine)
+    assert await rows(engine, "select status from jobs") == [("dead",)]
+
+    await rows(engine, "update jobs set updated_at = now() - interval '7 hours'")
+    await reconcile(engine)
+    ready = "select stage, version_id from jobs where status = 'ready'"
+    assert await rows(engine, ready) == [("index", version_id)]
