@@ -363,7 +363,7 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 | 5.1.2 | Skip rule for clear first questions | `perf(understanding): skip rewrite for clear first questions` | no model call counted | [x] |
 | 5.1.3 | Intent routing (personal to ERP card, off-topic, chit-chat) and clarify when the cohort decides the answer | `feat(understanding): route intents and ask clarifying questions` | each p17 state | [x] |
 | 5.1.4 | Memory: last 4 turns in Redis (2 h), summary every 4 turns, topic switch drops it, reload from Postgres | `feat(memory): keep recent turns and a rolling summary` | Redis down still works (reload from Postgres moves to 5.2.5) | [x] |
-| 5.1.5 | About 20 multi-turn golden dialogues | `test(golden): add multi-turn dialogues` | eval slice exists | [ ] |
+| 5.1.5 | About 20 multi-turn golden dialogues | `test(golden): add multi-turn dialogues` | eval slice exists | [x] 20 drafts, owner to verify |
 
 ### PR 5.2 · Generation · L (riskiest)
 - **Branch:** `p5/5.2-generation`

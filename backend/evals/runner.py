@@ -33,13 +33,14 @@ def score(gold: list[set[UUID]], ranked: list[UUID]) -> dict[str, float]:
     }
 
 
-# One row per case that needs a passage, with what was returned.
+# One row per case that needs a passage, with what was returned. A follow-up is left out: searched
+# as typed it would always miss, and joining it to its turns is the rewrite's job (D-085).
 async def run(
     cases: list[GoldenCase], gold: dict[str, list[set[UUID]]], search: Search
 ) -> list[dict]:
     rows = []
     for case in cases:
-        if case.case_id not in gold:
+        if case.case_id not in gold or case.turns:
             continue
         ranked = await search(case.question, case.cohort)
         facts = {"case_id": case.case_id, "category": case.category, "lang": case.lang}

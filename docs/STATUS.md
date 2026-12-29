@@ -14,7 +14,7 @@
 
 ## In progress
 - PR 3.1 (golden set v0) is merged (#19, `b9f3ad1`): tools and 187 drafts (D-079). 3.1.5 is done only when the owner has checked them: `docs/evidence/golden-set-v0.md` says how and lists contradictions found in the source documents.
-- PR 5.1 (understanding and memory, branch `p5/5.1-understanding-memory`): 5.1.1 to 5.1.4 built (D-084); the prompts are untested against a real model. 5.1.5 (multi-turn golden dialogues) follows.
+- PR 5.1 (understanding and memory) is merged (#24, `6a0c713`, live check passed): 5.1.1 to 5.1.4 built (D-084); the prompts are untested against a real model. 5.1.5 adds 20 multi-turn golden drafts (D-085, branch `p5/5.1-golden-multi-turn`); the owner still has to check them.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
 - PR 3.2 (eval harness) is merged (#20, `e128a03`, live check passed): 3.2.1 to 3.2.4 (D-080, D-081). Hindi questions find nothing by keywords (the documents are English), which meaning search has to cover. 3.2.5 waits for an embedding account.

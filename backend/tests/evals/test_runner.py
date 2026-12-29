@@ -132,3 +132,14 @@ def test_the_report_names_the_index_and_shows_small_slices() -> None:
 
     assert "idx_x" in text and "unverified drafts" in text and "category:fees" in text
     assert "small" in text
+
+
+# A follow-up means nothing without its earlier turns, which only the rewrite can join to it.
+async def test_a_follow_up_is_not_scored_by_the_search_alone() -> None:
+    async def search(question: str, student):
+        return [GOLD]
+
+    turns = [{"role": "user", "text": "Q?"}, {"role": "assistant", "text": "A."}]
+    follow_up = golden(1, type="multi_turn", turns=turns)
+
+    assert await run([follow_up], {"fees-0001": [{GOLD}]}, search) == []
