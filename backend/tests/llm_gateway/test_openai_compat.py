@@ -8,7 +8,7 @@ import respx
 
 from app.llm_gateway import gateway
 from app.llm_gateway.models import ChatMessage
-from app.llm_gateway.public import complete, embed, stream
+from app.llm_gateway.public import complete, rerank, stream
 from app.shared.errors import AppError, ErrorCode
 
 URL = "https://llm.test/v1/chat/completions"
@@ -178,10 +178,10 @@ async def test_api_key_never_appears_in_logs_or_errors(server, caplog) -> None:
     assert KEY not in str(error.value) and KEY not in caplog.text
 
 
-# Embeddings and rerank for real vendors arrive in PR 4.2: say so clearly.
-async def test_embed_with_this_provider_is_not_supported_yet(monkeypatch) -> None:
-    monkeypatch.setenv("EMBED_PROVIDER", "openai_compat")
+# Rerank for real vendors arrives in PR 4.2: say so clearly.
+async def test_rerank_with_this_provider_is_not_supported_yet(monkeypatch) -> None:
+    monkeypatch.setenv("RERANK_PROVIDER", "openai_compat")
     gateway.get_settings.cache_clear()
 
     with pytest.raises(ValueError, match="4.2"):
-        await embed(["hostel fee"])
+        await rerank("hostel fee", ["a passage"])

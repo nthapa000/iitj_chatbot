@@ -26,7 +26,9 @@ class Provider(Protocol):
         self, messages: list[ChatMessage], model: str, max_tokens: int
     ) -> AsyncIterator[str | Usage]: ...
 
-    async def embed(self, texts: list[str], dim: int) -> list[list[float]]: ...
+    async def embed(
+        self, texts: list[str], model: str, dim: int
+    ) -> tuple[list[list[float]], int]: ...
 
     async def rerank(self, query: str, passages: list[str]) -> list[float]: ...
 
@@ -70,14 +72,14 @@ class FakeProvider:
         yield self._usage(messages, reply)
 
     # A fixed-size unit vector seeded by the text, so equal texts give equal vectors.
-    async def embed(self, texts: list[str], dim: int) -> list[list[float]]:
+    async def embed(self, texts: list[str], model: str, dim: int) -> tuple[list[list[float]], int]:
         vectors = []
         for text in texts:
             rng = random.Random(text)
             values = [rng.uniform(-1, 1) for _ in range(dim)]
             length = sum(value * value for value in values) ** 0.5
             vectors.append([value / length for value in values])
-        return vectors
+        return vectors, sum(count_words(text) for text in texts)
 
     # Score = share of the query words that appear in the passage (0 to 1).
     async def rerank(self, query: str, passages: list[str]) -> list[float]:
@@ -111,7 +113,7 @@ class DownProvider:
         raise self._unavailable()
         yield  # pragma: no cover  (makes this an async generator)
 
-    async def embed(self, texts: list[str], dim: int) -> list[list[float]]:
+    async def embed(self, texts: list[str], model: str, dim: int) -> tuple[list[list[float]], int]:
         raise self._unavailable()
 
     async def rerank(self, query: str, passages: list[str]) -> list[float]:
