@@ -826,3 +826,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **9.1.2 (real nightly and release evals) is deferred:** there is no model key, no golden case is verified, CI has no corpus, and a nightly paid run would spend money without asking.
 - **9.1.3 (canary) is not available:** Vercel's Rolling Releases are on the Pro and Enterprise plans, and the owner keeps the free plan. Releases go to 100% at once; the way back is Instant Rollback (`/deploy-check`), which the owner runs as the drill.
 - **9.1.4 (shadow mode) is deferred:** with no real model and one prompt version there is nothing to compare, and it would double the model calls.
+
+### D-103 · PR 9.2 · by the agent (learning loop without a model)
+`make review` lists thumbs-down answers, oldest first, with the logged answer and what the search finds now. The reviewer marks `correct` or `wrong`, may attach the passage that answers, and may add a golden case in their own words (`source: production`); a student's words are never copied into the public repo. `make gaps` counts unanswered questions by week and lists the commonest words with one example, with no topic model. `chat/public.py` gains `open_flags`, `close_flag` and `unanswered`.
+
+### D-104 · PR 9.2 · by the agent (golden set stays at 207 drafts; launch bar not met)
+9.2.3 is deferred: a case counts only after the owner checks it, and none is checked yet, so more drafts would not move the number. The deck p81 exit criteria are not met or not measurable; `docs/evidence/launch-readiness.md` says so and lists what the owner must do.
