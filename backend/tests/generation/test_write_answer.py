@@ -79,3 +79,18 @@ def test_fixed_messages_exist_in_every_language() -> None:
         for key in ("unchecked", "no_model", "personal", "off_topic", "chit_chat"):
             assert say(key, lang)
         assert "X (y@iitj.ac.in)" in say("not_found", lang, contact="X (y@iitj.ac.in)")
+
+
+# A spent budget is like a model that is down: the student still gets the passages.
+async def test_a_spent_budget_gives_the_passages(monkeypatch) -> None:
+    class Paid(FakeProvider):
+        name = "paid"  # stand-ins cost nothing and are never held back
+
+    monkeypatch.setitem(gateway.PROVIDERS, "paid", Paid)
+    monkeypatch.setenv("LLM_PROVIDER", "paid")
+    monkeypatch.setenv("LLM_DAILY_BUDGET_USD", "0")
+
+    written = await write_answer(MESSAGES, 2, "en")
+
+    assert (written.status, written.cited) == ("could_not_verify", [1, 2])
+    assert written.text == say("no_model", "en")

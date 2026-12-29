@@ -672,3 +672,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The web app lists the sources** under an answer already (ahead of 6.2), or the citations would point at nothing.
 - **Test changes:** the tests of the stub stream are replaced by tests of the real flow.
 - **After the review:** a table row is always in its passage, and a table is sent once per question. The language of the message wins over the one the web app sends, which only settles an English question. Time limits: 5 s to reach the database (a sleeping Neon one has to wake) and 12 s for search and rerank together. No statement timeout as a startup option, because pooled Neon connections refuse those.
+
+### D-087 · PR 5.2b · by the agent (fallback, breaker, budget)
+- **`LLM_FALLBACK_PROVIDER=fake` means no fallback**, so a real setup can never answer from the test stand-in.
+- **The breaker needs at least 4 calls** in the window before it opens; one failed call of one is not a 50% failure rate. It lives in each instance's memory and guards chat calls only: embedding and rerank already have short time limits and fall back to keyword and fused order.
+- **The daily budget is counted in Redis** (`llm:spend:{date}`), with what the process itself spent as the floor when Redis is down. Stand-in providers cost nothing. A spent budget gives the passages without a written answer.
+- **Per-user daily tokens wait for sign-in (PR 6.1):** without an identity a new conversation would reset them.

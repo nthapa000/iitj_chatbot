@@ -41,7 +41,7 @@ async def write_answer(messages: list[ChatMessage], passages: int, lang: str) ->
     try:
         reply = await complete(messages, prompt_name="answer", prompt_version="v1")
     except AppError as error:
-        if error.code != ErrorCode.UPSTREAM_UNAVAILABLE:
+        if error.code not in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.BUDGET_EXCEEDED):
             raise
         return withheld("no_model", lang, passages)
     words = reply.text.strip()
