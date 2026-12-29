@@ -21,8 +21,10 @@ KEPT_TURNS = 4  # as many as the memory keeps
 logger = logging.getLogger("askiitj.chat")
 
 ADD_CONVERSATION = """
-    insert into conversations (conversation_id) values (:id) on conflict do nothing
+    insert into conversations (conversation_id, user_id) values (:id, :user_id)
+    on conflict do nothing
 """
+OWNER = "select user_id from conversations where conversation_id = :id"
 ADD_MESSAGE = """
     insert into messages (message_id, conversation_id, role, text_masked, rewritten, intent, lang,
                           cohort_used, status, verified, index_version, prompt_version, model,
@@ -73,6 +75,7 @@ class Exchange:
     latency_ms: dict = field(default_factory=dict)
     verified: bool = False
     draft: str | None = None  # the model's text when it was withheld
+    user_id: str | None = None  # None for a guest
 
 
 # The two rows of an exchange: the question is `<answer id>_q`.
@@ -115,10 +118,17 @@ async def insert(engine: AsyncEngine, exchange: Exchange, index_version: str | N
         for n, chunk, cited in exchange.passages
     ]
     async with engine.begin() as connection:
-        await connection.execute(text(ADD_CONVERSATION), {"id": exchange.conversation_id})
+        owned = {"id": exchange.conversation_id, "user_id": exchange.user_id}
+        await connection.execute(text(ADD_CONVERSATION), owned)
         await connection.execute(text(ADD_MESSAGE), message_rows(exchange, index_version))
         if citations:
             await connection.execute(text(ADD_CITATION), citations)
+
+
+# The student a conversation belongs to; None for a guest's or an unknown one.
+async def owner_of(engine: AsyncEngine, conversation_id: str) -> str | None:
+    async with engine.connect() as connection:
+        return await connection.scalar(text(OWNER), {"id": conversation_id})
 
 
 # Log an exchange. A log that cannot be written must not cost the student anything.

@@ -1,15 +1,18 @@
 """POST /v1/chat: the answer as server-sent events (DESIGN sections 8.1 and 8.2)."""
 
+import asyncio
 import logging
 import re
 import time
 from collections.abc import AsyncIterator
-from typing import Literal
+from dataclasses import replace
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
+from app.chat.access import cohort_of, usable_conversation
 from app.chat.events import (
     CohortUsed,
     ErrorBody,
@@ -21,9 +24,17 @@ from app.chat.events import (
     TokenEvent,
     sse,
 )
-from app.chat.pipeline import Prepared, citation, elapsed_ms, finish, prepare, remember
+from app.chat.pipeline import Prepared, Reply, citation, elapsed_ms, finish, prepare, remember
 from app.corpus.public import Mode, Program
-from app.retrieval.public import Cohort
+from app.identity.public import (
+    Joined,
+    User,
+    add_tokens,
+    caller,
+    check_rate,
+    check_tokens,
+    current_user,
+)
 from app.shared.public import AppError, ErrorCode, get_request_id
 
 MAX_MESSAGE_CHARS = 1000  # our choice for v1: a question, not an essay
@@ -31,18 +42,11 @@ router = APIRouter(prefix="/v1")
 log = logging.getLogger("askiitj.chat")
 
 
-# What the student tells us about themselves, until sign-in does (PR 6.1).
+# What the request says about the student: a tapped clarify option, or a guest's own words.
 class CohortIn(BaseModel):
     program: Program | None = None
     mode: Mode | None = None
-    joined: int | None = Field(default=None, ge=200801, le=209912)  # YYYYMM
-
-    @field_validator("joined")
-    @classmethod
-    def ends_in_a_month(cls, joined: int | None) -> int | None:
-        if joined is not None and not 1 <= joined % 100 <= 12:
-            raise ValueError("joined is the joining month as YYYYMM")
-        return joined
+    joined: Joined | None = None  # YYYYMM
 
 
 # Body of POST /v1/chat (DESIGN section 8.1).
@@ -65,8 +69,18 @@ def error_event(error: AppError, request_id: str) -> str:
     return sse("error", ErrorEvent(error=body))
 
 
+# The answer, with its tokens counted against the student's day; `who` is None for a guest.
+async def answer_and_count(prepared: Prepared, who: str | None) -> Reply:
+    reply = await finish(prepared)
+    if who:
+        await add_tokens(who, reply.tokens.get("in", 0) + reply.tokens.get("out", 0))
+    return reply
+
+
 # meta, sources, the answer word by word, final; the answer is complete before any of it goes out.
-async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str]:
+async def event_stream(
+    request_id: str, prepared: Prepared, who: str | None = None
+) -> AsyncIterator[str]:
     cohort = prepared.understood.cohort
     used = CohortUsed(program=cohort.program, mode=cohort.mode, joined=cohort.joined)
     meta = MetaEvent(
@@ -77,7 +91,8 @@ async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str
         yield sse("sources", sources_of(prepared))
     started = time.monotonic()
     try:
-        reply = await finish(prepared)
+        # Shielded, so that leaving early does not leave the tokens uncounted.
+        reply = await asyncio.shield(answer_and_count(prepared, who))
     except AppError as error:
         yield error_event(error, request_id)
         return
@@ -100,10 +115,19 @@ async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str
     await remember(prepared, reply, final.answer_id, elapsed_ms(started))
 
 
+# Guests are answered too, less often. Limits are checked before anything costs money.
 @router.post("/chat")
-async def chat(body: ChatRequest) -> StreamingResponse:
-    cohort = Cohort(**body.cohort.model_dump()) if body.cohort else Cohort()
-    prepared = await prepare(body.message, body.conversation_id, body.lang, cohort)
+async def chat(
+    body: ChatRequest, request: Request, user: Annotated[User | None, Depends(current_user)]
+) -> StreamingResponse:
+    who = caller(user, request)
+    await check_rate(who, signed_in=user is not None)
+    if user:
+        await check_tokens(who)
+    given = await usable_conversation(body.conversation_id, user)
+    told = body.cohort.model_dump(exclude_none=True) if body.cohort else {}
+    prepared = await prepare(body.message, given, body.lang, cohort_of(user, told))
+    prepared = replace(prepared, user_id=user.user_id if user else None)
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
-    events = event_stream(get_request_id(), prepared)
+    events = event_stream(get_request_id(), prepared, who if user else None)
     return StreamingResponse(events, media_type="text/event-stream", headers=headers)
