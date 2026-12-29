@@ -214,6 +214,8 @@ docs/
 | `GET /healthz`, `GET /readyz` | ops | liveness; readiness of Postgres, Redis | 1.1 |
 | `POST /internal/schedules/{plan}` | scheduler only | enqueue a crawl plan (`notices`, `pages`, `full`); protected, never public | 2.2 |
 | `POST /internal/alerts` | scheduler only | check the alerts of OPERATIONS §4 and send the new ones; answers `{firing, told}` | 8.2 |
+| `DELETE /v1/me` | user | delete every conversation, rating, the memory and the account; ends the session (FR9) | 8.3 |
+| `POST /internal/retention` | scheduler only | delete what has passed its time (§17); answers the rows removed by table | 8.3 |
 | `/admin/v1/*` | office admin | sources, retire, pin, reviews, gaps, evals (FR11 to FR13) | P10 |
 JSON field names are `snake_case`, as in the deck.
 
@@ -286,7 +288,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `draft_masked` (the model's text of a withheld answer, for review; the review queue is the rows with status `could_not_verify` and a draft), `created_at`.
 - `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
-- `feedback`: `feedback_id` PK, `message_id` (one row per answer), `rating`, `reason` (wrong, outdated, incomplete, other), `comment` (masked), `review_status` (`open` for a thumbs down), `reviewer`, `fixed_chunk_id`, `created_at`.
+- `feedback`: `feedback_id` PK, `message_id` (one row per answer), `user_id`, `rating`, `reason` (wrong, outdated, incomplete, other), `comment` (masked), `review_status` (`open` for a thumbs down), `reviewer`, `fixed_chunk_id`, `created_at`.
 - Deleting a conversation removes its messages, citations and feedback at once and keeps the `conversations` row with `deleted_at`, so the id is never used again (D-093). `messages` has monthly partitions for 2027 and 2028; other rows go to the default partition.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 
@@ -447,12 +449,14 @@ Use a model only in these places; plain code everywhere else.
 - Documents: `ingestion.clean.privacy.tree_for_index` gives the text for chunks and the index. Lists of students or applicants keep their header and lose their rows; a name beside a roll number is hidden. Only the pages of the counselling team and the empanelled hospitals keep their mobile numbers (D-063). The stored files and their parsed trees are copies of public official documents, are private to the pipeline and are never shown or sent to a model.
 | Data | Store | Kept |
 |---|---|---|
-| Messages (masked) | Postgres, monthly partitions | 180 days, then aggregates only |
+| Messages (masked), their citations and conversations | Postgres, monthly partitions | 180 days (a daily job deletes the rows) |
 | Feedback and reviews | Postgres | 2 years (they become eval cases) |
 | Traces and LLM traces | managed backend, Langfuse | 14 days |
 | Metrics | managed backend | as long as the tier allows, aggregated |
 | Audit log | Postgres, append-only | 3 years |
 - The UI states that AskIITJ is an unofficial student project (until endorsed) and links every answer to the official document.
+- A student deletes everything with `DELETE /v1/me`. Traces carry no user id and expire on their own, so none are looked up. The notice is at `/privacy`; its contact is `VITE_GRIEVANCE_CONTACT`.
+- Every response carries the security headers of `vercel.json` (content security policy of our own origin only, HSTS, nosniff, referrer and permissions policy). The API has no CORS headers: web and API are one origin.
 
 ## 18. Observability (C16, p64)
 Traces with one span per stage, metrics per stage, LLM traces, alerts. Full detail in `docs/OPERATIONS.md`. Stage spans go to the collector of `OTEL_EXPORTER_OTLP_ENDPOINT`, model spans (masked prompt and reply, tokens, cost, prompt version, rerank scores) only to Langfuse, and the dashboard numbers are queries over `messages` (ADR 0007). Nothing is sent unless its address is set, and no span holds the raw question or the words of an error.

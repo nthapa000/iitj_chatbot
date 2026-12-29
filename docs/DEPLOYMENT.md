@@ -182,4 +182,11 @@ Check the current Vercel docs when you reach PR 1.4 and PR 2.6; record what you 
 | Crawler | `CRAWLER_USER_AGENT`, `CRAWLER_CONTACT`, `CRAWLER_RATE_PER_SEC`, `CRAWLER_MAX_FILE_MB`, `SCHEDULE_SECRET` | yes | no | yes |
 | Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional | yes | yes |
 | Alerts | `ALERT_WEBHOOK_URL` (OPERATIONS §4; a secret) | empty | no | yes |
+| Web | `VITE_GRIEVANCE_CONTACT` (shown on `/privacy`; public) | empty | yes | yes |
 | Evals | `EVAL_JUDGE_PROVIDER`, `EVAL_JUDGE_MODEL` | yes | no | no (CI secrets in PR 9.1) |
+
+## Firewall rules (PR 8.3; the owner adds them)
+In the Vercel dashboard under Firewall. The app already limits users and guests; these stop a flood before it reaches a function.
+- **One rate-limit rule** (the free plan allows one): path starts with `/v1/chat` or `/auth/`, 300 requests a minute per IP, then 429. Start in "log" mode for a day: many students share the campus address.
+- **Attack Challenge Mode:** switch on only during an attack. The probe and the schedules would be challenged too.
+- Do not block `/internal/*`: Vercel Schedules calls it, and it refuses anyone without the secret.

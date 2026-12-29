@@ -5,6 +5,7 @@ from app.chat.evaluate import Answered, answer_once
 from app.chat.metrics import PANELS, read_panel
 from app.chat.prewarm import warm_up
 from app.chat.replay import replay
+from app.chat.retention import purge_answers
 from app.chat.routes import router
 from app.chat.spend import forecast_usd, spend_by_day
 from app.chat.suggestions import all_questions
@@ -16,6 +17,7 @@ __all__ = [
     "answer_alerts",
     "answer_once",
     "forecast_usd",
+    "purge_answers",
     "read_panel",
     "replay",
     "router",

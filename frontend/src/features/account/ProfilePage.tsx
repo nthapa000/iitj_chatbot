@@ -4,6 +4,7 @@ import { Failure } from "../api/Failure";
 import { useMe, useSaveProfile, type Profile } from "./account";
 import { AccountFailed } from "./AccountFailed";
 import { FIRST_JOINING_YEAR, joinedParts, MODES, monthName, PROGRAMS } from "./cohort";
+import { DeleteDataButton } from "./DeleteDataButton";
 import { SignOutButton } from "./SignOutButton";
 
 interface Choice {
@@ -120,6 +121,7 @@ function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: () => vo
         {t("profile.save")}
       </button>
       <SignOutButton />
+      <DeleteDataButton />
     </form>
   );
 }

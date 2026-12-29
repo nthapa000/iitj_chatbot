@@ -129,14 +129,21 @@ async def keep_summary(conversation_id: str, summary: str) -> None:
         log.warning("chat memory unreachable")
 
 
-# Drop everything remembered of a conversation the student deleted, and mark it as gone for as
-# long as a late write could still arrive.
-async def forget(conversation_id: str) -> None:
+# Drop everything remembered of conversations the student deleted, and mark them as gone for as
+# long as a late write could still arrive. One round trip, however many there are.
+async def forget_many(conversation_ids: list[str]) -> None:
+    if not conversation_ids:
+        return
     try:
         async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
             async with get_redis().pipeline(transaction=True) as pipe:
-                pipe.set(f"mem:{conversation_id}:gone", "1", ex=TTL_SECONDS)
-                pipe.delete(*keys_of(conversation_id))
+                for conversation_id in conversation_ids:
+                    pipe.set(f"mem:{conversation_id}:gone", "1", ex=TTL_SECONDS)
+                    pipe.delete(*keys_of(conversation_id))
                 await pipe.execute()
     except REDIS_FAILURES:
         log.warning("chat memory unreachable")  # it expires within two hours anyway
+
+
+async def forget(conversation_id: str) -> None:
+    await forget_many([conversation_id])

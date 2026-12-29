@@ -1,7 +1,7 @@
 """The only part of `shared` other modules may import (enforced by import-linter)."""
 
 from app.shared.alerts import Alert, tell
-from app.shared.audit import record_audit
+from app.shared.audit import purge_audit, record_audit
 from app.shared.clock import now, today
 from app.shared.db import get_engine, get_session
 from app.shared.degrade import forced_level
@@ -38,6 +38,7 @@ __all__ = [
     "mask",
     "now",
     "person_numbers",
+    "purge_audit",
     "record_audit",
     "today",
 ]

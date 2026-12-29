@@ -46,7 +46,9 @@ export function Layout({ chat }: { chat: Chat }) {
       <main className="main">
         <Outlet />
       </main>
-      <footer className="footer">{t("footer.unofficial")}</footer>
+      <footer className="footer">
+        {t("footer.unofficial")} · <Link to="/privacy">{t("footer.privacy")}</Link>
+      </footer>
     </div>
   );
 }

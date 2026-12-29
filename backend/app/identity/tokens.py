@@ -24,6 +24,7 @@ class User:
     program: str | None = None
     mode: str | None = None
     joined: int | None = None  # YYYYMM
+    counted_as: str = ""  # what the limits count by; the same after a new account
 
 
 # A token of one kind that stops counting after `minutes`.
@@ -44,7 +45,7 @@ def read(token: str, kind: str) -> dict | None:
 
 def session_token(user: User) -> str:
     claims = {"sub": user.user_id, "role": user.role, "program": user.program}
-    claims |= {"mode": user.mode, "joined": user.joined}
+    claims |= {"mode": user.mode, "joined": user.joined, "counted": user.counted_as}
     return issue(claims, SESSION, Settings().jwt_ttl_minutes)
 
 
@@ -59,4 +60,5 @@ def user_of(token: str) -> User:
         claims.get("program"),
         claims.get("mode"),
         claims.get("joined"),
+        claims.get("counted", ""),
     )

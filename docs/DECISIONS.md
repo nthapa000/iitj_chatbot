@@ -812,3 +812,11 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **"Crawl failed twice" is read as a stale source** (no success for two or more intervals), which also serves as the freshness alert. A source never crawled is not named.
 - **The canary page is deferred:** production runs no ingestion worker, and our own page must not be quoted as an official source. 8.2.3 stays open.
 - **Drills:** `LLM_FALLBACK_PROVIDER=fake` means "no fallback", so the fallback drill needs a second real model; runbook R3 was corrected to what the code does.
+
+### D-101 · PR 8.3 · by the agent (retention, delete everything, red team, headers)
+- **Retention deletes rows,** not partitions: it works for the default partition too, and an empty month costs nothing. No aggregates are kept after 180 days. A daily Vercel Schedule runs it.
+- **`DELETE /v1/me`** closes and empties every conversation, forgets the memory, removes the account and the session cookie. Conversation rows stay as empty ids until retention. Traces carry no user id and expire in the tracing backend. A session cookie of another device lives on until it expires (30 minutes).
+- **Grievance contact is not invented:** it comes from `VITE_GRIEVANCE_CONTACT`, and the notice says when none is named.
+- **Red team:** the existing guards already withstood every case added. One visible order in a page takes its whole passage out of the index, as before.
+- **Headers in `vercel.json`,** one rule for all responses. Checked with the built app in a browser: nothing blocked.
+- **From the PR review:** a rating now names its student (migration 0016), because it outlives its answer; deletion takes a few set-based statements; a mark stops a late write from storing words again (the 2 h memory of an answer in flight just expires); limits are counted by a hash of the Google id in the session, so a new account gives no new allowance; the notice says what else is kept and sent.

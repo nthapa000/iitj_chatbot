@@ -17,10 +17,26 @@
     { "source": "/internal/(.*)", "destination": { "service": "api" } },
     { "source": "/(.*)", "destination": { "service": "web" } }
   ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+        },
+        { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    }
+  ],
   "schedules": {
     "crawl-notices": { "schedule": "*/15 * * * *", "path": "/internal/schedules/notices" },
     "crawl-pages": { "schedule": "0 1 * * *", "path": "/internal/schedules/pages" },
     "crawl-full": { "schedule": "0 2 * * 0", "path": "/internal/schedules/full" },
-    "check-alerts": { "schedule": "*/15 * * * *", "path": "/internal/alerts" }
+    "check-alerts": { "schedule": "*/15 * * * *", "path": "/internal/alerts" },
+    "retention": { "schedule": "30 20 * * *", "path": "/internal/retention" }
   }
 }
