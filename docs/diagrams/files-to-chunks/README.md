@@ -72,7 +72,7 @@
 - **Metadata rules** (plain code first): `doc_type`, `authority` (1 Senate rules to 4 statistics), published date (also from the URL month), office, and `applies_to` from titles such as "for students enrolled from July 2022".
 - **Anything missing?** Only then a **small AI guess** (`metadata.v1.md`) is used, and only at confidence 0.85 or more. Otherwise the document is generic and flagged for review. The AI never has the final say on who a rule applies to.
 - **Mask and exclude**: personal phones, personal emails, roll numbers and Aadhaar-like numbers are masked; office contacts are kept. Recruitment and equipment or vendor tenders are dropped; mess and hostel tenders are kept (D-038).
-- **Version graph**: "in supersession of", amendments and translations link versions. Status changes; rows are never deleted.
+- **Versions**: the text of a page seen last is the current one; older texts are superseded. Which rules a student follows comes from the rule register, not from words such as "in supersession of" (D-064). Status changes; rows are never deleted.
 - More: [PLAN PR 2.4](../../PLAN.md#pr-24--clean-metadata-and-versions--l-riskiest), [DESIGN §7 Domain conventions](../../DESIGN.md#7-domain-conventions), [DESIGN §12 AI features](../../DESIGN.md#12-ai-features)
 
 ## 6. Cut along the document's own seams, then add context

@@ -57,12 +57,12 @@ Authority decides who wins a conflict (DESIGN §7.3). `sources.yaml` sets the de
 | Quirk | Example | Handled by | Fixture to create |
 |---|---|---|---|
 | Rules are numbered clauses | "4.2 Calculation of Credits" | C4 clause chunks; clause number is the citation anchor | a regulations PDF excerpt |
-| Who it applies to is in the title | "For Students enrolled from July 2014 onwards" | C3 `applies_to` rule | titles list |
-| Same family, many years | regulations 2013, 2014, 2019, 2020, 2022 (PG) | C3 version graph | version-graph test data |
+| Who it applies to is seldom in the title | the 2022 file is for postgraduates, but only the website says so | C3 rule register, `data/sources/rule_register.yaml` (D-058) | the register itself |
+| Same family, many years | regulations 2013, 2014, 2019, 2020, 2022 (PG) | C3 rule register and `resolve_rules` | truth table in `test_rules.py` |
 | Fees need two tables joined | fee heads + Annexure-I tuition rows | C2 tables, C4 row chunks with headers | fee PDF excerpt |
 | Legacy Hindi font | "Hkkjrh; izkS\|ksfxdh laLFkku tks/kiqj" | C2 Kruti Dev detector and converter | short gibberish samples |
 | Scanned orders, noisy OCR | Hindi header OCR noise | C2 OCR + quality score + fix-text queue | one scanned page image |
-| Supersession in text | "In supersession of all earlier Office Order(s)" | C3 supersession detector | order excerpt |
+| Supersession in text | "In supersession of all earlier Office Order(s)" | none: no such text names an order that we hold (D-064) | none |
 | Different calendars by mode | regular vs executive calendars | `mode` cohort filter | two calendar rows |
 | Tricky date rows | "Wednesday's Time Table will be followed", 14 Aug 2026 (a Friday) | C4 keeps full rows; golden trick-date cases | calendar row |
 | Boilerplate on every page | login-redirect marker, copyright footer | C2 drops the site menus, C3 the lines that change on every visit (D-061); login pages skipped | two HTML pages |
@@ -91,10 +91,10 @@ The PII scrubber masks mobile, roll and application numbers and personal emails 
 ```json
 { "doc_id": "reg-pg", "version_id": "reg-pg@2022-07", "title": "Regulations for PG Programmes",
   "doc_type": "regulation", "authority": 1,
-  "applies_to": { "programs": ["MTech", "MSc", "PhD"], "mode": ["regular"], "enrolled_from": 202207, "enrolled_to": null },
-  "status": "current", "supersedes": "reg-pg@2019-07", "amended_by": ["circ-attendance@2024-25"],
+  "applies_to": { "programs": ["MTech", "MSc", "PhD"], "mode": [], "enrolled_from": 202207, "enrolled_to": null },
+  "status": "current", "effective_from": null, "closes_on": null,
   "lang": "en", "translation_of": null, "source_url": "https://iitj.ac.in/PageImages/...",
-  "sha256": "9c1e...", "published": "2023-02-20", "fetched_at": "2026-12-12T04:10Z",
+  "sha256": "9c1e...", "published": null, "fetched_at": "2026-12-12T04:10Z",
   "parse": { "method": "text-layer", "quality": 0.97 }, "pages": 41, "owner_office": "academics" }
 ```
 **chunk** (Postgres text + Qdrant vectors):
@@ -125,7 +125,7 @@ The exam the system must pass. Schema, categories, building, splits and gates ar
 | Problem | Example | Fixed by |
 |---|---|---|
 | Many versions of the same rules | PG regulations 2019 vs 2022, plus amendments | C3 versioning + cohort filters in C9 |
-| Supersession buried in text | "In supersession of all earlier Office Orders" | C3 supersession detector + retire CLI |
+| Supersession buried in text | "In supersession of all earlier Office Orders" | rule register (D-058, D-064) + retire CLI |
 | Legacy Hindi fonts | "Hkkjrh; izkS\|ksfxdh ..." | C2 detector + converter |
 | Scanned PDFs | office orders, circulars | C2 OCR + quality score + fix-text queue |
 | Tables that must be joined | fee heads + Annexure-I tuition rows | C2 table extraction, C4 row chunks with headers |

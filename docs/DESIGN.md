@@ -137,7 +137,7 @@ backend/
     scheduler/              # C0: crawl plans
     crawler/                # C1: fetch and change detection
     parser/                 # C2: document tree, OCR, Hindi fix
-    clean/                  # C3: noise lines, skip reasons, text hash, metadata, PII scrub
+    clean/                  # C3: noise lines, skip reasons, text hash, labels, dates, PII scrub
     chunking/               # C4 chunks and C5 context headers
     indexing/               # C6: embed, sparse, Qdrant, blue-green
     jobs/                   # Postgres job queue and worker loop
@@ -163,7 +163,7 @@ docs/
 | guardrails | none | `guard_input()`, `verify_answer()` | C12 |
 | cache | Redis `cache:*`, `tag:*`; Qdrant `semcache` | `get()`, `put()`, `purge_chunks()` | C13 |
 | llm_gateway | none (cost log through telemetry) | `complete()`, `stream()`, `parse()`, `embed()`, `rerank()` | C11 gateway |
-| corpus | `sources`, `documents`, `document_versions`, `version_links`, `chunks`, `retire_overrides` | read and write functions used by ingestion and chat | C3 data |
+| corpus | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides` | read and write functions used by ingestion and chat | C3 data |
 | ingestion | `jobs`; Qdrant writes; Blob `raw/` | `enqueue()`, worker entry point | C0 to C6 |
 | evals | `data/golden/`, `backend/evals/baselines/` | `make eval` | C15 |
 - Modules import each other only through `public.py`; import-linter enforces it (PR 1.1).
@@ -182,7 +182,8 @@ docs/
 - `mode`: `regular` or `executive` (online and executive programmes, p48).
 - `joined`: integer `YYYYMM` of enrolment, for example `202507`. Regulations apply by enrolment date ("enrolled from July 2022", p24), so year and intake month both matter. The UI asks year and intake (July or January).
 - `applies_to` on a version: `{programs[], mode[], enrolled_from, enrolled_to}` as `YYYYMM` integers or null (null = generic).
-- Rule (p40): a student follows the regulation for their enrolment date plus every later amendment marked applicable to all students.
+- Rule (p40): a student follows the regulation that names their program and has the latest `enrolled_from` not after the joining month, plus every amendment for their cohort. An amendment whose `effective_from` is in the future is shown as upcoming. A program that no regulation names has none; the answer names the Office of Academics.
+- `applies_to` of a regulation or amendment comes only from `data/sources/rule_register.yaml` (D-058). `make sources` copies the rules to the table `rules`; the clean stage writes the labels to the versions. `corpus.resolve_rules(engine, program, joined, today)` returns the base regulation, the amendments in force and the upcoming ones, each with the `version_id` of its indexed document. **`version_id` is null when that document is retired, waits for review or is missing: then the answer names the rule and the office, and never uses the regulation of an older batch (D-067).** Search must use `resolve_rules`: a filter on `applies_to` alone would also return the older regulation (an MTech student of 2025 matches the open-ended 2019 file too).
 
 ### 7.3 Documents
 - `doc_type`: `regulation, amendment, circular, fee, calendar, office_order, notice, office_page, program, dept_page, policy, institutional_data, contact, faq`.
@@ -255,9 +256,10 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 **Corpus (module `corpus`):**
 - `sources`: `source_id` PK, `base_url`, `office`, `crawl_plan` (notices, pages, full), `seeds` JSONB, `authority_default`, `robots_ok`, `enabled`, `last_crawl_at`.
 - `documents`: `doc_id` PK, `source_id`, `title`, `doc_type`, `authority`, `owner_office`, `canonical_url`, `url_key` (equal for every spelling of one address), `translation_key` (the `url_key` of the English page of a Hindi page).
-- `document_versions`: `version_id` PK, `doc_id` FK, `sha256`, `raw_uri`, `source_url`, `published`, `effective_from`, `applies_to` JSONB, `status`, `lang`, `translation_of`, `parse_method`, `parse_quality`, `pages`, `stage_status` JSONB (per stage: pending, done, failed, needs_review), `fetched_at`, `created_at`, `text_sha256` (hash of the cleaned text; null when there is nothing to index), `skip_reason` (error_page, default_page, no_content, not_parsed, excluded).
+- `document_versions`: `version_id` PK, `doc_id` FK, `sha256`, `raw_uri`, `source_url`, `published`, `effective_from`, `applies_to` JSONB, `status`, `lang`, `translation_of`, `parse_method`, `parse_quality`, `pages`, `stage_status` JSONB (per stage: pending, done, failed, needs_review), `fetched_at`, `created_at`, `text_sha256` (hash of the cleaned text; null when there is nothing to index), `skip_reason` (error_page, default_page, no_content, not_parsed, excluded, needs_review: a regulation or amendment that is not in the rule register, or whose page changed), `closes_on` (the one deadline of a notice, or null). `published` is the date of the letterhead or null, never the upload month.
 - **What is indexed** is one query over these facts, never a stored flag: `current`, has text, no `skip_reason`, no usable English page for a Hindi one, and each text once (D-059, D-061).
-- `version_links`: `from_version`, `to_version`, `type` (supersedes, amends, translation_of), `confidence`, `confirmed_by`.
+- `version_links`: `from_version`, `to_version`, `type` (supersedes, amends, translation_of), `confidence`, `confirmed_by`. Not written yet: no answer needs it (D-064).
+- `rules`: `rule_id` PK, `sha256` or `page` (the `url_key` of a web page), `doc_type` (regulation, amendment), `title`, `applies_to` JSONB, `effective_from`. A copy of the rules in `rule_register.yaml`, replaced by `make sources` (D-067).
 - `chunks`: `chunk_id` PK, `version_id` FK, `kind` (clause, table_row, table, notice, faq, page), `section_path` text[], `page`, `bbox` float[4], `context_header`, `text`, `tokens`, `prev_id`, `next_id`, `parent_id`, `index_version`.
 - `retire_overrides`: `doc_id` or `version_id`, `action` (pin, retire), `by_admin`, `reason`, `created_at`.
 

@@ -5,7 +5,9 @@ The choice is one query over a few stored facts. So it never gets out of date, a
 is retired, the next copy takes its place.
 """
 
-from dataclasses import dataclass
+import json
+from dataclasses import asdict, dataclass
+from datetime import date
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -27,6 +29,19 @@ SAVE_FACTS = """
     set text_sha256 = :text_sha256, skip_reason = :skip_reason,
         stage_status = stage_status || '{"clean": {"status": "done"}}'::jsonb
     where version_id = :version_id
+"""
+SAVE_VERSION_LABELS = """
+    update document_versions
+    set published = :published, closes_on = :closes_on, effective_from = :effective_from,
+        applies_to = cast(:applies_to as jsonb)
+    where version_id = :version_id
+"""
+# A document is described by its current version, whatever order the versions are cleaned in.
+SAVE_DOCUMENT_LABELS = """
+    update documents
+    set title = :title, doc_type = :doc_type, authority = :authority, owner_office = :owner_office
+    where doc_id = (select doc_id from document_versions
+                    where version_id = :version_id and status = 'current')
 """
 # Two versions of one page that are cleaned at the same moment take turns.
 LOCK_PAGE = "select pg_advisory_xact_lock(hashtext(:url_key))"
@@ -82,6 +97,20 @@ class ParsedVersion:
     sha256: str
 
 
+@dataclass(frozen=True)
+class Labels:
+    """What a document is, who publishes it and when it counts (DESIGN section 7.3)."""
+
+    title: str
+    doc_type: str
+    authority: int
+    owner_office: str | None = None
+    published: date | None = None
+    closes_on: date | None = None
+    effective_from: date | None = None
+    applies_to: dict | None = None  # DESIGN section 7.2; None means everyone
+
+
 # Find the document tree and the address of a version.
 async def get_parsed_version(engine: AsyncEngine, version_id: str) -> ParsedVersion | None:
     async with engine.connect() as connection:
@@ -91,7 +120,12 @@ async def get_parsed_version(engine: AsyncEngine, version_id: str) -> ParsedVers
 
 # Store what the clean stage found out, and decide which version of the page is the current one.
 async def record_clean(
-    engine: AsyncEngine, version_id: str, *, text_sha256: str | None, skip_reason: str | None
+    engine: AsyncEngine,
+    version_id: str,
+    *,
+    text_sha256: str | None,
+    skip_reason: str | None,
+    labels: Labels | None = None,
 ) -> None:
     version = await get_parsed_version(engine, version_id)
     if version is None:
@@ -107,6 +141,11 @@ async def record_clean(
         await connection.execute(text(SAVE_KEYS), keys)
         await connection.execute(text(SAVE_FACTS), facts)
         await connection.execute(text(SETTLE_STATUS), keys)
+        if labels:
+            values = asdict(labels) | {"version_id": version_id}
+            values["applies_to"] = json.dumps(labels.applies_to) if labels.applies_to else None
+            await connection.execute(text(SAVE_VERSION_LABELS), values)
+            await connection.execute(text(SAVE_DOCUMENT_LABELS), values)
 
 
 # The ids of all versions that belong in the index.

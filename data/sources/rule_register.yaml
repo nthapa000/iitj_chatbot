@@ -1,0 +1,234 @@
+# Which student follows which regulation (D-058). Written by hand, because a wrong batch gives a
+# wrong rule. A regulation or amendment that is not listed here is kept out of the index until
+# someone adds it. Checked by app/corpus/rules.py; the owner compares it with the website before
+# launch.
+#
+# - sha256: a file, by its content. page: a web page, by its address (lower case, no https://www.).
+# - quotes: words that must all still be in the text. If they are gone, the page changed and needs
+#   review. A file with another hash that has the quotes of an amendment or calendar needs review as
+#   well, so the quote of a calendar has no year: it must also find the one of next year.
+# - After a change here run `make sources` (table `rules`), and clean the documents again.
+# - programs, mode: empty means all; a regulation or amendment has no mode.
+# - enrolled_from, enrolled_to: the joining month (YYYYMM).
+# - A student follows the regulation that names the programme and has the latest `enrolled_from`
+#   not after the joining month, and every amendment for the cohort.
+# - source: the page of the website that says who the document is for.
+
+# ---- Regulations ----
+- id: regulations-2019
+  sha256: 12603584cf357ee106a04d4dbfaa5088ccbf9cbb8e99cce2d85588555aa55c59
+  doc_type: regulation
+  title: Academic Rules and Regulations for students enrolled from July 2019 onwards
+  programs: [BTech, MTech, MSc, PhD]
+  enrolled_from: 201907
+  quotes:
+    - For Students enrolled from July 2019 onwards
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+- id: regulations-pg-2022
+  sha256: cfd402458b1e7c6d65e25f3686a27c95e6d2d4d52c3392c69b7507abd7e073aa
+  doc_type: regulation
+  title: Academic Rules and Regulations for postgraduate students enrolled from July 2022 onwards
+  programs: [MTech, MSc, PhD]
+  enrolled_from: 202207
+  quotes:
+    - For Students enrolled from July 2022 onwards
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+- id: btech-2014
+  sha256: 1c602acb9341e0444819dd3d9e78757b02befd6cec89b8b803986cf51a4f62d4
+  doc_type: regulation
+  title: Regulations for B.Tech. Programs for students enrolled from July 2014 to June 2019
+  programs: [BTech]
+  enrolled_from: 201407
+  enrolled_to: 201906
+  quotes:
+    - For Students enrolled from July 2014 onwards
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+- id: btech-2013
+  sha256: bbf61caba03641bde5747f01e677b372345893d81215492bb80b469fbc2cd64e
+  doc_type: regulation
+  title: Regulations for B.Tech. Programs for students enrolled before July 2014
+  programs: [BTech]
+  enrolled_to: 201406
+  quotes:
+    - For Students enrolled in and before July 2013
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+- id: mtech-2014
+  sha256: b0354716ded1be9b96032d1f5b444f06c7a9439dc77dacb3dd51f766b822cd21
+  doc_type: regulation
+  title: Regulations for M.Tech. Programs for students enrolled from July 2014 to June 2019
+  programs: [MTech]
+  enrolled_from: 201407
+  enrolled_to: 201906
+  quotes:
+    - Regulations for M.Tech. Programs July 2014
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+- id: mtech-2013
+  sha256: 19cf10f622f75c5c84cba3992510e858b093da0ed120ff402dd83f27c188d0b1
+  doc_type: regulation
+  title: Regulations for M.Tech. Programs for students enrolled before July 2014
+  programs: [MTech]
+  enrolled_to: 201406
+  quotes:
+    - For students enrolled in July 2013
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+- id: phd-2014
+  sha256: 8412711bc74e63fdc4afc1fd9ccb893fa584956023c24f4c9bddce04e30dc599
+  doc_type: regulation
+  title: Regulations for Ph.D. Programs for students enrolled from July 2014 to June 2019
+  programs: [PhD]
+  enrolled_from: 201407
+  enrolled_to: 201906
+  quotes:
+    - For students enrolled from July 2014 Onwards
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+- id: phd-2013
+  sha256: 81a6c4103712eac24c26cda7df6b1ee85db4b812d3556b554911390b66ab311e
+  doc_type: regulation
+  title: Regulations for Ph.D. Programs for students enrolled before July 2014
+  programs: [PhD]
+  enrolled_to: 201406
+  quotes:
+    - For students enrolled in or before December 2013
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+- id: msc-old
+  sha256: f2cb4f849a4b107bc8173d5d881d71fcbd0bbfbb5b849819b7054c68cc49ee83
+  doc_type: regulation
+  title: Regulations for M.Sc. Programs for students enrolled before July 2019
+  programs: [MSc]
+  enrolled_to: 201906
+  quotes:
+    - Regulations for M.Sc. Programs
+  source: https://iitj.ac.in/office-of-academics/en/Old-Regulations
+
+# ---- Amendments ----
+- id: notification-2020-10-26
+  sha256: 167aef856dc84ad8d6ed2745f60e5a66171613658f552ba961a6d96ba2dd019c
+  doc_type: amendment
+  title: Notification of 26 October 2020, CGPA needed to continue the programme and the assistantship
+  programs: [MTech, PhD]
+  enrolled_from: 201907
+  enrolled_to: 202206
+  effective_from: 2020-10-26
+  quotes:
+    - With reference to regulations for Students enrolled from July 2019 onwards
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+- id: circular-51
+  sha256: e40f988fa22187afed812fa0a25e7432b5a4d5e9c7782ef743320b1e755b9642
+  doc_type: amendment
+  title: Circular 51, Amendment in the Attendance Policy of the Institute for the Students
+  effective_from: 2024-07-08
+  quotes:
+    - approved an amendment to the existing attendance Policy
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+- id: circular-52
+  sha256: 05a5201b7eb14f8a59f99e5feacea12ae57a8fcd877ae6ec1d1e604cea388ca2
+  doc_type: amendment
+  title: Circular 52, one Minor and one Major examination in all Academic Programs
+  effective_from: 2024-07-08
+  quotes:
+    - one Minor and one Major examination for evaluation in all Academic Programs
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+# "With effect from Semester II, AY 2026-27", whose classes start on 4 January 2027.
+- id: circular-66
+  sha256: 585d9f528448da835698c8e7c49ce9deab74efa9dbeefab3e88fd577261efa08
+  doc_type: amendment
+  title: Circular 66, Revised Ph.D. Student Progress Monitoring Process
+  programs: [PhD]
+  effective_from: 2027-01-04
+  quotes:
+    - with effect from Academic Year 2026-27, Semester II
+  source: https://iitj.ac.in/office-of-academics/en/circulars
+# The 2019 regulations say CGPA 8.0; this newer page says 8.5 and names the admission year.
+- id: branch-change-2025
+  page: iitj.ac.in/bachelor-of-technology/en/registration-academic-session
+  doc_type: amendment
+  title: Branch change of B.Tech. and B.S. students admitted in 2025-26, discontinued from Academic Year 2026-27
+  programs: [BTech, BS]
+  enrolled_from: 202507
+  quotes:
+    - This will be applicable to UG Students admitted in academic year 2025-26
+    - Discontinuation of Branch Change from Academic Year 2026–27
+  source: https://iitj.ac.in/bachelor-of-technology/en/registration-academic-session
+
+# ---- Other documents whose text does not say clearly who they are for ----
+# Rules of two programmes that are not in the list of DESIGN section 7.2, so they are "Other".
+- id: ms-by-research
+  sha256: 4f1e392e110e466cb69f4725172a95dd5c1245debf2df70ba1d0cf38063c5520
+  doc_type: policy
+  title: Rules and Regulations for M.S. by Research Programs, for students enrolled from July 2023 onwards
+  programs: [Other]
+  enrolled_from: 202307
+  quotes:
+    - M.S. by Research Programs
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+- id: medical-technologies
+  sha256: 1bd7bfcd9199d2150d786dee329a053425650d6b3128c1b260fa626112d03cff
+  doc_type: policy
+  title: Regulations for Joint Programmes in Medical Technologies
+  programs: [Other]
+  quotes:
+    - Regulations for Joint Programmes in Medical Technologies
+  source: https://iitj.ac.in/office-of-academics/en/Academic-Regulations
+- id: calendar-executive-2026
+  sha256: bc23dbd8f441e08502a0efda23654fc78c88b452ede2ee826b95be0046a24501
+  doc_type: calendar
+  title: Academic Calendar for Executive Students, AY 2026-27
+  mode: [executive]
+  quotes:
+    - Academic Calendar for Executive Students
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar
+- id: calendar-bs-first-year
+  sha256: 9cb1dfda9f26b5ffa36d7640fd64a1da19c2f6c31027bc5f0a046fd8a84bbc3c
+  doc_type: calendar
+  title: Academic Calendar, BS/BSc in Applied AI and Data Science, Semester I of the January and June 2024 batches (AY 2024-25), Semester II of Cohort 1 (AY 2025-26)
+  programs: [BS]
+  mode: [executive]
+  quotes:
+    - Academic Calendar BS / BSc in Applied AI and Data Science
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar
+- id: calendar-bs-second-year
+  sha256: 04dca71cdd0e87dd4dff4f12052d4a19226a6406d1114d4a700589a49a29494d
+  doc_type: calendar
+  title: Academic Calendar, BS/BSc in Applied AI and Data Science, Cohorts I to III, AY 2024-25 to AY 2026-27
+  programs: [BS]
+  mode: [executive]
+  quotes:
+    - Academic Calendar BS/BSc. In Applied AI and Data Science program
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar
+# The Office of Executive Education runs these programmes. "PG Certificate" is not in the list of programmes, so it is "Other" (and PGD, its closest name).
+- id: calendar-pg-trimester-2024
+  sha256: 0dd0954f8107ebc39849a552cb3307aa1399c67bd6b20bc8f2f9236a924a0f80
+  doc_type: calendar
+  title: Academic Calendar for PG Certificate, PG Diploma and MBA-Tech (trimester model), AY 2024-25
+  programs: [PGD, MBA, Other]
+  mode: [executive]
+  quotes:
+    - Academic Calendar PG-Certificate/PG Diploma/MBA-Tech
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar
+- id: calendar-pg-trimester-2025
+  sha256: 55fb2fb1e7b2891d974e281290374305a176c2978a120d3a5401d50f046ba1c4
+  doc_type: calendar
+  title: Academic Calendar for PG Certificate, PG Diploma and MBA-Tech (trimester model), AY 2025-26
+  programs: [PGD, MBA, Other]
+  mode: [executive]
+  quotes:
+    - Academic Calendar PG-Certificate/PG Diploma/MBA-Tech
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar
+- id: calendar-pgc-ai-2024
+  sha256: 2f84ace4a2dc15c6f1b1cb6f504e97c6549b41c639a18a62618ae9edbb87bd28
+  doc_type: calendar
+  title: Academic Calendar for the PG Certificate in ML and AI, AY 2024-25
+  programs: [PGD, Other]
+  mode: [executive]
+  quotes:
+    - Academic Calendar PG Certification in ML & AI
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar
+- id: calendar-pgc-ai-2025-may
+  sha256: a41a31f70d8765e63cd1b7e404aa743ce5fb453c6b55ffe6826c9f1802c24a34
+  doc_type: calendar
+  title: Academic Calendar for the PG Certificate in ML and AI, AY 2024-25, May to August 2025
+  programs: [PGD, Other]
+  mode: [executive]
+  quotes:
+    - Academic Calendar PG-Certificate in Machine Learning and Artificial
+  source: https://iitj.ac.in/office-of-academics/en/academic-calendar

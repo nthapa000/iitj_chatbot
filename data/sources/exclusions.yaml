@@ -21,6 +21,10 @@ index_url_patterns:
     reason: menus of the mobile site; only the page about merged programmes has text of its own
   - pattern: '(?i)//(www\.)?iitj\.ac\.in/(people|poeople)/?\?'
     reason: lists of role names without a person
+  - pattern: '(?i)//(www\.)?iitj\.ac\.in/office-of-academics/(en|hi)/academic-regulations'
+    reason: a web copy of the 2019 regulations without saying for whom; the PDF and the page about branch change are in rule_register.yaml
+  - pattern: '(?i)/BTech_Old_REV_09092014\.pdf'
+    reason: an older draft of the B.Tech. regulations before July 2014; BTech_Old_REV_13122014 replaced it
   - pattern: '(?i)//(www\.)?iitj\.ac\.in/(removed\d*|jhvif-testing)/'
     reason: pages that the site took down or uses for tests
   - pattern: '(?i)/PageImages/Recruitment|/(office-of-)?recruitment-nf/|/faculty-positions/|iitj\.ac\.in/recruitment(/|\?|$)'

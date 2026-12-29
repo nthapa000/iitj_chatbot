@@ -1,5 +1,6 @@
 """Tests for the clean stage: text hash, skip reason and safe repeats."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from sqlalchemy import text
 
 from app.corpus.public import (
     FetchedFile,
+    RegisterEntry,
     SourceEntry,
     indexable_versions,
     load_exclusions,
@@ -30,6 +32,38 @@ SOURCE = SourceEntry(
 )
 FEES = "https://iitj.ac.in/academics/en/fees"
 TITLE = ["Office of Academics", "Fees"]
+RULE_TEXT = ["Regulations for B.Tech. Programs", "For Students enrolled from July 2030 onwards"]
+REGISTER = [
+    RegisterEntry(
+        id="branch-change",
+        page="iitj.ac.in/bachelor-of-technology/en/branch-change",
+        doc_type="amendment",
+        title="Branch change of students admitted in 2030",
+        programs=["BTech"],
+        enrolled_from=203007,
+        effective_from=date(2030, 7, 1),
+        quotes=["CGPA of 8.5", "Branch Change"],
+        source="https://iitj.ac.in/x",
+    ),
+    RegisterEntry(
+        id="circular-90",
+        sha256="9" * 64,
+        doc_type="amendment",
+        title="Circular 90",
+        programs=["PhD"],
+        quotes=["with effect from Academic Year 2030-31"],
+        source="https://iitj.ac.in/x",
+    ),
+    RegisterEntry(
+        id="calendar",
+        sha256="8" * 64,
+        doc_type="calendar",
+        title="Calendar",
+        mode=["executive"],
+        quotes=["Academic Calendar for Executive Students"],
+        source="https://iitj.ac.in/x",
+    ),
+]
 RULE = "The tuition fee is due in the first week of July."
 
 
@@ -39,7 +73,7 @@ async def clean(engine, tmp_path):
         await connection.execute(text("truncate sources cascade"))
     await upsert_sources(engine, [SOURCE])
     store = LocalObjectStore(tmp_path)
-    handler = make_clean_handler(engine, store, EXCLUSIONS)
+    handler = make_clean_handler(engine, store, EXCLUSIONS, REGISTER)
 
     # Store a parsed document like the stages before do, then clean it `times` times.
     async def _clean(url: str, texts: list[str] | None, method: str = "html", times: int = 1):
@@ -116,6 +150,97 @@ async def test_cleaning_again_changes_nothing(engine, clean):
 
 
 async def test_an_unknown_version_fails_the_job(engine, tmp_path):
-    handler = make_clean_handler(engine, LocalObjectStore(tmp_path), EXCLUSIONS)
+    handler = make_clean_handler(engine, LocalObjectStore(tmp_path), EXCLUSIONS, [])
     with pytest.raises(LookupError):
         await handler(queue.Job(1, "clean", "doc_missing-1", None, 1))
+
+
+BRANCH_CHANGE = "https://www.iitj.ac.in/Bachelor-of-Technology/en/Branch-Change"
+
+
+async def labels_in_db(engine, version_id: str) -> tuple:
+    query = text(
+        "select d.title, d.doc_type, d.authority, v.effective_from, v.applies_to, v.skip_reason "
+        "from document_versions v join documents d using (doc_id) where version_id = :id"
+    )
+    async with engine.connect() as connection:
+        return tuple((await connection.execute(query, {"id": version_id})).one())
+
+
+async def test_a_page_in_the_register_gets_its_students(engine, clean):
+    lines = ["Bachelor of Technology", "Branch Change", "You need a CGPA of  8.5 to change."]
+    version_id = await clean(BRANCH_CHANGE, lines)
+    title, doc_type, authority, effective, applies_to, reason = await labels_in_db(
+        engine, version_id
+    )
+    assert (title, doc_type, authority) == (REGISTER[0].title, "amendment", 1)
+    assert (effective, reason) == (date(2030, 7, 1), None)
+    assert applies_to["programs"] == ["BTech"]
+    assert (applies_to["enrolled_from"], applies_to["enrolled_to"]) == (203007, None)
+
+
+async def test_a_page_in_the_register_that_changed_waits_for_review(engine, clean):
+    lines = ["Bachelor of Technology", "Branch Change", "You need a CGPA of 9.0 to change."]
+    version_id = await clean(BRANCH_CHANGE, lines)
+    assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
+    assert await indexable_versions(engine) == set()
+
+
+async def test_every_quote_of_a_page_must_still_be_there(engine, clean):
+    version_id = await clean(
+        BRANCH_CHANGE,
+        ["Bachelor of Technology", "Registration", "You need a CGPA of 8.5 to change."],
+    )
+    assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
+
+
+# The real Hindi page holds the rule in English as well, so it would pass the check of the quotes
+# and keep an old rule alive when the English page changes.
+async def test_the_hindi_copy_of_a_page_in_the_register_is_never_indexed(engine, clean):
+    await clean(
+        BRANCH_CHANGE, ["Bachelor of Technology", "Branch Change", "You need a CGPA of 9.0."]
+    )
+    hindi = await clean(
+        BRANCH_CHANGE.replace("/en/", "/hi/"),
+        ["प्रौद्योगिकी स्नातक", "शाखा परिवर्तन", "Branch Change: you need a CGPA of 8.5."],
+    )
+    assert (await labels_in_db(engine, hindi))[-1] == "needs_review"
+    assert await indexable_versions(engine) == set()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "This holds with effect from Academic  Year 2030-31.",
+        "Academic Calendar for Executive Students",
+    ],
+)
+async def test_a_new_upload_of_a_document_in_the_register_waits_for_review(engine, clean, text):
+    version_id = await clean("https://iitj.ac.in/upload.pdf", ["CORRECTED", text], "mineru")
+    assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
+
+
+async def test_an_amendment_published_as_a_web_page_waits_for_review(engine, clean):
+    lines = [*TITLE, "This holds with effect from Academic Year 2030-31."]
+    assert (await labels_in_db(engine, await clean(FEES, lines)))[-1] == "needs_review"
+
+
+# The page with the links to all calendars names each of them.
+async def test_a_page_that_names_a_document_of_the_register_is_indexed(engine, clean):
+    lines = [*TITLE, "Academic Calendar for Executive Students", RULE]
+    version_id = await clean(FEES, lines)
+    assert await indexable_versions(engine) == {version_id}
+
+
+async def test_a_regulation_that_is_not_in_the_register_waits_for_review(engine, clean):
+    version_id = await clean("https://iitj.ac.in/new.pdf", RULE_TEXT, "mineru")
+    labels = await labels_in_db(engine, version_id)
+    assert (labels[1], *labels[-2:]) == ("regulation", None, "needs_review")
+    assert await indexable_versions(engine) == set()
+
+
+async def test_another_document_is_labelled_and_is_for_everyone(engine, clean):
+    version_id = await clean(FEES, [*TITLE, RULE])
+    assert await labels_in_db(engine, version_id) == (
+        "Fees | Office of Academics", "fee", 1, None, None, None,
+    )  # fmt: skip

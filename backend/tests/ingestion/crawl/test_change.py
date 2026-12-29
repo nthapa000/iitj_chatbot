@@ -175,13 +175,13 @@ async def test_changed_bytes_make_a_new_version_and_keep_the_old(setup):
 
 
 @respx.mock
-async def test_gallery_pdf_uses_its_slug_as_title_and_upload_month_as_published(setup):
+async def test_gallery_pdf_uses_its_slug_as_title_and_has_no_published_date_yet(setup):
     engine, fetcher, store = setup
     respx.get("https://iitj.ac.in/robots.txt").respond(404)
     respx.get(PDF_URL).respond(200, headers={"content-type": "application/pdf"}, content=b"%PDF-1")
     await crawl_url(engine, fetcher, store, SOURCE, PDF_URL)
     assert await scalar(engine, "select title from documents") == "Circular"
-    assert str(await scalar(engine, "select published from document_versions")) == "2025-03-01"
+    assert await scalar(engine, "select published from document_versions") is None
 
 
 @respx.mock
