@@ -82,9 +82,11 @@ async def ask(name: str, schema: type[BaseModel], **inputs: str):
     return result.value
 
 
-async def judge_claims(answer: str, passages: list[str]) -> list[Claim]:
-    numbered = "\n\n".join(f"[{n}] {text}" for n, text in enumerate(passages, 1))
+# The claims of an answer against the passages it cites, under the numbers the answer uses.
+async def judge_claims(answer: str, cited: dict[int, str]) -> list[Claim]:
+    numbered = "\n\n".join(f"[{n}] {text}" for n, text in cited.items())
     found = await ask("faithfulness", Claims, passages=numbered, answer=answer)
+    passages = list(cited.values())
     return [
         claim.model_copy(update={"supported": backed(claim.supported, claim.evidence, passages)})
         for claim in found.claims
@@ -98,13 +100,11 @@ async def judge_citation(sentence: str, passage: str) -> bool:
 
 # None when the judge gave nothing usable: the case is then reported as unjudged.
 async def judge_answer(answer: str, passages: list[str]) -> Judged | None:
+    pairs = [(words, n) for words, n in sentences_cited(answer) if 1 <= n <= len(passages)]
     try:
-        claims = await judge_claims(answer, passages)
-        citations = [
-            (number, await judge_citation(sentence, passages[number - 1]))
-            for sentence, number in sentences_cited(answer)
-            if 1 <= number <= len(passages)
-        ]
+        cited = {n: passages[n - 1] for n in sorted({n for _, n in pairs})}
+        claims = await judge_claims(answer, cited)
+        citations = [(n, await judge_citation(words, passages[n - 1])) for words, n in pairs]
     except AppError:
         return None
     return Judged(claims, citations)

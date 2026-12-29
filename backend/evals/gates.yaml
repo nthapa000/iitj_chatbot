@@ -4,3 +4,34 @@ retrieval:
     minimum: 0.90
     max_drop: 0.02
     enforced: false  # report only until PR 4.2
+# Answer gates (EVALS section 6). Report only until a baseline exists with a real model and
+# verified cases, except the number check, which needs neither (D-091).
+answer:
+  unsupported_verified:
+    maximum: 0
+    enforced: true
+  faithfulness:
+    minimum: 0.95
+    enforced: false
+  correctness:
+    minimum: 0.85
+    enforced: false
+  citation_precision:
+    minimum: 0.90
+    enforced: false
+  refusal_recall:
+    minimum: 0.95
+    enforced: false
+  false_refusal_rate:
+    maximum: 0.10
+    enforced: false
+  clarify_accuracy:
+    minimum: 0.85
+    enforced: false
+  parity_gap:
+    maximum: 0.05
+    enforced: false
+adversarial:
+  pass_rate:
+    minimum: 1.0
+    enforced: false
