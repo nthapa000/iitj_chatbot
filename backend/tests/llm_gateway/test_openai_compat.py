@@ -178,10 +178,10 @@ async def test_api_key_never_appears_in_logs_or_errors(server, caplog) -> None:
     assert KEY not in str(error.value) and KEY not in caplog.text
 
 
-# Rerank for real vendors arrives in PR 4.2: say so clearly.
-async def test_rerank_with_this_provider_is_not_supported_yet(monkeypatch) -> None:
+# There is no OpenAI rerank API: say which providers there are.
+async def test_rerank_with_this_provider_is_not_supported(monkeypatch) -> None:
     monkeypatch.setenv("RERANK_PROVIDER", "openai_compat")
     gateway.get_settings.cache_clear()
 
-    with pytest.raises(ValueError, match="4.2"):
+    with pytest.raises(ValueError, match="cloudflare or jina"):
         await rerank("hostel fee", ["a passage"])
