@@ -12,7 +12,8 @@ from app.llm_gateway.models import ChatMessage, Completion, Tier, Usage
 from app.llm_gateway.openai_compat import OpenAICompatProvider
 from app.llm_gateway.providers import DownProvider, FakeProvider, Provider, unavailable
 from app.llm_gateway.rerankers import VENDORS, HostedReranker
-from app.shared.public import AppError, mask
+from app.llm_gateway.tracing import note_generation, note_rerank
+from app.shared.public import AppError, mask, model_span, span
 
 logger = logging.getLogger("askiitj.llm")
 
@@ -159,7 +160,10 @@ async def attempt(
     started = time.monotonic()
     called = {"kind": "chat", "prompt": prompt, "provider": provider.name, "model": model}
     try:
-        text, usage = await provider.complete(messages, model, max_tokens)
+        with span("llm", model=model), model_span("llm") as generation:
+            text, usage = await provider.complete(messages, model, max_tokens)
+            made = {"prompt": prompt, "model": model, "messages": messages, "output": text}
+            note_generation(generation, **made, usage=usage, cost_usd=cost_of(usage))
     except AppError:
         breaker_of(role, model).record(False)
         log_call(**called, usage=Usage(), ms=elapsed_ms(started), outcome="error")
@@ -285,7 +289,8 @@ async def embed(texts: list[str]) -> list[list[float]]:
     for start in range(0, len(texts), EMBED_BATCH):
         batch = [mask(text) for text in texts[start : start + EMBED_BATCH]]
         started = time.monotonic()
-        found, tokens = await provider.embed(batch, model, dim)
+        with span("embed", model=model, texts=len(batch)):
+            found, tokens = await provider.embed(batch, model, dim)
         vectors += found
         log_call(
             kind="embed",
@@ -320,7 +325,10 @@ async def rerank(query: str, passages: list[str]) -> list[float]:
     started = time.monotonic()
     outcome = "fallback"
     try:
-        scores = await provider.rerank(mask(query), [mask(passage) for passage in passages])
+        masked, model = mask(query), settings.rerank_model
+        with span("rerank", model=model), model_span("rerank") as current:
+            scores = await provider.rerank(masked, [mask(passage) for passage in passages])
+            note_rerank(current, model, masked, scores)
         outcome = "ok"
         return scores
     finally:

@@ -14,7 +14,7 @@ from functools import partial
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import DatabaseSettings, Settings
-from app.shared.public import AppError, ErrorCode, mask
+from app.shared.public import AppError, ErrorCode, configure_telemetry, mask, span
 from ingestion.chunking.handler import chunk_handler_from_settings
 from ingestion.clean.handler import clean_handler_from_settings
 from ingestion.crawler.handler import crawl_handler_from_settings
@@ -64,8 +64,9 @@ async def process(
         return False
     heartbeat = asyncio.create_task(keep_alive(engine, job.job_id, heartbeat_seconds))
     try:
-        async with asyncio.timeout(handler_timeout_seconds):
-            await handler(job)
+        with span(f"job.{job.stage}", job_id=job.job_id):
+            async with asyncio.timeout(handler_timeout_seconds):
+                await handler(job)
     except Exception as error:
         message = mask(f"{type(error).__name__}: {error}")[:MAX_ERROR_CHARS]
         await queue.fail(engine, job.job_id, message)
@@ -125,6 +126,7 @@ async def main() -> None:
     engine = create_async_engine(
         DatabaseSettings().database_url.get_secret_value(), pool_pre_ping=True
     )
+    configure_telemetry()
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signal_number in (signal.SIGINT, signal.SIGTERM):

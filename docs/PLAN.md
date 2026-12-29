@@ -525,10 +525,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 8.1.1 | OpenTelemetry spans per stage with the request id, in the API and the worker | `feat(shared): trace every stage with opentelemetry` | local collector shows the spans | [ ] |
-| 8.1.2 | Metrics: QPS, p95 per stage, cache hits, tokens, cost, NOT_FOUND rate, verification failures | `feat(shared): emit service metrics` | dashboard query works | [ ] |
-| 8.1.3 | Langfuse traces with masked prompt, passages, scores and versions | `feat(llm_gateway): send masked llm traces to langfuse` | no raw PII in exported traces (test) | [ ] |
-| 8.1.4 | Backend choice ADR; dashboards: serving, quality, ingestion, cost | `docs(adr): choose the observability backend` | screenshots in evidence | [ ] |
+| 8.1.1 | OpenTelemetry spans per stage with the request id, in the API and the worker | `feat(shared): trace every stage with opentelemetry` | local collector shows the spans | [x] |
+| 8.1.2 | Metrics: QPS, p95 per stage, cache hits, tokens, cost, NOT_FOUND rate, verification failures | `feat(shared): emit service metrics` | dashboard query works | [x] as queries over the message log (ADR 0007) |
+| 8.1.3 | Langfuse traces with masked prompt, passages, scores and versions | `feat(llm_gateway): send masked llm traces to langfuse` | no raw PII in exported traces (test) | [x] not yet tried against a real project |
+| 8.1.4 | Backend choice ADR; dashboards: serving, quality, ingestion, cost | `docs(adr): choose the observability backend` | screenshots in evidence | [x] table output, no screenshots |
 
 ### PR 8.2 · Alerts, SLOs, runbooks · M
 - **Branch:** `p8/8.2-alerts`
@@ -630,7 +630,7 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 **Step A, feasibility check (owner, any time, no product code):** follow `docs/my-mail-feasibility.md`. It finds out whether IITJ allows an app to ask for Gmail access, and asks IT for approval: marking our app as "Trusted" (the smaller favour) or owning an "Internal" app. If IITJ blocks it, the phase waits.
 
-**Who can use it:** pilot with at most 100 listed testers who reconnect every 7 days (Google's Testing mode). Opening it to everyone is a separate decision and needs an app that IT trusts or owns (ADR 0007 decides which, after IT answers), or Google's verification plus a yearly security assessment.
+**Who can use it:** pilot with at most 100 listed testers who reconnect every 7 days (Google's Testing mode). Opening it to everyone is a separate decision and needs an app that IT trusts or owns (the mail ADR decides which, after IT answers), or Google's verification plus a yearly security assessment.
 
 ### PR 11.1 · Contracts for My Mail · S
 - **Branch:** `p11/11.1-mail-contracts`, `contract-change`. **Depends on:** step A, 6.1, 6.3, 8.3 (user deletion and the privacy notice exist before any student data is stored).

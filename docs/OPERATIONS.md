@@ -7,10 +7,11 @@ Is it up, is it fast, is it right, is it fresh, and what does it cost.
 
 ## 1. Signals
 ### 1.1 Traces (OpenTelemetry)
-- One trace per question, one span per stage, request id from the gateway (p64):
-  `gateway`, `guard.input`, `cache.exact`, `cache.semantic`, `understand`, `embed`, `search`, `rerank`, `prompt`, `llm.ttft`, `llm.stream`, `verify`, `save`.
-- Worker: one trace per job: `crawl`, `parse`, `clean`, `chunk`, `context`, `index`.
-- Span attributes: index version, prompt version, model, tokens, cache result, degradation level. Never raw question text (masked text only).
+- One trace per question, one span per stage, with the request id (p64):
+  `question` (the whole), `guard.input`, `understand`, `cache`, `retrieve` with `search`, `embed` and `rerank` under it, `prompt`, `llm`, `verify`, `save`.
+- To see them locally: run any OpenTelemetry collector and set `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`.
+- Worker: one trace per job: `job.crawl`, `job.parse`, `job.clean`, `job.chunk`, `job.index`.
+- Attributes: request id, intent, status, cache result, degradation level on `question`; the model on model stages; the kind of error on a failed one. Never the question's words. Prompt, reply, tokens and cost are in the Langfuse trace, masked.
 
 ### 1.2 Metrics
 | Metric | Meaning |
@@ -33,6 +34,7 @@ Is it up, is it fast, is it right, is it fresh, and what does it cost.
 - Per answer: prompt name and version, model, masked prompt, passages with rerank scores, answer, verifier result, tokens, cost. Click from a trace id to see why an answer said what it said (NFR11).
 
 ## 2. Dashboards (PR 8.1)
+`make metrics days=7` prints the numbers as tables from the message log (ADR 0007): traffic and the busiest minute, the status mix, p50 and p95 of each stage, cache hits, tokens and cost by model, and answers by degradation level. `make spend` adds the forecast. The panels below are what a charting backend would show.
 | Dashboard | Panels |
 |---|---|
 | Serving | QPS, TTFT p95, answer p95, error rate, stage latency stack, degradation level |
