@@ -16,7 +16,7 @@ from app.corpus.public import get_parsed_version, get_previews
 from app.llm_gateway.public import embed
 from app.retrieval.public import search_dense, search_sparse
 from app.shared.public import today
-from evals.dataset import GOLDEN_DIR, load_cases, save_cases
+from evals.dataset import GOLDEN_DIR, check_cases, load_cases, save_cases
 from evals.label import ask_case, ask_picks, ask_quote, interleave, review
 from evals.schema import GoldenCase, GoldSpan
 
@@ -58,7 +58,7 @@ async def check_drafts(engine: AsyncEngine, category: str | None) -> None:
 
 
 # The passages that might answer the question, numbered for picking.
-async def show_passages(engine: AsyncEngine, question: str) -> list[tuple[str, str]]:
+async def show_passages(engine: AsyncEngine, question: str) -> list[tuple[str, str, str]]:
     settings = Settings()
     (vector,) = await embed([question])
     by_words = await search_sparse(engine, question, TOP)
@@ -70,25 +70,38 @@ async def show_passages(engine: AsyncEngine, question: str) -> list[tuple[str, s
     for number, (chunk_id, version_id) in enumerate(picked, start=1):
         _, title, passage = previews[chunk_id]
         print(f"\n{number}. {title}\n{passage}")
-        found.append((version_id, passage))
+        found.append((str(chunk_id), version_id, passage))
     return found
+
+
+# Ask for the rest of a case and save it, unless the set would then be wrong.
+def keep_case(question: str, spans: list[GoldSpan], ask, source: str = "synthetic") -> None:
+    cases, problems = load_cases(GOLDEN_DIR)
+    if problems:
+        sys.exit("\n".join(problems))
+    case = ask_case(question, spans, cases, ask, today())
+    case = case.model_copy(update={"source": source})
+    problems = check_cases([*cases, case])
+    if problems:
+        print("\n".join(["not saved:", *problems]))
+        return
+    same = [c for c in cases if c.category == case.category]
+    save_cases(GOLDEN_DIR, case.category, [*same, case])
+    print(f"saved {case.case_id}")
 
 
 # A new case from the passages picked for a question; the person doing this has checked it.
 async def add_case(engine: AsyncEngine, question: str) -> None:
     # A line that cannot be read would be lost on saving, so nothing is added until it is fixed.
-    cases, problems = load_cases(GOLDEN_DIR)
+    _, problems = load_cases(GOLDEN_DIR)
     if problems:
         sys.exit("\n".join(problems))
     found = await show_passages(engine, question)
     spans = []
     for number in ask_picks(len(found), input):
-        version_id, passage = found[number - 1]
+        _, version_id, passage = found[number - 1]
         spans.append(GoldSpan(version_id=version_id, quote=ask_quote(passage, input)))
-    case = ask_case(question, spans, cases, input, today())
-    same = [c for c in cases if c.category == case.category]
-    save_cases(GOLDEN_DIR, case.category, [*same, case])
-    print(f"saved {case.case_id}")
+    keep_case(question, spans, input)
 
 
 async def main(question: str | None, category: str | None) -> None:
