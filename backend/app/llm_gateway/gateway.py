@@ -9,6 +9,7 @@ from app.config import Settings
 from app.llm_gateway.models import ChatMessage, Completion, Tier, Usage
 from app.llm_gateway.openai_compat import OpenAICompatProvider
 from app.llm_gateway.providers import DownProvider, FakeProvider, Provider
+from app.llm_gateway.rerankers import VENDORS, HostedReranker
 from app.shared.public import AppError, mask
 
 logger = logging.getLogger("askiitj.llm")
@@ -226,19 +227,36 @@ async def embed(texts: list[str]) -> list[list[float]]:
     return vectors
 
 
-# Score passages for a query (masked first). Real rerank providers arrive in PR 4.2.
+# The reranking service has its own address and key, like the embedding one.
+@lru_cache
+def get_rerank_provider(name: str):
+    if name not in VENDORS:
+        return get_provider(name)
+    settings = get_settings()
+    key = settings.rerank_api_key.get_secret_value()
+    if not settings.rerank_base_url or not key:
+        raise ValueError(f"RERANK_PROVIDER={name} needs RERANK_BASE_URL and RERANK_API_KEY.")
+    return HostedReranker(name, settings.rerank_base_url, key, settings.rerank_model)
+
+
+# Score passages for a query (masked first). Raises UPSTREAM_UNAVAILABLE; the caller then keeps
+# the order it has.
 async def rerank(query: str, passages: list[str]) -> list[float]:
     settings = get_settings()
-    provider = get_provider(settings.rerank_provider)
+    provider = get_rerank_provider(settings.rerank_provider)
     started = time.monotonic()
-    scores = await provider.rerank(mask(query), [mask(passage) for passage in passages])
-    log_call(
-        kind="rerank",
-        prompt=("rerank", "-"),
-        provider=provider.name,
-        model=settings.rerank_model,
-        usage=Usage(),
-        ms=elapsed_ms(started),
-        outcome="ok",
-    )
-    return scores
+    outcome = "fallback"
+    try:
+        scores = await provider.rerank(mask(query), [mask(passage) for passage in passages])
+        outcome = "ok"
+        return scores
+    finally:
+        log_call(
+            kind="rerank",
+            prompt=("rerank", "-"),
+            provider=provider.name,
+            model=settings.rerank_model,
+            usage=Usage(),
+            ms=elapsed_ms(started),
+            outcome=outcome,
+        )

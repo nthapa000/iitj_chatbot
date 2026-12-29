@@ -444,7 +444,7 @@ The full list and how to run them is in `docs/EVALS.md` §6 and `backend/evals/g
 All variables are in `.env.example` with safe dev values. Groups:
 - App: `APP_ENV`, `CORS_ORIGINS`, `VITE_API_URL`, `DEGRADE_LEVEL`.
 - Stores: `DATABASE_URL`, `POSTGRES_*`, `REDIS_URL`, `BLOB_READ_WRITE_TOKEN`, `BLOB_LOCAL_DIR`.
-- Models: `LLM_*` (provider, base URL, key, model, small model, fallback, prices, timeout, budgets), `EMBED_*`, `RERANK_*`, `EVAL_JUDGE_*`. Providers: `fake` (tests), `down` (fallback tests), `openai_compat` (OpenAI, Groq, Vercel AI Gateway), plus vendor-specific embed and rerank adapters added in PR 4.2.
+- Models: `LLM_*` (provider, base URL, key, model, small model, fallback, prices, timeout, budgets), `EMBED_*`, `RERANK_*`, `EVAL_JUDGE_*`. Providers: `fake` (tests), `down` (fallback tests), `openai_compat` (OpenAI, Groq, Vercel AI Gateway), plus the rerank adapters `cloudflare` and `jina` (D-083); their reply shapes are confirmed at the first real call.
 - Retrieval: `RETRIEVAL_TOP_K`, `RERANK_TOP_N`, `RERANK_MIN_SCORE`, `RERANK_MAX_PER_DOC`, `SEMCACHE_THRESHOLD`.
 - Identity: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `USER_RATE_*`, `GUEST_RATE_PER_MIN`, `LLM_USER_DAILY_TOKENS`.
 - Parsing: `MINERU_API_TOKEN` (hosted MinerU API, token valid 90 days; empty means the API is off), `MINERU_DAILY_PAGES` (daily page budget).
