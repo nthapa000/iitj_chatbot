@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.corpus.public import resolve_rules
+from app.corpus.public import RuleSet, resolve_rules
 from app.llm_gateway.public import embed
 from app.retrieval.filters import Cohort, student_filter
 from app.retrieval.fusion import boost, rrf
@@ -27,22 +27,31 @@ class Found:
     hits: list[Hit]
     dense: list[Hit]
     sparse: list[Hit]
+    # What the student follows, so an answer can name a rule without a document and mark the ones
+    # not yet in force; None when the programme or joining month is unknown.
+    rules: RuleSet | None
     degraded: bool = False  # meaning search could not run, so these are keyword results only
 
 
-# The documents of the regulation and amendments a student follows, or None when we cannot tell.
-# This is part of the search so that no caller can leave it out.
-async def rule_versions(engine: AsyncEngine, cohort: Cohort | None) -> list[str] | None:
+# The rules a student follows, or None when we cannot tell. This is part of the search so that no
+# caller can leave it out.
+async def rules_for(engine: AsyncEngine, cohort: Cohort | None) -> RuleSet | None:
     if cohort is None or not cohort.program or not cohort.joined:
         return None
-    rules = await resolve_rules(engine, cohort.program, cohort.joined, today())
+    return await resolve_rules(engine, cohort.program, cohort.joined, today())
+
+
+# The documents of those rules: the only regulations and amendments that may answer.
+def rule_versions(rules: RuleSet | None) -> list[str] | None:
+    if rules is None:
+        return None
     followed = [rules.base, *rules.amendments, *rules.upcoming]
     return [rule.version_id for rule in followed if rule and rule.version_id]
 
 
 # What may answer this student, as the condition the two plain searches take.
 async def student_where(engine: AsyncEngine, cohort: Cohort | None) -> tuple[str, dict]:
-    return student_filter(cohort, await rule_versions(engine, cohort))
+    return student_filter(cohort, rule_versions(await rules_for(engine, cohort)))
 
 
 # Meaning search, or None when the embedding service cannot answer.
@@ -75,9 +84,11 @@ async def search(
     embed_model: str,
     limit: int = TOP_FUSED,
 ) -> Found:
-    where = await student_where(engine, cohort)
+    rules = await rules_for(engine, cohort)
+    where = student_filter(cohort, rule_versions(rules))
     dense, sparse = await asyncio.gather(
         by_meaning(engine, question, embed_model, where),
         search_sparse(engine, question, TOP_EACH, where),
     )
-    return Found(fuse(dense or [], sparse, limit), dense or [], sparse, degraded=dense is None)
+    hits = fuse(dense or [], sparse, limit)
+    return Found(hits, dense or [], sparse, rules, degraded=dense is None)

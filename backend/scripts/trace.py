@@ -12,7 +12,7 @@ from typing import get_args
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import Settings
-from app.corpus.public import Mode, Program, get_previews
+from app.corpus.public import Mode, Program, RuleSet, get_previews
 from app.retrieval.public import Cohort, Hit, live_build, search
 
 SHOWN = 10
@@ -31,6 +31,20 @@ def parse_cohort(typed: str) -> Cohort | None:
     if joined and not (len(joined) == 6 and joined.isdigit()):
         raise ValueError(f"joined is the joining month as YYYYMM, not {joined}")
     return Cohort(program, mode, int(joined) if joined else None)
+
+
+# Which rules this student follows, and which of them the index cannot quote.
+def show_rules(rules: RuleSet | None) -> None:
+    if rules is None:
+        print("rules: not looked up (programme or joining month unknown)")
+        return
+    for rule in [rules.base, *rules.amendments, *rules.upcoming]:
+        if rule:
+            later = f", from {rule.effective_from}" if rule in rules.upcoming else ""
+            missing = "" if rule.version_id else ", NOT in the index"
+            print(f"rules: {rule.rule_id}{later}{missing}")
+    if rules.base is None:
+        print("rules: no regulation for this programme")
 
 
 # One ranked list with the document and the start of each passage.
@@ -54,6 +68,7 @@ async def main(question: str, cohort: Cohort | None) -> None:
         print(f"question: {question}\nstudent: {cohort or 'unknown'}")
         print(f"index: {await live_build(engine)}, embeddings: {settings.embed_provider}")
         print(f"searched in {took:.0f} ms" + (", keywords only" if found.degraded else ""))
+        show_rules(found.rules)
         await show(engine, "by meaning", found.dense)
         await show(engine, "by keywords", found.sparse)
         await show(engine, "joined", found.hits)

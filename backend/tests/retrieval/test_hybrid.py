@@ -107,3 +107,16 @@ async def test_keywords_still_answer_when_embedding_is_down(engine, add, monkeyp
 
     assert [hit.chunk_id for hit in found.hits] == [wanted]
     assert found.degraded and found.dense == []
+
+
+# The answer must be able to name a rule that has no document, or one that is not yet in force.
+async def test_the_result_says_which_rules_the_student_follows(engine, add, follows) -> None:
+    follows("reg-2022", "circular")
+    await add("handbook", "attendance rule of hostels")
+
+    known = await search(engine, "attendance rule", MTECH_2025, "fake-embed")
+    unknown = await search(engine, "attendance rule", Cohort("MTech"), "fake-embed")
+
+    assert known.rules.base.version_id == "reg-2022"
+    assert [rule.version_id for rule in known.rules.amendments] == ["circular"]
+    assert unknown.rules is None
