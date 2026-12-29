@@ -6,6 +6,7 @@ from sqlalchemy import text
 from app.corpus.public import (
     FetchedFile,
     SourceEntry,
+    indexable_versions,
     pin_document,
     record_clean,
     record_fetch,
@@ -29,9 +30,10 @@ async def add(engine):
     async with engine.begin() as connection:
         await connection.execute(text("truncate audit_log, retire_overrides"))
 
-    async def _add(name: str, said: str) -> str:
+    async def _add(name: str, said: str, stored: str = "") -> str:
         url = f"https://iitj.ac.in/{name}.pdf"
-        file = FetchedFile(url, name, "notice", name.ljust(64, "0"), f"raw/{name}", *[None] * 3)
+        sha = (stored or name).ljust(64, "0")
+        file = FetchedFile(url, name, "notice", sha, f"raw/{name}", *[None] * 3)
         version_id = (await record_fetch(engine, SOURCE, file)).version_id
         await record_clean(engine, version_id, text_sha256=said, skip_reason=None)
         return version_id
@@ -90,3 +92,33 @@ async def test_a_pin_is_recorded_and_changes_no_version(engine, add):
 
     assert await rows(engine, "select action from retire_overrides") == [("pin",)]
     assert await rows(engine, "select status from document_versions") == [("current",)]
+
+
+# The next crawl gets the same words in other bytes, or another address carries them.
+async def test_a_retired_text_does_not_come_back_with_a_later_crawl(engine, add):
+    wrong = await add("a", "same")
+    await retire_document(engine, await doc_of(engine, wrong), "admin", "wrong amounts")
+
+    await add("a", "same", stored="new bytes")
+    await add("b", "same")
+
+    assert await indexable_versions(engine) == set()
+
+
+async def test_a_corrected_text_of_a_retired_page_is_indexed_again(engine, add):
+    wrong = await add("a", "same")
+    await retire_document(engine, await doc_of(engine, wrong), "admin", "wrong amounts")
+
+    corrected = await add("a", "right", stored="new bytes")
+
+    assert await indexable_versions(engine) == {corrected}
+
+
+# The Hindi page says the same thing, so it must not stand in for the retired English one.
+async def test_retiring_an_english_page_does_not_bring_in_its_hindi_copy(engine, add):
+    english = await add("en/fees", "english")
+    await add("hi/fees", "hindi")
+
+    await retire_document(engine, await doc_of(engine, english), "admin", "wrong amounts")
+
+    assert await indexable_versions(engine) == set()
