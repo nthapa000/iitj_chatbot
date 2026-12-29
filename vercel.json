@@ -11,6 +11,7 @@
   },
   "rewrites": [
     { "source": "/v1/(.*)", "destination": { "service": "api" } },
+    { "source": "/auth/(.*)", "destination": { "service": "api" } },
     { "source": "/healthz", "destination": { "service": "api" } },
     { "source": "/readyz", "destination": { "service": "api" } },
     { "source": "/internal/(.*)", "destination": { "service": "api" } },
