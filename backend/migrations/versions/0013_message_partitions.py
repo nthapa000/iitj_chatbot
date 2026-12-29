@@ -23,14 +23,26 @@ def months() -> list[tuple[str, str, str]]:
     return found
 
 
-# Made ahead, while the default partition holds no row of these months. Rows outside them still go
-# to the default one, so nothing is lost when they run out (D-093).
+# A month cannot be made while the default partition holds rows of it, and this may run after
+# January 2027 has begun: those rows are held aside and put back. Rows of other months stay in the
+# default partition, so nothing is lost when the months run out (D-093).
 def upgrade() -> None:
-    for name, start, end in months():
+    made = months()
+    first, last = made[0][1], made[-1][2]
+    op.execute("lock table messages in access exclusive mode")
+    op.execute("create temporary table held (like messages) on commit drop")
+    op.execute(
+        "with moved as (delete from messages_default "
+        f"where created_at >= '{first} 00:00+05:30' and created_at < '{last} 00:00+05:30' "
+        "returning *) insert into held select * from moved"
+    )
+    for name, start, end in made:
         op.execute(
             f"create table {name} partition of messages "
             f"for values from ('{start} 00:00+05:30') to ('{end} 00:00+05:30')"
         )
+    op.execute("insert into messages select * from held")
+    op.execute("drop table held")
 
 
 # The rows are moved back to the default partition before a month is dropped.
