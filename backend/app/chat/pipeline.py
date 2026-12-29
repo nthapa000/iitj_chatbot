@@ -83,6 +83,7 @@ class Prepared:
     given: str = ""  # what code knows about the student, which an answer may repeat
     signal: str | None = None  # why the input guard stopped the message
     degraded: bool = False  # the search ran without meaning search or without the rerank
+    user_id: str | None = None  # None for a guest
 
 
 # Messages that are never searched for.
@@ -273,6 +274,7 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
         {"prepare": prepared.prepare_ms, "answer": answer_ms},
         verified=reply.verified,
         draft=reply.draft,
+        user_id=prepared.user_id,
     )
 
 

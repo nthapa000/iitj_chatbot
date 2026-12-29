@@ -27,6 +27,9 @@ class Remembered:
     def __init__(self) -> None:
         self.stored: list[tuple] = []
         self.turns: list = []
+        self.exchanges: list = []
+        self.owners: dict[str, str] = {}
+        self.broken = False  # the log cannot be asked whose a conversation is
 
     async def load(self, conversation_id: str) -> Memory:
         return Memory(self.turns, "")
@@ -41,7 +44,12 @@ class Remembered:
         return []
 
     async def record_exchange(self, exchange) -> None:
-        return None
+        self.exchanges.append(exchange)
+
+    async def owner_of(self, engine, conversation_id: str) -> str | None:
+        if self.broken:
+            raise OSError("database unreachable")
+        return self.owners.get(conversation_id)
 
 
 # Read one streamed response and split it into (event name, parsed data) pairs.

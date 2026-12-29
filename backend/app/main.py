@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.chat.public import router as chat_router
 from app.config import Settings
+from app.identity.public import router as identity_router
 from app.shared.errors import register_error_handlers
 from app.shared.health import router as health_router
 from app.shared.logging import configure_logging
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
     app.include_router(health_router)
     app.include_router(chat_router)
+    app.include_router(identity_router)
     app.include_router(schedule_router)
 
     # Liveness: the process is up. Dependency checks are in /readyz (shared.health).

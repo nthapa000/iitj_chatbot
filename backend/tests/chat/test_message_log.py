@@ -1,6 +1,7 @@
 """Each exchange is logged with its versions, can be replayed, and outlives Redis (PR 5.2.5)."""
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from test_answers_end_to_end import engine, events_of, index_one_passage  # noqa
 
 from app.chat import log as message_log
 from app.chat import pipeline
+from app.chat.log import Exchange
 from app.chat.public import replay
 from app.llm_gateway import gateway
 from app.llm_gateway.providers import FakeProvider
@@ -167,3 +169,29 @@ async def test_a_distress_message_is_not_kept(engine) -> None:  # noqa: F811
     asked, answered = await rows(engine, "select * from messages order by role desc")
     assert asked["text_masked"] == asked["rewritten"] == "[not kept]"
     assert answered["intent"] == "distress" and "14416" in answered["text_masked"]
+
+
+# The owner is what stops one student from going on with another's conversation (PR 6.1).
+async def test_a_conversation_is_saved_with_its_owner(engine, remembered) -> None:  # noqa: F811
+    mine = Exchange("c_mine", "ans_mine", "q", "q", "a", "rules", "en", "answered", {})
+    mine = replace(mine, user_id="u_1")
+
+    await message_log.write(engine, mine)
+    await message_log.write(
+        engine, replace(mine, conversation_id="c_guest", answer_id="ans_guest", user_id=None)
+    )
+
+    assert await message_log.owner_of(engine, "c_mine") == "u_1"
+    assert await message_log.owner_of(engine, "c_guest") is None
+    assert await message_log.owner_of(engine, "c_never") is None
+
+
+# A chat begun before sign-in becomes the student's, and an owner is never replaced.
+async def test_signing_in_claims_the_conversation_once(engine, remembered) -> None:  # noqa: F811
+    guest = Exchange("c_chat", "ans_1", "q", "q", "a", "rules", "en", "answered", {})
+
+    await message_log.write(engine, guest)
+    await message_log.write(engine, replace(guest, answer_id="ans_2", user_id="u_1"))
+    await message_log.write(engine, replace(guest, answer_id="ans_3", user_id="u_2"))
+
+    assert await message_log.owner_of(engine, "c_chat") == "u_1"

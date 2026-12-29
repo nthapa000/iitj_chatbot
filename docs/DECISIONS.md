@@ -722,3 +722,17 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
   - An eval spends from its own daily counter (`llm:spend-eval:{date}`), capped by the same limit.
   - The paid check runs before any suite of `s=all`. The judge is trusted from 50 labels up.
   - Tests changed: the faked search also says whether it ran degraded, and a new test that expected an unjudged case to leave the judge metrics unmeasured now expects them to count against it.
+
+### D-092 · PR 6.1 · by the agent (sign-in, profile, rate limits)
+- **No email is stored.** A user is a sha256 of Google's account id. A hash of an institute address could be reversed by guessing roll numbers, so `email_hash` of the design is replaced by `google_sub_hash`.
+- **PyJWT only.** It signs our cookie and verifies Google's token; `google-auth` is not needed.
+- **The session lasts 30 minutes** and is not renewed by use; signing in again is one click. It is one signed cookie (HttpOnly, SameSite=Lax, Secure outside dev), so sign-out clears the browser and a copied cookie dies at its expiry.
+- **The redirect address is this site's own**, taken from the request; Google accepts only addresses registered on the client, so no new setting is needed.
+- **Guests are limited to 300 a day per address too.** The deck gives them only 5 a minute, which would let one address use the whole day's model budget. All students behind one campus address share the guest limits.
+- **The daily token limit is for signed-in students**, counted from the answer call (not the small rewrite call). Guests share addresses, so the limit would stop a whole hostel.
+- **Another student's conversation is 404.** If the log cannot say whose a conversation is, a new one is started; its memory is not used.
+- **The cohort may be changed** later, not only picked once: a wrong pick has to be fixable. What a request says overrides the profile field by field.
+- **The consent notice promises only what is built.** Deleting history (6.2), the 180-day retention job and a grievance contact are still to come.
+- **Changed in review:** the service worker leaves `/auth/` and `/v1/` to the server (without it no sign-in reached the API); the web app asks again in a new conversation when the old one is no longer this session's; a guest conversation becomes the student's who goes on with it.
+- **Left as they are (nits):** parallel requests can pass the token limit by at most the per-minute limit; dropping the cookie avoids the token limit but not the request limits; no clock leeway for Google's token; IPv6 addresses are counted one by one; a signed-in student is linked to their messages before saving consent (6.3 must show the notice first).
+- **Not checked against real Google** until the owner makes an OAuth client. Behind Vercel, two things are unproven until then: the host name used in the redirect address, and that `x-forwarded-for` holds the student's address and not a proxy's.

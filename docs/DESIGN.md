@@ -154,7 +154,7 @@ docs/
 | Module | Owns | Public API (`public.py`) | Deck |
 |---|---|---|---|
 | shared | `audit_log` | errors, `request_id`, `masking.mask()`, `clock.today()`, db and redis sessions, telemetry helpers | cross-cutting |
-| identity | `users`; Redis `rl:*` | `current_user()`, `require_role()`, `check_rate()` | C7 |
+| identity | `users`; Redis `rl:*` | routes (`/auth/*`, `/v1/me`), `current_user()`, `caller()`, `check_rate()`, `check_tokens()`, `add_tokens()`; `require_role()` comes with P10 | C7 |
 | chat | `conversations`, `messages`, `citations`, `feedback` | HTTP routes only | orchestrator |
 | understanding | none | `understand(history, message, cohort)` | C8 |
 | memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `keep_summary()` | C14 |
@@ -229,7 +229,8 @@ event: final    data: {"answer_id": "ans_...", "status": "answered", "verified":
 event: error    data: {"error": {"code": "UPSTREAM_UNAVAILABLE", "message": "...", "request_id": "..."}}
 ```
 - `conversation_id` is issued by the server (`c_` and 32 characters); any other value gets a new one.
-- `cohort` is what the student says about themselves until sign-in (6.1); the `cohort_patch` of a tapped clarify option is sent in it.
+- A signed-in student's cohort comes from the session cookie; `cohort` in the request overrides it field by field (a tapped clarify option sends its `cohort_patch` here; a guest has only this).
+- A `conversation_id` that belongs to another student is 404. A signed-in student over the daily tokens gets 429 `BUDGET_EXCEEDED`; 429 responses carry `Retry-After`.
 - The answer is complete before its first `token` is sent, so a withheld answer is never on screen (D-086).
 - `published` is null for an undated document.
 - `clarify`: `{"question": "...", "options": [{"label": "July 2022 or later", "cohort_patch": {...}}]}` when `status = clarify`.
@@ -270,7 +271,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 **Jobs (module `ingestion`):** `jobs`: `job_id` PK, `version_id` or `url`, `stage` (crawl, parse, clean, chunk, context, index), `status` (ready, running, done, failed, dead), `attempts`, `priority`, `run_after`, `error`, `created_at`, `updated_at`. Claimed with `FOR UPDATE SKIP LOCKED` (p35). Retry 3 times with backoff, then `dead` (shows in the source-health report). `ocr_requests`: `sha256` PK, `day` (when the file was last sent to the hosted OCR API), `pages` (counted for the daily budget), `batch_id` (null while it is being sent; a retry on the same day waits for this result instead of sending the file again).
 
 **Users and answers (modules `identity`, `chat`):**
-- `users`: `user_id` PK, `email_hash`, `role` (student, admin), `program`, `mode`, `joined`, `cohort_source` (self, erp), `consent_at`, `created_at`.
+- `users`: `user_id` PK, `google_sub_hash` (sha256 of Google's id for the account; no email or name is stored, D-092), `role` (student, admin), `program`, `mode`, `joined`, `cohort_source` (self, erp), `consent_at`, `created_at`.
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `draft_masked` (the model's text of a withheld answer, for review; the review queue is the rows with status `could_not_verify` and a draft), `created_at`.
 - `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
@@ -289,7 +290,7 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 ### 9.3 Redis (Upstash)
 | Key | Value | TTL | Owner |
 |---|---|---|---|
-| `rl:{user or ip}:{window}` | counter | window | identity |
+| `rl:{who}:{seconds}:{window}` and `rl:{who}:tokens:{day}`, `who` being `u:<user id>` or `ip:<hash of the address>` | questions in the window; tokens used that day | window | identity |
 | `mem:{conversation_id}` (and `:summary`, `:count`) | last 4 turns (list), their summary, how many there were | 2 h | memory |
 | `cache:exact:{sha256(normalised question, cohort_key, index_version)}` | answer payload | 24 h | cache |
 | `cache:ret:{sha256(standalone, filters, index_version)}` | top 6 chunk ids and scores | 24 h | cache |
@@ -389,7 +390,7 @@ Use a model only in these places; plain code everywhere else.
 | Semantic cache | similarity >= 0.95 plus entity match | p60 | E9 calibrates |
 | Memory | last 4 turns, summary ~200 tokens every 4 turns, TTL 2 h | p61 | deck default |
 | Answer length | <= 120 words | p55 | deck default |
-| Rate limits | user 20/min and 300/day; guest 5/min per IP | p48 | deck default |
+| Rate limits | user 20/min and 300/day; guest 5/min and 300/day per IP; `LLM_USER_DAILY_TOKENS` a day for a signed-in student | p48; the guest day limit is D-092 | deck default |
 | Latency budget (p95) | gateway 20 ms, cache 15, rewrite 300, embed 20, search 30, rerank 120, prompt 5, LLM TTFT 600; total ~1.1 s | p20 | **re-set in PR 7.2** for API calls |
 | Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
 | Circuit breaker | open at 50% failures in 30 s, of at least 4 calls, or after 5 failures in a row; half-open after 30 s; one per chat role (main, fallback) and model | p77 | D-087 |

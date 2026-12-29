@@ -113,3 +113,32 @@ describe("streamChat with other streams", () => {
     });
   });
 });
+
+describe("streamChat when the conversation is gone", () => {
+  // What the API says for a conversation this session may not continue (signed out, expired).
+  const gone = () =>
+    new Response(
+      JSON.stringify({ error: { code: "NOT_FOUND", message: "No such one", request_id: "r3" } }),
+      { status: 404 },
+    );
+
+  it("asks again in a new conversation", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(gone())
+      .mockResolvedValueOnce(streamResponse([stubStream]));
+    vi.stubGlobal("fetch", fetchMock);
+    const events = await collect(streamChat({ message: "hello", conversationId: "c_old" }));
+    expect(events.at(-1)?.type).toBe("final");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ message: "hello" });
+  });
+
+  it("gives the error when there was no conversation to drop", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => gone());
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(collect(streamChat({ message: "hello" }))).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

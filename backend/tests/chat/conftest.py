@@ -4,7 +4,7 @@ import pytest
 from chat_fakes import PASSAGE, Remembered, read_events
 from fastapi.testclient import TestClient
 
-from app.chat import pipeline
+from app.chat import access, pipeline
 from app.corpus.public import Context
 from app.llm_gateway import gateway
 from app.llm_gateway.providers import FakeProvider
@@ -23,6 +23,7 @@ def remembered(monkeypatch) -> Remembered:
     # The message log has its own tests on a real database; here nothing is written.
     for name in ("load", "append", "keep_summary", "recent_turns", "record_exchange"):
         monkeypatch.setattr(pipeline, name, getattr(memory, name))
+    monkeypatch.setattr(access, "owner_of", memory.owner_of)
     return memory
 
 
