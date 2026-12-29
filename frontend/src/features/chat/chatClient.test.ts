@@ -142,3 +142,13 @@ describe("streamChat when the conversation is gone", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("streamChat with a batch", () => {
+  it("sends the tapped batch with the question", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse([stubStream]));
+    vi.stubGlobal("fetch", fetchMock);
+    await collect(streamChat({ message: "fee?", cohort: { program: "MTech" } }));
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({ message: "fee?", cohort: { program: "MTech" } });
+  });
+});

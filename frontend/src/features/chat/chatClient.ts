@@ -1,3 +1,5 @@
+import { API_URL, ApiError, errorFromResponse } from "../api/http";
+import type { Cohort } from "../account/cohort";
 import {
   errorEvent,
   finalEvent,
@@ -10,14 +12,14 @@ import {
 } from "./events";
 import { createSseParser, type SseMessage } from "./sse";
 
-// Base address of the API; empty in development because Vite proxies /v1 to it.
-const API_URL: string = import.meta.env.VITE_API_URL ?? "";
+export { ApiError as ChatApiError };
 
-// What the UI sends: the question, an optional conversation and language, an optional abort signal.
+// What the UI sends: the question, an optional conversation, language and batch, an abort signal.
 export interface ChatRequest {
   message: string;
   conversationId?: string;
   lang?: "en" | "hi" | "hi-Latn";
+  cohort?: Cohort;
   signal?: AbortSignal;
 }
 
@@ -28,28 +30,6 @@ export type ChatEvent =
   | { type: "token"; data: { text: string } }
   | { type: "final"; data: FinalEvent };
 
-// A failed chat call, from the error envelope or an error event, ready to show to the student.
-export class ChatApiError extends Error {
-  code: string;
-  requestId: string | null;
-
-  constructor(code: string, message: string, requestId: string | null) {
-    super(message);
-    this.name = "ChatApiError";
-    this.code = code;
-    this.requestId = requestId;
-  }
-}
-
-// Read the standard error envelope of a failed response; fall back to a generic error.
-async function errorFromResponse(response: Response): Promise<ChatApiError> {
-  const parsed = errorEvent.safeParse(await response.json().catch(() => null));
-  if (!parsed.success)
-    return new ChatApiError("UNKNOWN", `Request failed (${response.status})`, null);
-  const { code, message, request_id } = parsed.data.error;
-  return new ChatApiError(code, message, request_id);
-}
-
 // Check one SSE message against the contract; null for an event name we do not know (ignored).
 function toChatEvent(message: SseMessage): ChatEvent | null {
   const json: unknown = JSON.parse(message.data);
@@ -59,7 +39,7 @@ function toChatEvent(message: SseMessage): ChatEvent | null {
   if (message.event === "final") return { type: "final", data: finalEvent.parse(json) };
   if (message.event !== "error") return null;
   const { code, message: text, request_id } = errorEvent.parse(json).error;
-  throw new ChatApiError(code, text, request_id);
+  throw new ApiError(code, text, request_id);
 }
 
 // Wrap any parse failure so the UI handles one error type.
@@ -67,8 +47,8 @@ function parseMessage(message: SseMessage): ChatEvent | null {
   try {
     return toChatEvent(message);
   } catch (error) {
-    if (error instanceof ChatApiError) throw error;
-    throw new ChatApiError("BAD_STREAM", "The answer stream was not understood.", null);
+    if (error instanceof ApiError) throw error;
+    throw new ApiError("BAD_STREAM", "The answer stream was not understood.", null);
   }
 }
 
@@ -79,6 +59,7 @@ async function post(request: ChatRequest): Promise<Response> {
     message: request.message,
     conversation_id: request.conversationId,
     lang: request.lang,
+    cohort: request.cohort,
   };
   const response = await fetch(`${API_URL}/v1/chat`, {
     method: "POST",
@@ -107,5 +88,5 @@ export async function* streamChat(request: ChatRequest): AsyncGenerator<ChatEven
     }
   }
   // A stream that closes without `final` or `error` is broken; fail so the chat does not hang.
-  if (!sawFinal) throw new ChatApiError("BAD_STREAM", "The answer stream ended early.", null);
+  if (!sawFinal) throw new ApiError("BAD_STREAM", "The answer stream ended early.", null);
 }
