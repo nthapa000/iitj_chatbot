@@ -175,7 +175,7 @@ Check the current Vercel docs when you reach PR 1.4 and PR 2.6; record what you 
 | App | `APP_ENV`, `CORS_ORIGINS`, `VITE_API_URL`, `DEGRADE_LEVEL` | yes | yes | yes |
 | Stores | `DATABASE_URL`, `REDIS_URL`, `BLOB_READ_WRITE_TOKEN` | local values | yes | yes |
 | Chat model | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_MODEL_SMALL`, `LLM_FALLBACK_*`, `LLM_PRICE_*`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_DAILY_BUDGET_USD`, `LLM_USER_DAILY_TOKENS` | fake | yes | yes |
-| Embed and rerank | `EMBED_*`, `RERANK_*`, `RETRIEVAL_TOP_K`, `SEMCACHE_THRESHOLD` | fake | yes | yes |
+| Embed and rerank | `EMBED_*` (hosted: `openai_compat` with Cloudflare `bge-m3`, `EMBED_DIM=1024`), `RERANK_*`, `RETRIEVAL_TOP_K`, `SEMCACHE_THRESHOLD` | fake | yes | yes |
 | Identity | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `USER_RATE_PER_MIN`, `USER_RATE_PER_DAY`, `GUEST_RATE_PER_MIN` | dev values | yes | yes |
 | Crawler | `CRAWLER_USER_AGENT`, `CRAWLER_CONTACT`, `CRAWLER_RATE_PER_SEC`, `CRAWLER_MAX_FILE_MB`, `SCHEDULE_SECRET` | yes | no | yes |
 | Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional | yes | yes |

@@ -263,6 +263,7 @@ Every requirement and component, and the PRs that build it.
 | 2.5.5 | Chunk stats report: token distribution, kinds, chunks per document | `feat(chunking): add chunk stats report` | outliers reviewed and logged | [x] |
 
 ### PR 2.6 · Embed, index and run the worker in production · L
+Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (the worker in production), which needs the owner's accounts and tokens.
 - **Branch:** `p2/2.6-index-worker`
 - **Goal:** a searchable index that updates itself on schedule, with a kill switch.
 - **Covers:** C6, FR5, FR12, NFR5. **Depends on:** 2.5, 1.2.
@@ -270,12 +271,12 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 2.6.1 | Embeddings in the gateway: fake (deterministic), hosted provider by config, batches of 64 | `feat(llm_gateway): add embeddings with batching` | fake is deterministic; respx tests | [ ] |
-| 2.6.2 | Sparse vectors: tokenizer for en, hi, Hinglish; term frequencies; IDF at query time | `feat(indexing): add bm25-style sparse vectors` | "M.Des." stays one token; Hindi tokens kept | [ ] |
-| 2.6.3 | Index tables: `index_versions`, `index_points` (halfvec with HNSW, sparsevec, filter fields) and `audit_log` (D-072, ADR 0005) | `feat(retrieval): keep the search index in postgres with pgvector` | migration up and down; columns match DESIGN §9.2 | [ ] |
-| 2.6.4 | Delta upserts and deletes; `index_version` on chunks; only chunks of `indexable_versions`, and a chunk job for every indexable version without chunks (D-071) | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [ ] |
-| 2.6.5 | Blue-green rebuild: build, check, swap alias `live`, keep the old one 7 days; `make reindex` | `feat(indexing): add blue-green rebuild with alias swap` | swap and swap back locally | [ ] |
-| 2.6.6 | Kill switch: `make retire doc=`, `make pin doc=`, audit row, gone from `live` in under 1 minute | `feat(corpus): add retire and pin commands` | retire, then search finds nothing from it | [ ] |
+| 2.6.1 | Embeddings in the gateway: fake (deterministic), hosted provider by config, batches of 64 | `feat(llm_gateway): add embeddings with batching` | fake is deterministic; respx tests | [x] |
+| 2.6.2 | Sparse vectors: tokenizer for en, hi, Hinglish; term frequencies; IDF at query time | `feat(indexing): add bm25-style sparse vectors` | "M.Des." stays one token; Hindi tokens kept | [x] |
+| 2.6.3 | Index tables: `index_versions`, `index_points` (halfvec with HNSW, sparsevec, filter fields) and `audit_log` (D-072, ADR 0005) | `feat(retrieval): keep the search index in postgres with pgvector` | migration up and down; columns match DESIGN §9.2 | [x] |
+| 2.6.4 | Delta upserts and deletes; `index_version` on chunks; only chunks of `indexable_versions`, and a chunk job for every indexable version without chunks (D-071) | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [x] |
+| 2.6.5 | Blue-green rebuild: build, check, swap alias `live`, keep the old one 7 days; `make reindex` | `feat(indexing): add blue-green rebuild with alias swap` | swap and swap back locally | [x] |
+| 2.6.6 | Kill switch: `make retire doc=`, `make pin doc=`, audit row, gone from `live` in under 1 minute | `feat(corpus): add retire and pin commands` | retire, then search finds nothing from it | [x] |
 | 2.6.7 | Worker image on the runtime ADR 0003 picks (Python; OCR runs on the college GPU or the MinerU API, so no OCR engine in the image unless the 2.3.4 ADR keeps one); `MINERU_API_TOKEN` added to Vercel by the owner; first full crawl; measured inventory | `build(ingestion): add worker image and production runtime` | DATASET §3 "Measured" column filled; ADR 0003 Accepted | [ ] |
 - **Done when:** P2 demo: production ingests on schedule, a changed notice is searchable within the hour, and `make trace` style search works from a CLI.
 

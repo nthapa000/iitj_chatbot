@@ -372,6 +372,9 @@ Use a model only in these places; plain code everywhere else.
 | Passages to the LLM | 6, max 2 per document | p53 | deck default |
 | Rerank min score | 0.3 | p53 (bge-reranker scale) | **calibrate in PR 4.2**: hosted rerankers use different score scales |
 | Authority and recency boost | small additive; never lets a newer notice hide a rule | p50 | set in PR 4.1 |
+| Keyword weights | BM25 with k1 1.2, b 0.75, average 165 words (fixed) | median chunk on 2026-12-29 | D-074: fixed, so a passage keeps its weights |
+| Embedding requests | 64 texts per request; 3 s for one question, 30 s for a batch; one retry | §13 timeouts | the batch limit of the provider is checked at the first real call |
+| Index housekeeping | an idle worker compares corpus and index at start and hourly; an old build is kept 7 days | our choice, D-073 | |
 | Metadata LLM confidence | >= 0.85 | p38 | deck default |
 | OCR quality to accept | >= 0.8, else fix-text queue | p27, p37 | deck default |
 | Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 300 s to send a file, 900 s to wait for a result; after a failure of the API itself (down, token, quota) it is left alone for 1,800 s | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
