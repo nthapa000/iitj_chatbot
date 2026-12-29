@@ -215,6 +215,13 @@ docs/
 | `/admin/v1/*` | office admin | sources, retire, pin, reviews, gaps, evals (FR11 to FR13) | P10 |
 JSON field names are `snake_case`, as in the deck.
 
+Shapes of the history endpoints (D-093):
+- `GET /v1/conversations?cursor=&limit=` (20, at most 50): `{items: [{conversation_id, title, created_at}], next_cursor}`, newest first; `title` is the first question.
+- `GET /v1/conversations/{id}`: `{conversation_id, messages: [{message_id, role, text, status, verified, created_at, citations: [{n, chunk_id, cited}]}]}`.
+- `POST /v1/feedback` and `DELETE /v1/conversations/{id}` answer 204.
+- `GET /v1/sources/{chunk_id}`: `{chunk_id, title, section, page, bbox, published, official_url, text, file_url}`; `file_url` is null (stored copies are never shown, §17). 404 for a retired document.
+- `GET /v1/suggestions?lang=en|hi|hi-Latn`: `{questions: [...]}`, at most 4.
+
 ### 8.2 SSE events of `POST /v1/chat`
 ```
 event: meta     data: {"request_id": "...", "conversation_id": "c_...", "cohort_used": {...}}
@@ -275,7 +282,8 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `draft_masked` (the model's text of a withheld answer, for review; the review queue is the rows with status `could_not_verify` and a draft), `created_at`.
 - `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
-- `feedback`: `feedback_id` PK, `message_id`, `rating`, `reason`, `comment`, `review_status`, `reviewer`, `fixed_chunk_id`, `created_at`.
+- `feedback`: `feedback_id` PK, `message_id` (one row per answer), `rating`, `reason` (wrong, outdated, incomplete, other), `comment` (masked), `review_status` (`open` for a thumbs down), `reviewer`, `fixed_chunk_id`, `created_at`.
+- Deleting a conversation removes its messages, citations and feedback at once and keeps the `conversations` row with `deleted_at`, so the id is never used again (D-093). `messages` has monthly partitions for 2027 and 2028; other rows go to the default partition.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 
 ### 9.2 Search index (pgvector in Neon, D-072, ADR 0005)
