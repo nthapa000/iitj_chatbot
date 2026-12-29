@@ -30,10 +30,12 @@ def fresh_gateway(monkeypatch):
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()
     gateway.get_embed_provider.cache_clear()
+    gateway.get_rerank_provider.cache_clear()
     yield
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()
     gateway.get_embed_provider.cache_clear()
+    gateway.get_rerank_provider.cache_clear()
 
 
 # Async psycopg cannot use the default Windows event loop, so async tests use the selector loop.

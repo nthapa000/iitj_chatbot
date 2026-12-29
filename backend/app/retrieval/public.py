@@ -21,6 +21,7 @@ from app.retrieval.points import (
     stored_vectors,
     write_points,
 )
+from app.retrieval.reranking import Ranked, Reranked, rerank
 from app.retrieval.search import Hit, search_dense, search_sparse
 
 __all__ = [
@@ -28,6 +29,8 @@ __all__ = [
     "Found",
     "Hit",
     "Point",
+    "Ranked",
+    "Reranked",
     "VersionFacts",
     "delete_versions",
     "drop_old_builds",
@@ -36,6 +39,7 @@ __all__ = [
     "live_build",
     "live_model",
     "point_hashes",
+    "rerank",
     "roll_back",
     "search",
     "search_dense",

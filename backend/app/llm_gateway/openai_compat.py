@@ -164,4 +164,5 @@ class OpenAICompatProvider:
         raise unavailable()
 
     async def rerank(self, query: str, passages: list[str]) -> list[float]:
-        raise ValueError("Rerank with openai_compat arrives in PR 4.2; use the fake provider.")
+        message = "openai_compat has no rerank API: set RERANK_PROVIDER to cloudflare or jina."
+        raise ValueError(message)
