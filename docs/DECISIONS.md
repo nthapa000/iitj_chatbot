@@ -656,3 +656,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **After the review:** "personal" needs a question about the student's own value and no sign of a rule or procedure, because a personal question is never searched. "regular" and "executive" count only next to a word such as programme or M.Tech. A joining year counts only after "joined", "batch" or similar, and a range such as 2022-2026 means the first year. The clarify answers are January and July of the last four years that have come; an earlier date is typed.
 - **The model is asked for four fields only.** The deck's `filters`, `cohort_override` and `keywords` were unused, and a wrong shape in one of them threw away a good rewrite.
 - **Test changes:** "mera result kab aayega" is now a rule question (it asks when), "can a BTech student take MTech courses" now records the programme BTech, and the clarify test expects the new options.
+
+### D-085 · PR 5.1.5 · by the agent (multi-turn golden drafts)
+- **20 follow-up cases are drafts**, written from the indexed documents; they count only after the owner checks them (`make label`).
+- **The retrieval suite skips cases with earlier turns.** It searches the typed question only, so a follow-up would always score low. The answer suite (PR 5.4) runs them through the rewrite.
