@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.config import Settings
 from app.corpus.public import Mode, Program, RuleSet, get_previews
-from app.retrieval.public import Cohort, Hit, live_build, search
+from app.retrieval.public import Cohort, Hit, Reranked, live_build, rerank, search
 
 SHOWN = 10
 SNIPPET_CHARS = 90
@@ -57,6 +57,18 @@ async def show(engine: AsyncEngine, name: str, hits: list[Hit]) -> None:
         print(f"  {rank:2}. {hit.score:7.4f}  {hit.doc_type:11} {title}\n      {snippet}")
 
 
+# What the answer would read: the reranker's choice, or nothing.
+def show_chosen(chosen: Reranked) -> None:
+    how = " (reranker unavailable: fused order)" if chosen.degraded else ""
+    print(f"\nfor the answer: {len(chosen.passages)} passages{how}")
+    if not chosen.passages:
+        print("  NOT_FOUND")
+    for rank, item in enumerate(chosen.passages, start=1):
+        score = "     -" if item.score is None else f"{item.score:6.3f}"
+        snippet = " ".join(item.text.split())[:SNIPPET_CHARS]
+        print(f"  {rank:2}. {score}  {item.hit.doc_type:11} {item.doc_id}\n      {snippet}")
+
+
 async def main(question: str, cohort: Cohort | None) -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     settings = Settings()
@@ -72,6 +84,7 @@ async def main(question: str, cohort: Cohort | None) -> None:
         await show(engine, "by meaning", found.dense)
         await show(engine, "by keywords", found.sparse)
         await show(engine, "joined", found.hits)
+        show_chosen(await rerank(engine, question, found.hits, settings))
     finally:
         await engine.dispose()
 
