@@ -49,12 +49,12 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
 3. Link locally: `vercel link` (creates `.vercel/`, which is git-ignored).
 4. Add databases from the Marketplace (dashboard, Storage tab, or `vercel integration`): **Neon** (Postgres) and **Upstash** (Redis). They add `DATABASE_URL`-style variables; map them to our names in §14 if they differ.
 5. Add **Vercel Blob** (Storage tab). It adds `BLOB_READ_WRITE_TOKEN`.
-6. Create a **Qdrant Cloud** cluster (free tier to start; check its RAM against DESIGN §3). Copy its URL and API key.
+6. Nothing to create for search: the index lives in the Neon database (ADR 0005).
 7. Create keys for one chat provider (Groq or OpenAI, or use Vercel AI Gateway), and later the embedding and rerank vendors chosen in PR 4.2.
 8. Add each secret per environment, typing the value when asked (it never appears in shell history or files):
    ```bash
-   vercel env add QDRANT_API_KEY production
-   vercel env add QDRANT_API_KEY preview
+   vercel env add EMBED_API_KEY production
+   vercel env add EMBED_API_KEY preview
    vercel env ls                      # names only; check nothing is missing
    ```
 9. For local runs with real providers, put keys in your own `.env` (never committed, never read by agents).

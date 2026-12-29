@@ -10,7 +10,7 @@ Trace **$ARGUMENTS** stage by stage and tell me where it went wrong. This is the
    - question: run `make trace q="..." cohort=...` (debug mode, nothing saved, cache bypassed)
 2. Show one compact table per stage:
    - **C8 understand:** standalone question, lang, intent, filters, needs_clarification, and whether the rewrite was skipped
-   - **C9 filters:** the exact Qdrant filter built from JWT cohort plus C8 filters
+   - **C9 filters:** the exact search filter built from JWT cohort plus C8 filters
    - **C9 search:** dense top 10 and sparse top 10 (id, title, version, status, score), then RRF top 10 with ranks
    - **C10 rerank:** top 6 with scores, the threshold, max-per-doc drops, and whether the NOT_FOUND path fired
    - **C11 prompt:** prompt version, token count per block (system, student, summary, passages, question), passages in order

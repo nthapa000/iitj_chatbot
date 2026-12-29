@@ -62,7 +62,7 @@ flowchart LR
   API --> IX[(Search index in Postgres)]
   API --> LLM[Hosted LLM, embed, rerank APIs]
   D --> PG
-  D --> QD
+  D --> IX
   D --> BL[(Vercel Blob)]
   D --> IITJ[iitj.ac.in allow-list]
   API --> OBS[OTel backend + Langfuse]

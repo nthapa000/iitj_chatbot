@@ -343,7 +343,7 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 | 4.2.1 | Rerank in the gateway: fake and 2 hosted adapters by config, timeout, fallback to RRF top 6 | `feat(llm_gateway): add rerank providers with fallback` | `down` provider returns RRF order | [ ] |
 | 4.2.2 | Rerank stage: top 6, max 2 per document, min score, NOT_FOUND signal, content-gap log | `feat(retrieval): rerank to six passages` | diversity cap and threshold tests | [ ] |
 | 4.2.3 | E3 threshold sweep: recall@6 vs refusal recall vs false refusals; pick per vendor | `test(evals): sweep rerank threshold` | curve table in evidence; decision logged | [ ] |
-| 4.2.4 | E4 bake-off: 2 to 3 embedders x 2 rerankers on dev, Hindi slice, latency, cost | `docs(adr): choose embedding and rerank providers` | ADR 0005 Accepted | [ ] |
+| 4.2.4 | E4 bake-off: 2 to 3 embedders x 2 rerankers on dev, Hindi slice, latency, cost | `docs(adr): choose embedding and rerank providers` | the ADR Accepted | [ ] |
 | 4.2.5 | E5 header ablation; switch the recall@10 gate on | `test(evals): record header ablation and enable recall gate` | `gates.yaml` recall gate active | [ ] |
 - **Done when:** P4 demo: recall@10 >= 0.90 on dev, or a logged decision with the gap and the plan to close it.
 
@@ -636,7 +636,7 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 11.1.1 | ADR 0007: live search instead of copying mail, token in a cookie, launch route, step A results | `docs(adr): choose live mailbox search without storing mail` | ADR Accepted | [ ] |
+| 11.1.1 | ADR: live search instead of copying mail, token in a cookie, launch route, step A results | `docs(adr): choose live mailbox search without storing mail` | ADR Accepted | [ ] |
 | 11.1.2 | DESIGN: scope, FR14, FR15, C17, endpoints, tables, flow, guarantee "a mail is never stored, cached or logged; only a short masked title, date, kind and mail id of a deadline is kept", AI row, parameters, caching, security, privacy, configuration. AGENTS: module map, a narrow exception to §3 rules 1 and 3, `mailbox` added to rule 13 | `docs(design): add the mailbox contracts` | every name used in 11.2 to 11.5 is defined | [ ] |
 | 11.1.3 | `cryptography` library; `MAIL_PROVIDER` (`off`, `fake`, `gmail`; `off` by default and the kill switch), `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `MAIL_COOKIE_KEY`; import-linter contract | `build(mailbox): add settings and import contract` | `make lint` | [ ] |
 

@@ -8,7 +8,7 @@ Run the eval for **$ARGUMENTS** (default: `retrieval`, `split=dev`, `mode=real` 
 1. **Guard rails before running:**
    - Never use the test split unless I wrote "test split" in this message (AGENTS.md §3d). If I did, log the run as a decision in `docs/DECISIONS.md`.
    - For `mode=real`, estimate the cost first: cases x (input tokens x input price + output tokens x output price), plus judge calls and rerank calls (EVALS.md §8). Show it and ask before running.
-   - Print the versions that will be evaluated: git sha, index version (Qdrant alias target), prompt versions, model names, embed and rerank providers.
+   - Print the versions that will be evaluated: git sha, index version (the live build in `index_versions`), prompt versions, model names, embed and rerank providers.
 2. Run `make eval s=<suite> split=<split>` and read `backend/evals/out/<run>/report.json` and `results.jsonl`.
 3. Compare with the newest baseline in `backend/evals/baselines/<suite>.json`. Show one table: metric, baseline, now, delta, gate (from `backend/evals/gates.yaml`), PASS/FAIL. Add the per-slice rows (category, language, cohort trap, adversarial) where the delta is larger than 2 points.
 4. **Explain the movement with real cases**, for the 2 or 3 biggest changes:

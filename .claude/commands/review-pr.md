@@ -15,7 +15,7 @@ Review pull request **#$ARGUMENTS** as a strict, independent reviewer who did no
    If this PR was reviewed before (earlier review comments exist), check first that those findings were fixed, then review only the commits added since.
 2. Check, in this order, and cite `file:line` for every finding:
    - **Scope** (only the modules and sub-tasks this PR names; frozen files only in a `contract-change` PR that also updates DESIGN.md)
-   - **Contracts** (DESIGN §8 endpoints, SSE events, error codes; §9 tables, Qdrant payload, Redis keys; §12 AI output schemas; §13 parameters)
+   - **Contracts** (DESIGN §8 endpoints, SSE events, error codes; §9 tables, search index columns, Redis keys; §12 AI output schemas; §13 parameters)
    - **RAG rules and guarantees** (AGENTS.md §3, DESIGN §11): citations built by code, number and date check never skipped, cohort filters and cohort in cache keys, version immutability, idempotent stages, PII masking before storage, model calls and telemetry
    - **AI steps** (AGENTS.md §3c): versioned prompt file, schema validation with one retry, tested fallback, fake providers in tests, passages fenced as data, cost and version logging
    - **Eval evidence** (AGENTS.md §3d): suite run on dev split, comparison pasted, gates pass or a decision explains the miss, no test-split tuning, baseline not changed silently

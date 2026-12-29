@@ -316,7 +316,7 @@ Redis is a performance layer, never the only copy (p69).
 
 **F3 feedback to golden set:** thumbs down or report, then the review script shows it with its trace, then the owner marks it correct or wrong and attaches the right source, then a verified golden case is added (PR 9.2).
 
-**F4 retire or pin (kill switch, FR12):** `make retire doc=<id> reason="..."`, then version status `retired`, points deleted from `live`, cached answers citing them purged, audit log row. Target: gone from answers in under 1 minute.
+**F4 retire or pin (kill switch, FR12):** `make retire doc=<id> reason="..."`, then version status `retired`, points deleted from every build, cached answers citing them purged, audit log row. A retired text does not come back with a later crawl or another address, and neither does the Hindi copy of a retired English page. Target: gone from answers in under 1 minute.
 
 **F5 blue-green re-index (p44):** build `idx_NEW` in the background, run the retrieval eval on it, swap alias `live` only if it is not worse than `idx_OLD`, keep `idx_OLD` 7 days for instant rollback.
 

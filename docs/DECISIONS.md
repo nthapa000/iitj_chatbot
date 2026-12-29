@@ -598,3 +598,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 
 ### D-076 · PR 2.6 · by the agent (two pull requests)
 - **Decision:** 2.6a is the index (2.6.1 to 2.6.6), 2.6b the worker in production (2.6.7). 2.6b waits for the owner's Blob store and tokens; the index does not.
+
+### D-077 · PR 2.6a · by the agent (fixes from the fresh-eyes review)
+- **Retired stays retired:** the choice of what to index leaves out every text a retired document had at the time, whatever bytes or address it comes back with, and the Hindi copy of a retired English page. Corrected text of the same page is indexed as before.
+- **Index follows the corpus:** the hourly check also queues versions that have chunks but no points in the live build. After a swap, as after a rollback, all marks are forgotten, so every version is compared again (stored vectors are copied).
+- **Outages:** the worker waits 60 seconds after a model service did not answer, and a job that died is queued again only after 6 hours.
+- **Fake vectors:** `make reindex` refuses to replace a real index when the model is the fake one, which is what a shell without the `EMBED_*` settings has.
+- **Tests changed:** after a swap the chunk marks are now empty, not moved to the new build.

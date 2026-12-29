@@ -13,4 +13,4 @@ An ADR records one architectural choice: the context, what we decided, what we r
 | 0003 | [Where the ingestion worker runs](0003-ingestion-worker-runtime.md) | Proposed | 2026-12-19 |
 | 0004 | [Layout OCR for PDFs: MinerU, and which tree wins](0004-layout-ocr-mineru.md) | Accepted | 2026-12-24 |
 | 0005 | [The search index lives in Postgres with pgvector](0005-pgvector-search-index.md) | Accepted | 2026-12-29 |
-Planned: 0006 embedding and rerank vendors (PR 4.2), 0007 observability backend (PR 8.1).
+Planned: embedding and rerank vendors (PR 4.2), observability backend (PR 8.1), live mail search (PR 11.1). Each takes the next free number when it is written.
