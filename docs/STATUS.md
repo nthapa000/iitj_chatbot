@@ -54,7 +54,8 @@
 - PR 0.1: accounts (0.1.3) is still open (0.1.4, the crawl permission, is closed by D-027); 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- The planned build is done except what waits for the owner: the steps in `docs/evidence/launch-readiness.md` (data on Neon, model keys, checking the golden set, sign-in, alerts, permission).
+- Not built yet: 2.6.7, the ingestion worker in production (needs the Blob store, the MinerU token and the runtime choice of ADR 0003).
+- Waiting for the owner: the steps in `docs/evidence/launch-readiness.md` (data on Neon, the worker's accounts, model keys, checking the golden set, sign-in, alerts, permission).
 - After that: real evals and a baseline (3.2.5, 5.4.5, 9.1.2), then PR 7.x experiments (E9). P10 is optional; P11 (My Mail) starts with its feasibility step A.
 
 ## Blockers and open questions
