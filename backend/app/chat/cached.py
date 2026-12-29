@@ -58,6 +58,10 @@ class Asked:
     scope: str  # everything but the question
     key: str
 
+    # An answer made while features were given up is kept apart, and served only at such a time.
+    def key_at(self, narrow: bool) -> str:
+        return f"{self.key}:narrow" if narrow else self.key
+
 
 @dataclass(frozen=True)
 class Hit:
@@ -136,8 +140,11 @@ async def similar(engine: AsyncEngine, asked: Asked) -> dict | None:
         return None
 
 
-async def recall(engine: AsyncEngine, asked: Asked) -> Hit | None:
+# A normal answer first; a narrower one only when `narrow` is what would be made now.
+async def recall(engine: AsyncEngine, asked: Asked, narrow: bool = False) -> Hit | None:
     kind, payload = "exact", await read(asked.key)
+    if payload is None and narrow:
+        payload = await read(asked.key_at(narrow))
     if payload is None:
         kind, payload = "semantic", await similar(engine, asked)
     if payload is None or not (passages := await passages_of(engine, payload["chunks"])):
@@ -147,12 +154,17 @@ async def recall(engine: AsyncEngine, asked: Asked) -> Hit | None:
 
 # Keep a checked answer under its key, and by its meaning when that cache is on.
 async def keep(
-    engine: AsyncEngine, asked: Asked, passages: list[Context], text: str, cited: list[int]
+    engine: AsyncEngine,
+    asked: Asked,
+    passages: list[Context],
+    text: str,
+    cited: list[int],
+    narrow: bool = False,
 ) -> None:
     chunks = [str(passage.chunk_id) for passage in passages]
     payload = {"chunks": chunks, "text": text, "cited": cited}
-    await write(asked.key, payload)
-    if not Settings().semcache_enabled:
+    await write(asked.key_at(narrow), payload)
+    if narrow or not Settings().semcache_enabled:
         return
     try:
         (vector,) = await embed([asked.question])
@@ -178,15 +190,17 @@ def search_key(question: str, cohort: Cohort, state: str) -> str:
 
 # `search`, but its passages are reused while the index and the rules stay as they are.
 async def passages_for(
-    engine: AsyncEngine, question: str, cohort: Cohort, search: Search
+    engine: AsyncEngine, question: str, cohort: Cohort, search: Search, narrow: bool = False
 ) -> tuple[list[Context], RuleSet | None, bool]:
     found = await state_of(engine, cohort)
     key = search_key(question, cohort, found[0]) if found else None
-    if key and (stored := await read(key)):
-        passages = await passages_of(engine, stored["chunks"])
-        if passages:
-            return passages, found[1], False
+    # A narrower search is kept under its own name, which a full one never reads.
+    names = [key, f"{key}:narrow"] if narrow else [key]
+    for name in names if key else []:
+        if stored := await read(name):
+            if passages := await passages_of(engine, stored["chunks"]):
+                return passages, found[1], False
     passages, rules, degraded = await search(question, cohort)
     if key and passages and not degraded:
-        await write(key, {"chunks": [str(passage.chunk_id) for passage in passages]})
+        await write(names[-1], {"chunks": [str(passage.chunk_id) for passage in passages]})
     return passages, rules, degraded

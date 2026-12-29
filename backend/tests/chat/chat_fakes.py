@@ -27,6 +27,7 @@ class Remembered:
 
     def __init__(self) -> None:
         self.stored: list[tuple] = []
+        self.summarised: list[bool] = []  # whether each exchange might renew the summary
         self.turns: list = []
         self.exchanges: list = []
         self.owners: dict[str, str] = {}
@@ -35,7 +36,10 @@ class Remembered:
     async def load(self, conversation_id: str) -> Memory:
         return Memory(self.turns, "")
 
-    async def append(self, conversation_id: str, question: str, answer: str) -> None:
+    async def append(
+        self, conversation_id: str, question: str, answer: str, may_summarise: bool = True
+    ) -> None:
+        self.summarised.append(may_summarise)
         self.stored.append((question, answer))
 
     async def keep_summary(self, conversation_id: str, summary: str) -> None:

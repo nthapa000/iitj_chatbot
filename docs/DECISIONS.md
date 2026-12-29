@@ -789,7 +789,8 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Finding: Postgres is the bottleneck** (`docs/evidence/load-test.md`). Nothing is tuned in this PR.
 - **Automatic levels come from two signals every instance shares:** the day's model spend and the main model's breaker (per instance). Latency and queue depth are not used: one serverless instance cannot see them.
 - **"Shorter answers" is one line added to the question's facts,** not a lower token limit, which would cut answers mid-sentence. It applies only at level 2 and above and has no eval yet (no real model).
-- **Answers made at level 2 or above are not cached,** nor are searches over fewer candidates.
+- **Answers and searches made at level 2 or above are cached apart** (`:narrow`) and served only at such a level: caching nothing would spend more on exactly the day that is saving.
+- **Level 1 skips the rewrite only where nothing depends on it** (a first English question, batch known). Skipping it for everyone would stop asking guests for their batch and search Hindi untranslated (found in review).
 - **An eval always runs at level 0.**
 - **Locust is in its own dependency group `load`,** so CI does not install it.
 - **The spend forecast is today's budget counter at this day's pace;** cost per answer comes from the message log and counts the answering call only.

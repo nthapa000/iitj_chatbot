@@ -86,10 +86,10 @@ Each runbook: symptom, check, fix, verify. Drill R1, R2, R3 and R6 in PR 8.2.
 | Level | What changes |
 |---|---|
 | 0 | normal: full pipeline |
-| 1 | skip query rewrite for first-turn questions |
+| 1 | no rewrite for a first English question from a known batch |
 | 2 | rerank 15 instead of 30; shorter answers |
 | 3 | fallback LLM asked first |
-| 4 | search-only: top sources, no generated text |
+| 4 | search-only: top sources, no generated text, no chat model call |
 - Forced: set the Redis key `ops:degrade_level` (delete it to go back). Else the higher of the `DEGRADE_LEVEL` env var and the automatic choice: 2 at 80% of the day's model budget, 3 while the main model's breaker is open, 4 when the budget is spent. p95 and queue depth are not signals: one serverless instance cannot see them (D-098). Cached answers are served at every level.
 - **Invariant:** every level still cites official sources. **Never** answer without retrieval or skip the number and date check.
 

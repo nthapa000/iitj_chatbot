@@ -422,8 +422,8 @@ Use a model only in these places; plain code everywhere else.
 
 ## 15. Resilience
 - Timeouts and breaker values in §13. Retries only on idempotent calls.
-- **Degradation ladder (p76, D-098):** 0 normal; 1 a first question is searched as typed (no rewrite); 2 also 15 candidates to rerank instead of 30, and the model is asked for under 60 words; 3 also the fallback model is asked before the main one; 4 search-only (top sources, no generated text, no chat model call). Cached answers are served at every level. **Never:** answer without retrieval, or skip the number and date check.
-- **Which level:** `ops:degrade_level` in Redis when set (0 to 4, so 0 also turns the automatic choice off). Else the higher of `DEGRADE_LEVEL` and what the shared signals say: 2 once 80% of the day's model budget is spent, 3 while the main answer model's breaker is open, 4 once the budget is spent. The level is logged with each answer; answers made at level 2 or above are not cached.
+- **Degradation ladder (p76, D-098):** 0 normal; 1 a first English question from a student whose batch is known is searched as typed (a guest is still asked for theirs, and other languages are still rewritten); 2 also 15 candidates to rerank instead of 30, and the model is asked for under 60 words; 3 also the fallback model is asked before the main one; 4 search-only (top sources, no generated text, and no chat model call: no rewrite, answer or memory summary). Cached answers are served at every level. **Never:** answer without retrieval, or skip the number and date check.
+- **Which level:** `ops:degrade_level` in Redis when set (0 to 4, so 0 also turns the automatic choice off). Else the higher of `DEGRADE_LEVEL` and what the shared signals say: 2 once 80% of the day's model budget is spent, 3 while the main answer model's breaker is open, 4 once the budget is spent. The level is logged with each answer. Answers and searches made at level 2 or above are cached apart and served only at level 2 or above.
 - Failure modes and runbooks: `docs/OPERATIONS.md` §6.
 
 ## 16. Security (p78)

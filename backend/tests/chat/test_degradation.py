@@ -7,9 +7,13 @@ from app.chat import degrade, pipeline
 from app.llm_gateway import budget, gateway
 from app.llm_gateway.breaker import FAILED_IN_A_ROW
 from app.llm_gateway.providers import FakeProvider
+from app.memory.public import Turn
 
 GOOD = "You need 75% attendance [1]."
-UNCLEAR = "attendance rule?"  # short and without a batch: it is rewritten at level 0
+UNCLEAR = "attendance rule?"  # short: it is rewritten at level 0
+MTECH = {"program": "MTech", "mode": "regular", "joined": 202507}
+STUDENTS = "What is the minimum attendance for students?"
+CLARIFY = '{"standalone": "attendance rule", "intent": "rule", "needs_clarification": true}'
 
 
 @pytest.fixture
@@ -30,7 +34,7 @@ def narrowed(monkeypatch) -> list[bool]:
 
     async def find(question, cohort, narrow=False):
         asked.append(narrow)
-        return [PASSAGE], None, narrow
+        return [PASSAGE], None, False
 
     monkeypatch.setattr(pipeline, "find_passages", find)
     return asked
@@ -50,7 +54,7 @@ def test_each_level_gives_up_its_own_feature(
     if calls == 1:
         model = replies(GOOD)
 
-    _, final, _ = ask(UNCLEAR)
+    _, final, _ = ask(UNCLEAR, cohort=MTECH)
 
     assert final["status"] == "answered", final
     assert len(model.calls) == calls and narrowed == [fewer]
@@ -65,7 +69,7 @@ def test_level_three_asks_the_spare_model_first(ask, replies, at, narrowed, monk
     monkeypatch.setenv("LLM_FALLBACK_PROVIDER", "spare")
     gateway.get_settings.cache_clear()
 
-    _, final, _ = ask(UNCLEAR)
+    _, final, _ = ask(UNCLEAR, cohort=MTECH)
 
     assert final["status"] == "answered" and narrowed == [True]
     assert main.calls == [] and len(spare.calls) == 1
@@ -92,15 +96,70 @@ def test_no_level_skips_the_check_of_numbers(ask, replies, at, narrowed, level: 
     assert final["status"] == "could_not_verify" and "80" not in text
 
 
-def test_an_answer_made_at_a_higher_level_is_not_kept(
-    ask, replies, at, index, narrowed, cache_redis
+# A shorter answer from fewer passages is kept for a day that is saving, never for a normal one.
+def test_an_answer_made_at_a_higher_level_is_served_only_at_such_a_level(
+    ask, replies, at, index, narrowed
 ) -> None:
+    model = replies(GOOD, GOOD)
+
     at(2)
-    replies(GOOD)
+    ask(STUDENTS, cohort=MTECH)
+    ask(STUDENTS, cohort=MTECH)
+    saved = len(model.calls)
+    at(0)
+    ask(STUDENTS, cohort=MTECH)
 
-    ask("What is the minimum attendance for students?")
+    assert (saved, len(model.calls), narrowed) == (1, 2, [True, False])
 
-    assert cache_redis.stored == {}
+
+def test_a_normal_answer_is_served_at_a_higher_level_too(ask, replies, at, index, narrowed) -> None:
+    model = replies(GOOD)
+
+    at(0)
+    ask(STUDENTS, cohort=MTECH)
+    at(2)
+    ask(STUDENTS, cohort=MTECH)
+
+    assert len(model.calls) == 1
+
+
+@pytest.mark.parametrize("level", [1, 2, 3])
+def test_no_level_stops_asking_a_guest_for_their_batch(
+    ask, replies, at, narrowed, level: int
+) -> None:
+    at(level)
+    replies(CLARIFY)
+
+    _, final, _ = ask(STUDENTS)
+
+    assert final["status"] == "clarify" and narrowed == []
+
+
+@pytest.mark.parametrize(
+    "message", ["attendance kitni chahiye exam ke liye", "उपस्थिति कितनी चाहिए"]
+)
+def test_no_level_below_four_searches_another_language_as_typed(
+    ask, replies, at, narrowed, message: str
+) -> None:
+    at(1)
+    model = replies('{"standalone": "minimum attendance", "intent": "rule"}', GOOD)
+
+    ask(message, cohort=MTECH)
+
+    assert len(model.calls) == 2
+
+
+def test_level_four_asks_no_model_for_a_follow_up_either(
+    ask, replies, at, narrowed, remembered
+) -> None:
+    at(4)
+    remembered.turns = [Turn("What is the fee?", "It is in the fee circular.")]
+    model = replies(GOOD)
+
+    _, final, _ = ask("and for that one?", conversation_id="c_" + "a" * 32)
+
+    assert model.calls == [] and final["status"] == "could_not_verify"
+    assert remembered.summarised == [False]
 
 
 async def test_the_level_follows_the_spend_and_the_main_model(monkeypatch) -> None:

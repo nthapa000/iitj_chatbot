@@ -94,6 +94,15 @@ async def test_only_the_last_four_exchanges_are_kept_for_two_hours(redis) -> Non
     assert set(redis.ttl.values()) == {7200}
 
 
+async def test_no_summary_is_written_when_no_model_may_be_asked(redis) -> None:
+    provider = summaries("never written")
+
+    for number in range(4):
+        await append("c_9", f"question {number}", "answer", may_summarise=False)
+
+    assert provider.calls == [] and len((await load("c_9")).turns) == 4
+
+
 async def test_every_fourth_exchange_updates_the_summary(redis) -> None:
     provider = summaries("first summary", "second summary")
     for number in range(1, 9):

@@ -71,7 +71,7 @@ async def find_passages(
         log.error("database unreachable", extra={"error_type": type(error).__name__})
         message = "The documents cannot be searched just now. Please try again in a moment."
         raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, message) from error
-    return contexts, found.rules, narrow or found.degraded or chosen.degraded
+    return contexts, found.rules, found.degraded or chosen.degraded
 
 
 # The id the client gave when it is one of ours, else a new one.
@@ -141,8 +141,11 @@ async def prepare(
         memory = await memory_of(conversation, conversation_id)
     level = await degrade.current_level() if kept else 0  # an eval measures the full service
     stages, clock = {}, time.monotonic()
-    read = level < degrade.SKIP_REWRITE
-    understood = await understand(message, memory.turns, memory.summary, cohort, read)
+    given_up = {
+        "quick": level >= degrade.SKIP_REWRITE,
+        "no_model": level >= degrade.SEARCH_ONLY,
+    }
+    understood = await understand(message, memory.turns, memory.summary, cohort, **given_up)
     stages["understand"] = elapsed_ms(clock)
     lang = reply_language(understood.lang, lang)
     summary = "" if understood.new_topic else memory.summary
@@ -155,7 +158,8 @@ async def prepare(
     asked, clock = None, time.monotonic()
     if kept:  # an eval asks afresh every time
         asked = await cached.question_for(get_engine(), message, memory, understood, lang)
-    hit = await cached.recall(get_engine(), asked) if asked else None
+    narrow = level >= degrade.NARROW
+    hit = await cached.recall(get_engine(), asked, narrow) if asked else None
     stages["cache"] = elapsed_ms(clock)
     if hit:
         return given_before(known, hit, elapsed_ms(started), so_far)
@@ -177,7 +181,7 @@ async def searched(
     find = partial(find_passages, narrow=True) if narrow else find_passages
     clock = time.monotonic()
     if kept:
-        found = await cached.passages_for(get_engine(), *search_of, find)
+        found = await cached.passages_for(get_engine(), *search_of, find, narrow)
     else:
         found = await find(*search_of)
     so_far["stages"]["retrieve"] = elapsed_ms(clock)
@@ -226,9 +230,10 @@ async def finish(prepared: Prepared) -> Reply:
 
 # Keep an answer for the next student of the same kind; never one from a weaker search.
 async def keep(prepared: Prepared, reply: Reply) -> None:
-    if not prepared.degraded and prepared.level < degrade.NARROW:
+    if not prepared.degraded:
         cited = [item.n for item in reply.citations]
-        await cached.keep(get_engine(), prepared.asked, prepared.passages, reply.text, cited)
+        answer = (prepared.asked, prepared.passages, reply.text, cited)
+        await cached.keep(get_engine(), *answer, narrow=prepared.level >= degrade.NARROW)
 
 
 # The exchange as the message log keeps it.
@@ -267,5 +272,7 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
 async def remember(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int) -> None:
     writes = [record_exchange(exchange_of(prepared, reply, answer_id, answer_ms))]
     if prepared.understood.intent not in NOT_REMEMBERED:
-        writes.append(append(prepared.conversation_id, prepared.question, reply.text))
+        exchange = (prepared.conversation_id, prepared.question, reply.text)
+        # A summary is written by a model, so none at the level that asks no model.
+        writes.append(append(*exchange, may_summarise=prepared.level < degrade.SEARCH_ONLY))
     await asyncio.shield(asyncio.gather(*writes))
