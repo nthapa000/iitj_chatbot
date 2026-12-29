@@ -162,3 +162,23 @@ def test_questions_in_a_layout_table_are_cut_between_questions():
     assert {chunk.kind for chunk in chunks} == {"faq"}
     for chunk in chunks:  # each answer of the test says "term." five times
         assert chunk.text.count("term.") == 5 * chunk.text.count("How is room")
+
+
+def test_every_piece_of_a_long_answer_starts_with_its_question():
+    blocks = [heading("FAQ")]
+    for number in range(4):
+        blocks += [
+            heading(f"How is case {number} handled?", 3),
+            para(WORDS * (40 if number else 5)),
+        ]
+    chunks = chunk_document(source(doc_type="faq"), tree(blocks, "html"))
+    long_pieces = [chunk for chunk in chunks if "case 0" not in chunk.text]
+    assert len(long_pieces) > 3
+    assert all(chunk.text.startswith("How is case") for chunk in long_pieces)
+    assert max(chunk.tokens for chunk in chunks) <= 500
+
+
+def test_the_heading_of_an_empty_section_is_in_the_text():
+    blocks = clauses() + [heading("9 Compulsory courses in the first semester")]
+    text = "\n".join(chunk.text for chunk in chunk_document(source(), tree(blocks)))
+    assert "6 Evaluation" in text and "9 Compulsory courses in the first semester" in text

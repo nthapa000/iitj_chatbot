@@ -9,6 +9,7 @@ import re
 from ingestion.chunking.split import estimate_tokens, split_units
 from ingestion.parser.tree import Block
 
+LETTER = re.compile(r"[^\W\d_]")
 MIN_MERGED_CHARS = 40  # a shorter equal neighbour is a real value, such as two equal fees
 MAX_CELL_CHARS = 300  # a longer cell is prose: the table is only there for the layout
 MAX_VALUE_CHARS = 150  # the longest cell of a row that can stand alone
@@ -22,7 +23,7 @@ FEE = re.compile(r"\bfees?\b|शुल्क", re.IGNORECASE)
 def _cells(row: list[str]) -> list[str]:
     cells = [" ".join(cell.split()) for cell in row]
     filled = [cell for cell in cells if cell]
-    if len(filled) > 1 and len(set(filled)) == 1:
+    if len(filled) > 1 and len(set(filled)) == 1 and LETTER.search(filled[0]):
         return filled[:1]
     kept = []
     for cell in filled:
@@ -43,7 +44,7 @@ def _rows(block: Block) -> list[list[str]]:
 # The course that a course card table describes, or "" for any other table.
 def card_title(block: Block) -> str:
     rows = _rows(block) if block.type == "table" else []
-    if not rows or rows[0][0].strip().lower() not in TITLE_LABELS:
+    if not rows or not rows[0] or rows[0][0].strip().lower() not in TITLE_LABELS:
         return ""
     cells = _cells(rows[0])
     return cells[1] if len(cells) > 1 else ""
@@ -65,22 +66,55 @@ def question_rows(block: Block) -> list[str]:
     return [line for line in lines if line]
 
 
-# One line per row, without rows that repeat the one before.
+# A row of a table of values: every column keeps its place, so an empty cell stays empty. A label
+# that spans the row, such as the name of a group of rows, is written once.
+def _line(cells: list[str]) -> str:
+    filled = [cell for cell in cells if cell]
+    if not filled:
+        return ""
+    start = cells.index(filled[0])
+    is_one_value = len(set(filled)) == 1 and LETTER.search(filled[0])
+    spans_the_row = len(filled) > 1 and cells[start:] == filled
+    if is_one_value and (spans_the_row or (len(filled) == 1 and start == 0)):
+        return filled[0]
+    kept = [
+        "" if index and cell == cells[index - 1] and len(cell) >= MIN_MERGED_CHARS else cell
+        for index, cell in enumerate(cells)
+    ]
+    return " | ".join(kept).rstrip(" |")
+
+
+# The lines of a table of values, without the columns that are empty everywhere.
+def _aligned(rows: list[list[str]]) -> list[str]:
+    cells = [[" ".join(cell.split()) for cell in row] for row in rows]
+    width = max(map(len, cells), default=0)
+    used = [at for at in range(width) if any(at < len(row) and row[at] for row in cells)]
+    return [_line([row[at] if at < len(row) else "" for at in used]) for row in cells]
+
+
+# One line per row, "" for an empty one. A box around running text is read without its gaps.
+def _row_lines(block: Block) -> list[str]:
+    rows = _rows(block)
+    if is_data_table(block):
+        return _aligned(rows)
+    return [" | ".join(_cells(row)) for row in rows]
+
+
+# The lines without empty ones and without rows that repeat the one before.
+def _unique(lines: list[str]) -> list[str]:
+    return [line for at, line in enumerate(lines) if line and (at == 0 or line != lines[at - 1])]
+
+
 def as_lines(block: Block) -> list[str]:
-    lines = []
-    for row in _rows(block):
-        line = " | ".join(_cells(row))
-        if line and (not lines or line != lines[-1]):
-            lines.append(line)
-    return lines
+    return _unique(_row_lines(block))
 
 
 # The whole table as one text, or as pieces of whole rows that each start with the header.
 def table_pieces(block: Block) -> list[str]:
-    lines = as_lines(block)
-    header, body = lines[: block.header_rows], lines[block.header_rows :]
+    lines = _row_lines(block)
+    header, body = _unique(lines[: block.header_rows]), _unique(lines[block.header_rows :])
     if not body:
-        header, body = [], lines
+        header, body = [], header
     room = estimate_tokens("\n".join(header))
     pieces = split_units(body, room) if body else []
     return ["\n".join([*header, *piece]) for piece in pieces]
@@ -99,7 +133,7 @@ def fee_rows(block: Block, about: str) -> list[str]:
     rows, group = [], ""
     for row in block.rows[block.header_rows :]:
         cells = _cells(row)
-        if len(cells) == 1:
+        if len(cells) == 1 and LETTER.search(cells[0]):
             group = f"{cells[0]}. "  # a full-width line names the rows under it
         elif len(row) == len(header) and len(max(cells, key=len, default="")) <= MAX_VALUE_CHARS:
             pairs = zip(header, (" ".join(cell.split()) for cell in row), strict=True)

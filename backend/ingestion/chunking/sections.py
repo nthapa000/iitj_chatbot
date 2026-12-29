@@ -22,9 +22,15 @@ DIVIDER = re.compile(
     r"^((?i:part|schedule|annexure|appendix|chapter)\b|अनुसूची|अध्याय|[A-Z]\.\s+(REGULATIONS|RULES))"
 )
 JOINING_WORDS = {"or", "and"}
-CONTENTS = re.compile(r"^(table of )?(contents|index)$|^विषय सूची$", re.IGNORECASE)
-# The people a letter is sent to; their numbered list looks like clauses.
-RECEIVERS = re.compile(r"^\W*(copy to|distribution|प्रतिलिपि|वितरण)\b", re.IGNORECASE)
+# An entry of a list of contents. Such a list has many, close together.
+CONTENTS_ENTRY = re.compile(r"\b\d{1,2}\.\d{1,2}\.?\s+(?=[A-Z(ऀ-ॿ])")
+MAX_ENTRY_CHARS = 80
+# The line above the people a letter is sent to; their numbered list looks like clauses.
+RECEIVERS = re.compile(
+    r"^\W*(copy( forwarded)?( for (kind )?information( and (necessary )?action)?)? to"
+    r"( the following)?|distribution|प्रतिलिपि|वितरण)\s*([:\-–—]|$)",
+    re.IGNORECASE,
+)
 FIRST_LINES = 3  # a letter may open with "Copy to" before it says anything
 
 
@@ -35,6 +41,7 @@ class Section:
     path: list[str]
     blocks: list[Block] = field(default_factory=list)
     course: int = 0  # which course card the section belongs to; 0 for none
+    headings: list[str] = field(default_factory=list)  # heading lines to write above the blocks
 
 
 # Depth of the dividers, then one more per part of the clause number.
@@ -87,43 +94,50 @@ def _is_contents(block: Block) -> bool:
     if block.type == "table":
         header = " ".join(block.rows[0]).lower() if block.rows else ""
         return "page" in header and len(CLAUSE_NUMBER.findall(str(block.rows))) >= 5
-    return len(CLAUSE_NUMBER.findall(block.text)) >= MIN_CONTENTS_NUMBERS
+    entries = len(CONTENTS_ENTRY.findall(block.text))
+    return entries >= MIN_CONTENTS_NUMBERS and len(block.text) / entries < MAX_ENTRY_CHARS
 
 
-# Drop the lists of contents and of receivers; the rest of the document stays.
-def _useful_blocks(blocks: list[Block]) -> list[Block]:
-    kept, contents_page, receivers_page = [], None, None
+# Drop the lists of contents and, in files, of receivers; the rest of the document stays.
+def _useful_blocks(blocks: list[Block], is_web: bool) -> list[Block]:
+    kept, receivers_page = [], None
     for index, block in enumerate(blocks):
         line = block.text.strip()
-        if block.type == "heading" and HEADING_NUMBER.match(line):
-            contents_page = None
-        if CONTENTS.match(line):
-            contents_page = block.page
-        if index >= FIRST_LINES and RECEIVERS.match(line):
+        first_line = line.split("\n")[0]
+        if not is_web and index >= FIRST_LINES and RECEIVERS.match(first_line):
             receivers_page = block.page
-        is_skipped = block.page in (contents_page, receivers_page) and not DIVIDER.match(line)
-        if not is_skipped and not _is_contents(block):
+        is_receiver = block.page == receivers_page and not DIVIDER.match(line)
+        if not is_receiver and not _is_contents(block):
             kept.append(block)
     return kept
 
 
-# All sections with their blocks, in reading order. A heading with nothing under it is only part
-# of the path of the sections that follow.
+# All sections with their blocks, in reading order. A heading line goes to the first section that
+# has text, so that no heading is lost.
 def sections_of(tree: DocumentTree) -> list[Section]:
-    path = _Path(levels_are_real=tree.method == "html")
+    is_web = tree.method == "html"
+    path = _Path(levels_are_real=is_web)
     found = [Section([])]
-    course = 0
-    for block in _useful_blocks(tree.blocks):
+    course, waiting = 0, []
+    for block in _useful_blocks(tree.blocks, is_web):
         if card_title(block):
             path.open_course(card_title(block))
             course += 1
             found.append(Section([text for _, text in path.stack], course=course))
+        line = block.text.strip()
         depth = path.depth_of(block) if block.type in ("heading", "para") else None
         if depth is not None:
-            path.open(depth, block.text.strip())
+            path.open(depth, line)
             course = 0 if depth == 0 else course
             found.append(Section([text for _, text in path.stack], course=course))
         # A paragraph that opens a clause holds its text as well; a divider line is only a name.
         if depth is None or (block.type == "para" and depth > 0):
             found[-1].blocks.append(block)
+            found[-1].headings += waiting
+            waiting = []
+        else:
+            waiting.append(line)
+    if waiting:  # headings at the very end, with nothing under them
+        last = Block(type="para", text="\n".join(waiting), page=tree.blocks[-1].page)
+        found[-1].blocks.append(last)
     return [section for section in found if section.blocks]

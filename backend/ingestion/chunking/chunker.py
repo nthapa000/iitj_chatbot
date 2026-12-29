@@ -54,14 +54,16 @@ class _Maker:
     drafts: list[_Draft] = field(default_factory=list)
     tables: int = 0
 
+    # One chunk of these lines; it lies on the page of the first.
+    def draft(self, kind: str, units: list[Unit], path: list[str]) -> None:
+        page = units[0].page
+        boxes = [unit.bbox for unit in units if unit.page == page and unit.bbox]
+        self.drafts.append(_Draft(kind, "\n".join(units), path, page, _around(boxes)))
+
     def add(self, kind: str, units: list[Unit], path: list[str]) -> None:
-        if not units:
-            return
-        for piece in split_units(units):
-            page = piece[0].page
-            boxes = [unit.bbox for unit in piece if unit.page == page and unit.bbox]
-            text = "\n".join(piece)
-            self.drafts.append(_Draft(kind, text, path, page, _around(boxes)))
+        if units:
+            for piece in split_units(units):
+                self.draft(kind, piece, path)
 
     def add_table(self, block: Block, path: list[str], caption: list[Unit]) -> None:
         self.tables += 1
@@ -121,8 +123,18 @@ def _questions(maker: _Maker, blocks: list[Block], path: list[str]) -> None:
         if _is_question(block):
             pairs.append([])
         pairs[-1] += _units(block)
-    joined = [Unit("\n".join(pair), pair[0].page) for pair in pairs if pair]
-    maker.add("faq", joined, path)
+    short: list[Unit] = []  # pairs that fit a chunk, to be packed together
+    for pair in filter(None, pairs):
+        if len(pair) == 1 or estimate_tokens("\n".join(pair)) <= MAX_TOKENS:
+            short.append(Unit("\n".join(pair), pair[0].page))
+            continue
+        maker.add("faq", short, path)
+        short = []
+        # A long answer is cut, and every piece says which question it answers.
+        question = pair[0]
+        for piece in split_units(pair[1:], estimate_tokens(question)):
+            maker.draft("faq", [question, *piece], path)
+    maker.add("faq", short, path)
 
 
 # Sections that are packed together: those of one course, of one second heading of a web page,
@@ -153,9 +165,7 @@ def _group(maker: _Maker, sections: list[Section]) -> None:
     units: list[Unit] = []
     for section in sections:
         start = len(units)
-        first = section.blocks[0]
-        if section.path and not first.text.startswith(section.path[-1]):
-            units.append(Unit(section.path[-1], first.page))
+        units += [Unit(line, section.blocks[0].page) for line in section.headings]
         for block in section.blocks:
             if block.type == "table" and is_data_table(block):
                 # What the section says shortly above a table is its caption.

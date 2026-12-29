@@ -101,3 +101,27 @@ def test_the_list_of_receivers_is_left_out_up_to_the_end_of_its_page():
         ([], "No. 5 / Subject: Rules / The rules are attached."),
         (["Annexure"], "1. Leave"),
     ]
+
+
+# Course cards head their syllabus with "Contents".
+def test_the_syllabus_under_a_contents_heading_is_kept():
+    lines = ["# 1 Aim", "a", "# Contents", "Acids and bases: the pKa scale.", "# 2 Books", "b"]
+    assert "Acids and bases" in str(outline(*lines))
+
+
+def test_a_line_about_the_distribution_of_credits_drops_nothing():
+    lines = ["No. 5", "Subject: Credits", "Rules.", "Distribution of Credits (M.Tech.)", "24 core"]
+    assert "24 core" in str(outline(*lines))
+
+
+def test_an_abstract_full_of_decimals_is_kept():
+    words = "The sample was heated and the measured value rose from the first run to the next one "
+    abstract = " ".join(f"{words}{n}.5 Kelvin." for n in range(12))
+    assert outline("# 1 Results", abstract) == [(["1 Results"], abstract)]
+
+
+def test_no_heading_is_lost_and_a_long_one_is_not_cut():
+    long = "6.2 Grades are awarded on a scale of ten points and the grade points of a course count"
+    lines = ["# 6 Evaluation", f"# {long}", "g", "# 6.3 A heading at the very end"]
+    found = [s.headings + [block.text for block in s.blocks] for s in sections_of(tree(*lines))]
+    assert found == [["6 Evaluation", long, "g"], ["6.3 A heading at the very end"]]

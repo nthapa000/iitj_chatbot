@@ -52,3 +52,19 @@ def test_a_long_table_is_cut_between_rows_and_every_piece_repeats_the_header():
     assert len(pieces) > 1
     assert all(piece.startswith("Head | Amount\n") for piece in pieces)
     assert sum(piece.count("Item") for piece in pieces) == 30
+
+
+# A value must stay under its column when the cell before it is empty.
+def test_an_empty_cell_keeps_its_place():
+    head = ["Fee", "General", "SC/ST", "PwD", "Never used"]
+    rows = [head[:4] + [""], ["Exam fee", "500", "", "250", ""], ["Late fee", "", "", "100", ""]]
+    assert as_lines(table(rows)) == [
+        "Fee | General | SC/ST | PwD",
+        "Exam fee | 500 |  | 250",
+        "Late fee |  |  | 100",
+    ]
+
+
+def test_equal_values_in_every_column_are_not_merged():
+    rows = [["A", "B", "C"], ["500", "500", "500"]]
+    assert as_lines(table(rows))[1] == "500 | 500 | 500"
