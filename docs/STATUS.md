@@ -2,7 +2,7 @@
 
 > Update at the end of every working session and every PR. Agents read this first (AGENTS.md §1). Decisions are in `docs/DECISIONS.md`.
 
-**Last updated:** 2026-12-29
+**Last updated:** 2026-12-30
 
 ## Done
 - PR 0.1.1: repo setup written (rules, commands, templates, docs, ADRs, empty layout). Awaiting the first commit.
@@ -30,6 +30,7 @@
 - PR 8.2 (branch `p8/8.2-alerts`): alerts checked every 15 minutes, a probe of the live site from GitHub, `make slo`, runbook drills (D-100). Merged (#38), live check passed. Open: the canary page. For the owner: an `ALERT_WEBHOOK_URL`, and `SCHEDULE_SECRET` equal to `CRON_SECRET` in Vercel.
 - PR 8.3 (branch `p8/8.3-privacy`): daily retention, delete all my data, a privacy page, red-team tests, security headers (D-101). Merged (#39), live check passed. For the owner: a grievance contact (`VITE_GRIEVANCE_CONTACT`) and one firewall rule (DEPLOYMENT).
 - PR 9.1 (branch `p9/9.1-release-gate`): the eval runs on every pull request (9.1.1). Deferred: real evals, canary, shadow mode (D-102). Production still needs its migrations (now up to 0016).
+- PR 9.2 (branch `p9/9.2-learning-loop`): `make review` and `make gaps` (D-103) and the launch checklist `docs/evidence/launch-readiness.md`. 9.2.3 deferred; the launch bar is not met (D-104).
 - For the owner, to switch sign-in on: a Google OAuth client (DEPLOYMENT §4 step 10), Neon migrated to 0011, a `JWT_SECRET` of at least 32 characters. Decide before launch whether the guest limit (5 a minute per address) is enough for a campus behind one address, and name a grievance contact for the consent notice.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
@@ -53,8 +54,9 @@
 - PR 0.1: accounts (0.1.3) is still open (0.1.4, the crawl permission, is closed by D-027); 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- Migrations `0004` to `0009` and `make sources` (it fills the new table `rules`) must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
-- PR 2.6b (2.6.7): the worker in production; needs the Blob store (D-028), the MinerU token and the runtime choice of ADR 0003. Housekeeping from PR 1.4 still open.
+- Not built yet: 2.6.7, the ingestion worker in production (needs the Blob store, the MinerU token and the runtime choice of ADR 0003).
+- Waiting for the owner: the steps in `docs/evidence/launch-readiness.md` (data on Neon, the worker's accounts, model keys, checking the golden set, sign-in, alerts, permission).
+- After that: real evals and a baseline (3.2.5, 5.4.5, 9.1.2), then PR 7.x experiments (E9). P10 is optional; P11 (My Mail) starts with its feasibility step A.
 
 ## Blockers and open questions
 - My Mail (P11, D-053): not known yet whether IITJ's Google settings let an app ask for Gmail access, or whether IT would own an "Internal" app. The owner runs step A (`docs/my-mail-feasibility.md`); P11 does not start before that.
@@ -88,6 +90,7 @@
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #37 merge) | 77bb308 | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `POST /v1/chat` ends `not_found`. Previous good deployment: PR #36 |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #38 merge) | 58c5645 | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `/internal/alerts` 401 without the secret, `POST /v1/chat` ends `not_found`, probe job green. Previous good deployment: PR #37 |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #39 merge) | 74d278e | PASS: `/`, `/healthz`, `/readyz`, `/privacy` 200, `/v1/me` 401, `DELETE /v1/me` and `/internal/retention` 401, security headers on web and API, `POST /v1/chat` ends `not_found`. Previous good deployment: PR #38 |
+| 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #40 merge) | 4f55769 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/v1/chat` ends with `not_found`. |
 
 ## Decisions
 See `docs/DECISIONS.md`.

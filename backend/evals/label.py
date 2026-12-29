@@ -112,9 +112,12 @@ def interleave(first: list, second: list, top: int) -> list:
 
 
 # The numbers of the passages that answer, asked until all of them are listed ones.
-def ask_picks(count: int, ask: Callable[[str], str]) -> list[int]:
+def ask_picks(count: int, ask: Callable[[str], str], none_allowed: bool = False) -> list[int]:
+    hint = "(1,3; empty = none)" if none_allowed else "(1,3)"
     while True:
-        typed = ask("\nwhich answer it? (1,3): ").replace(" ", "").split(",")
+        typed = ask(f"\nwhich answer it? {hint}: ").replace(" ", "").split(",")
+        if none_allowed and typed == [""]:
+            return []
         if all(part.isdigit() and 1 <= int(part) <= count for part in typed):
             return [int(part) for part in typed]
 

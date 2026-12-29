@@ -579,10 +579,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 9.2.1 | Review script: thumbs-down queue with trace, mark, attach source, add a golden case | `feat(scripts): review flagged answers` | flow test | [ ] |
-| 9.2.2 | Content-gap report: top NOT_FOUND topics per week | `feat(scripts): report content gaps` | report | [ ] |
+| 9.2.1 | Review script: thumbs-down queue with trace, mark, attach source, add a golden case | `feat(scripts): review flagged answers` | flow test | [x] |
+| 9.2.2 | Content-gap report: top NOT_FOUND topics per week | `feat(scripts): report content gaps` | report | [x] |
 | 9.2.3 | Golden set to about 600 + 100 | `test(golden): grow golden set to full size` | counts per category | [ ] |
-| 9.2.4 | Evidence pack, final README, phase exit check (p81) | `docs: add evidence and launch checklist` | all green, or decisions logged | [ ] |
+| 9.2.4 | Evidence pack, final README, phase exit check (p81) | `docs: add evidence and launch checklist` | all green, or decisions logged | [x] |
 - **Done when:** P9 demo: a gated release with canary and rollback; exit criteria of p81 met. Public launch also needs DESIGN §21 Q1 and Q3 decided.
 
 ---
