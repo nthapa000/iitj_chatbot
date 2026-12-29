@@ -174,8 +174,13 @@ def stopped(conversation: str, guarded: Guarded, screen: str | None, cohort: Coh
 
 
 # Understand the message and, when it needs an answer, find the passages and build the prompt.
+# `memory` replaces the stored one; the eval suite passes a dialogue of its own.
 async def prepare(
-    message: str, conversation_id: str | None, lang: str | None, cohort: Cohort
+    message: str,
+    conversation_id: str | None,
+    lang: str | None,
+    cohort: Cohort,
+    memory: Memory | None = None,
 ) -> Prepared:
     started = time.monotonic()
     conversation = conversation_of(conversation_id)
@@ -183,11 +188,13 @@ async def prepare(
     if guarded.signal:
         return stopped(conversation, guarded, lang, cohort)
     message = guarded.text
-    memory = await memory_of(conversation, conversation_id)
+    kept = memory is None  # a dialogue passed in is never written back
+    if kept:
+        memory = await memory_of(conversation, conversation_id)
     understood = await understand(message, memory.turns, memory.summary, cohort)
     lang = reply_language(understood.lang, lang)
     summary = "" if understood.new_topic else memory.summary
-    if understood.new_topic:
+    if understood.new_topic and kept:
         await keep_summary(conversation, "")
     known = (conversation, message, understood, lang)
     if reply := without_search(understood, lang):
