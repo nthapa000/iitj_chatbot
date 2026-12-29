@@ -87,6 +87,18 @@ async def get_index_entry(engine: AsyncEngine, version_id: str) -> IndexEntry | 
     return IndexEntry(**facts._mapping, chunks=chunks)
 
 
+# The document id, title and text of these chunks, for people looking at search results.
+async def get_previews(engine: AsyncEngine, chunk_ids: list[UUID]) -> dict[UUID, tuple]:
+    query = text(
+        "select c.chunk_id, d.doc_id, d.title, c.text from chunks c "
+        "join document_versions v on v.version_id = c.version_id "
+        "join documents d on d.doc_id = v.doc_id where c.chunk_id = any(cast(:ids as uuid[]))"
+    )
+    async with engine.connect() as connection:
+        rows = await connection.execute(query, {"ids": chunk_ids})
+        return {row.chunk_id: (row.doc_id, row.title, row.text) for row in rows}
+
+
 # Remember that the index build has these chunks. A chunk cut anew starts without this mark.
 async def mark_indexed(engine: AsyncEngine, chunk_ids: list[UUID], index_version: str) -> None:
     statement = text(

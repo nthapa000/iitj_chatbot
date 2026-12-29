@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -65,3 +65,15 @@ crawl:
 # Parse quality per method and reason, plus the worst documents: make parse-report
 parse-report:
 	cd backend && PYTHONPATH=. uv run python scripts/parse_report.py
+
+# Build a new search index and make it live: make reindex; go back: make reindex rollback=1
+reindex:
+	cd backend && PYTHONPATH=. uv run python scripts/reindex.py $(if $(rollback),--rollback)
+
+# Kill switch and pin: make retire doc=<id> reason="..." / make pin doc=<id> reason="..."
+retire pin:
+	cd backend && PYTHONPATH=. uv run python scripts/override.py $@ --doc "$(doc)" --reason "$(reason)"
+
+# Best passages for a question, by meaning and by keywords: make search q="..."
+search:
+	cd backend && PYTHONPATH=. uv run python scripts/search.py "$(q)"

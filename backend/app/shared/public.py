@@ -1,5 +1,6 @@
 """The only part of `shared` other modules may import (enforced by import-linter)."""
 
+from app.shared.audit import record_audit
 from app.shared.clock import today
 from app.shared.db import get_session
 from app.shared.errors import AppError, ErrorCode
@@ -15,5 +16,6 @@ __all__ = [
     "get_request_id",
     "get_session",
     "mask",
+    "record_audit",
     "today",
 ]
