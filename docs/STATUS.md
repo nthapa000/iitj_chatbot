@@ -13,7 +13,7 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.5 (chunking and context headers, branch `p2/2.5-chunking`): in progress.
+- PR 2.5 (chunking and context headers, branch `p2/2.5-chunking`): built, reviewed three times, PR open (D-068 to D-071); numbers in `docs/evidence/chunk-report.md`. 39,112 chunks, 74 MB in Postgres. For the vector store decision: vectors and their index come on top, so measure them against the Neon plan before PR 2.6.
 - PR 2.4c (labels and versions) is merged (#16, `4946e3c`, deployed): D-064 to D-067. For the owner, when there is time: tick the 54 draft labels in `docs/evidence/metadata-accuracy.md` and compare the rule register with the website before launch.
 - PR 2.4b (personal data) is merged (#15, `ab931e0`, deployed): reviewed twice and audited on the real documents (D-063); numbers in `docs/evidence/privacy-report.md`.
 - PR 2.4a (clean and copies) is merged (#14, `cec77b4`, deployed): reviewed twice (D-057 to D-062); numbers in `docs/evidence/clean-report.md`. Known: `test_many_writers_of_the_same_parsed_key_never_collide` sometimes fails on Windows (a file lock in `objectstore.py`, from PR 2.3a; Linux is fine).
