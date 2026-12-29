@@ -44,8 +44,9 @@ SERVER_ID = re.compile(r"c_[A-Za-z0-9_-]{32}")
 LANGUAGES = {"en": "English", "hi": "Hindi", "hi-Latn": "Hinglish"}
 # Exchanges a follow-up cannot lean on.
 NOT_REMEMBERED = ("chit_chat", "personal", "off_topic")
-# What a student in trouble wrote is not stored.
+# What a student in trouble wrote is not stored; of a list lookup, only that it was one.
 NOT_KEPT = "[not kept]"
+STORED_AS = {"distress": NOT_KEPT, "abuse": NOT_KEPT, "list_lookup": "[list lookup]"}
 
 log = logging.getLogger("askiitj.chat")
 
@@ -255,12 +256,12 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
     # A withheld answer lists its sources without having cited them.
     cited = {item.n for item in reply.citations} if reply.status == "answered" else set()
     numbered = enumerate(prepared.passages, 1)
-    private = prepared.signal in ("distress", "abuse")
+    stored = STORED_AS.get(prepared.signal or "")
     return Exchange(
         prepared.conversation_id,
         answer_id,
-        NOT_KEPT if private else prepared.question,
-        NOT_KEPT if private else understood.standalone,
+        stored or prepared.question,
+        stored or understood.standalone,
         reply.text,
         prepared.signal or understood.intent,
         prepared.lang,

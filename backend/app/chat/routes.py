@@ -25,6 +25,7 @@ from app.chat.events import (
     TokenEvent,
     sse,
 )
+from app.chat.lookup import numbers_to_look_up, prepare_lookup
 from app.chat.pipeline import Prepared, Reply, citation, elapsed_ms, finish, prepare, remember
 from app.corpus.public import Mode, Program
 from app.identity.public import (
@@ -32,6 +33,7 @@ from app.identity.public import (
     User,
     add_tokens,
     caller,
+    check_lookups,
     check_rate,
     check_tokens,
     current_user,
@@ -124,11 +126,18 @@ async def chat(
 ) -> StreamingResponse:
     who = caller(user, request)
     await check_rate(who, signed_in=user is not None)
-    if user:
+    numbers = numbers_to_look_up(body.message)
+    if numbers:  # no model is asked, so no tokens; the lookups have their own limits
+        await check_lookups(user, request)
+    elif user:
         await check_tokens(who)
     given = await usable_conversation(body.conversation_id, user)
     told = body.cohort.model_dump(exclude_none=True) if body.cohort else {}
-    prepared = await prepare(body.message, given, body.lang, cohort_of(user, told))
+    cohort = cohort_of(user, told)
+    if numbers:
+        prepared = await prepare_lookup(numbers, body.message, given, body.lang, cohort)
+    else:
+        prepared = await prepare(body.message, given, body.lang, cohort)
     prepared = replace(prepared, user_id=user.user_id if user else None)
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     events = event_stream(get_request_id(), prepared, who if user else None)
