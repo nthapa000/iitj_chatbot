@@ -20,6 +20,7 @@ MAX_LINE_CHARS = 400  # the start of a line is enough, and it keeps every patter
 MAX_KIND_LINE = 70  # a longer line with the word "notification" is a sentence
 MIN_TITLE_LETTERS = 6
 FULL_TITLE_CHARS = 40
+HIDDEN_STUDENT = "[STUDENT]"  # what `privacy` leaves of a name with a roll number
 RULES_TYPES = ("regulation", "amendment")  # only the register may put these into the index
 
 
@@ -87,17 +88,20 @@ OTHER_FILE_RULES = _rules(
         r"|electives",
     ),
     ("office_page", r"\bform\b|proforma|application format|user manual|undertaking|configuration"),
-    ("institutional_data", r"newsletter|bro(u)?chure|magazine|khamma|thesis|abstract|bulletin"),
+    # Before the brochures: some of them call for applications and have a deadline.
     (
         "notice",
-        r"\badmission|advertisement|\badvt\b|applications? (are )?invited|deadline|last date",
+        r"\badmission|advertisement|\badvt\b|applications? (are )?invited|\bdeadline\b|last date"
+        r"|invit(es?|ing) applications",
     ),
+    ("institutional_data", r"newsletter|bro(u)?chure|magazine|khamma|\bthesis|abstract|bulletin"),
 )
 POLICY = re.compile(
     r"\bpolic(y|ies)\b|guide ?lines?|\brules\b|code of (conduct|ethics)|\bnorms\b|\bsop\b"
-    r"|standard operating|handbook|\bact\b|statutes?|scheme",
+    r"|standard operating|handbook|\bact\b|statutes?|scheme|cgpa conversion",
     re.IGNORECASE,
 )
+GUIDELINES = re.compile(r"^\W*(general )?guide ?lines?\b", re.IGNORECASE)
 # The line that says which kind of letter it is, in English or Hindi.
 KIND_LINES = _rules(
     ("office_order", r"\boffi?ce order|कार्यालय आदेश|कायालय आदेश"),
@@ -108,17 +112,23 @@ TENDER = re.compile(r"/tenders/|\btender\b|quotation|expression of interest", re
 
 # Folders of the institute: uploads, circulars and the curricula of the Office of Academics.
 OFFICIAL_FILES = re.compile(r"/(pageimages|correspondences|acad_website)/", re.IGNORECASE)
-SENATE_LETTER = re.compile(r"\b[i1l]+t[jl]?j?/OAA?/", re.IGNORECASE)  # Office of Academics
+SENATE_LETTER = re.compile(
+    r"\b[i1l]+t[jl]?j?/([O0]AA?|acad\.?)/", re.IGNORECASE
+)  # Office of Academics
 # Pages of the main site that belong to an office; the others belong to departments and centres.
 OFFICE_PATH = re.compile(
     r"^/(office-of|main\b|admission|health|dia\b|institute-repository|correspondence|legal|hindi"
-    r"|master-of|bachelor-of|doctor-of|executive|schools\b|green-cell|publications|pageimages|lf/|m/)",
+    r"|master-of|bachelor-of|doctor-of|m\.tech|m\.sc|executive|schools\b(?!/en/tfp)|green-cell"
+    r"|anti-sexual|iswc|publications|pageimages|lf/|m/)",
     re.IGNORECASE,
 )
 OFFICE_NAME = re.compile(r"^(office|कार्यालय)\b|\bcell$|कार्यालय$", re.IGNORECASE)
 OWNER = re.compile(r"^\W*((office|department|school) of (the )?[A-Z][\w&, ]{3,60})$", re.IGNORECASE)
+# Often one line holds the Hindi name, the institute and the office. A department at the end of a
+# longer line is mostly the address of a guest, so only offices count here.
+OFFICE_AT_END = re.compile(r"[ /](Office of (?:the )?[A-Z][\w&, ]{3,60})$")
 
-SUBJECT = re.compile(r"^.{0,40}?(?:\bsubject|\bsub|विषय)\s*[:.;-]+\s*(.{6,})", re.IGNORECASE)
+SUBJECT = re.compile(r"^.{0,40}?(?:\bsubject|\bsub|विषय)\s*[:.;][\s:.;-]*(.{6,})", re.IGNORECASE)
 # Lines of a letterhead say nothing about the subject.
 LETTERHEAD = re.compile(
     r"^\W*(indian institute of technology,? ?jodhpur|iit jodhpur|(file |ref\.? )?no\b.*"
@@ -138,6 +148,8 @@ EMPTY_NAME = re.compile(
 
 # All labels of a scrubbed document, for one that is not in the rule register.
 def label_document(url: str, tree: DocumentTree) -> Labels:
+    blocks = [b.model_copy(update={"text": RAISED_TEXT.sub("", b.text)}) for b in tree.blocks]
+    tree = tree.model_copy(update={"blocks": blocks})
     all_lines = (line for block in tree.blocks for line in block.text.split("\n"))
     lines = [" ".join(line.split())[:MAX_LINE_CHARS] for line in all_lines if line.strip()]
     is_page = tree.method == "html"
@@ -145,7 +157,7 @@ def label_document(url: str, tree: DocumentTree) -> Labels:
     doc_type = _page_type(url, title, lines) if is_page else _file_type(url, title, lines)
     is_news = is_page and "?" in url  # one news item; a list of news has the deadlines of many
     return Labels(
-        title=mask(RAISED_TEXT.sub("", title))[:MAX_TITLE_CHARS],
+        title=mask(title)[:MAX_TITLE_CHARS],
         doc_type=doc_type,
         authority=_authority(url, doc_type, lines),
         owner_office=_owner(url, is_page, lines),
@@ -179,21 +191,21 @@ def _page_title(url: str, lines: list[str]) -> str:
 
 # The subject line, else a file name that says something, else the first lines after the letterhead.
 def _file_title(url: str, lines: list[str]) -> str:
-    subjects = (SUBJECT.match(line) for line in lines[:TOP_LINES])
+    # A file name can show the name of a student that the text hides.
+    top = [line for line in lines[:TOP_LINES] if HIDDEN_STUDENT not in line]
+    names_a_student = len(top) < len(lines[:TOP_LINES])
+    subjects = (SUBJECT.match(line) for line in top)
     subject = next((match[1] for match in subjects if match and _letters(match[1]) >= 6), None)
     name = _name(url)
+    is_good_name = " " in name and _letters(name) >= MIN_TITLE_LETTERS
     if subject:
         return subject
-    if not EMPTY_NAME.match(name) and " " in name and _letters(name) >= MIN_TITLE_LETTERS:
+    if is_good_name and not names_a_student and not EMPTY_NAME.match(name):
         return name
     title = ""
-    for line in lines[:TOP_LINES]:
-        if (
-            len(title) < FULL_TITLE_CHARS
-            and _letters(line) >= 6
-            and not LETTERHEAD.match(line)
-            and "\\" not in line
-        ):
+    for line in top:
+        is_text = _letters(line) >= MIN_TITLE_LETTERS and "\\" not in line
+        if is_text and len(title) < FULL_TITLE_CHARS and not LETTERHEAD.match(line):
             title = f"{title} {line}".strip()
     return title or name
 
@@ -226,8 +238,10 @@ def _file_type(url: str, title: str, lines: list[str]) -> str:
     found = _first(FILE_RULES, words) or (kind if kind != "notice" else None)
     if found:
         return found
-    if POLICY.search(f"{_name(url)} \n {title}") and "committee" not in title.lower():
-        return "policy"
+    is_guideline = any(GUIDELINES.match(line) for line in lines[:3])
+    if is_guideline or POLICY.search(f"{_name(url)} \n {title}"):
+        if "committee" not in title.lower():
+            return "policy"
     if "/acad_website/" in url:
         return "program"
     default = "office_page" if "/correspondences/" in url else "dept_page"
@@ -255,4 +269,5 @@ def _owner(url: str, is_page: bool, lines: list[str]) -> str | None:
         return lines[0][:MAX_TITLE_CHARS] if _is_main_site(url) else None
     if SENATE_LETTER.search(" ".join(lines[:TOP_LINES])):
         return "Office of Academics"
-    return next((match[1] for line in lines[:TOP_LINES] if (match := OWNER.match(line))), None)
+    found = (OWNER.match(line) or OFFICE_AT_END.search(line) for line in lines[:TOP_LINES])
+    return next((match[1] for match in found if match), None)

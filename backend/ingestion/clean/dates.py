@@ -13,6 +13,7 @@ LETTERHEAD_LINES = 12
 MAX_LETTERHEAD_LINE = 160
 FIRST_YEAR, LAST_YEAR = 2008, 2035  # the institute was founded in 2008; other years are misread
 MAX_DISTANCE = 70  # characters between "last date" and its date
+MAX_DEADLINE_LINE = 2000  # a real deadline stands in a short line; this keeps strange ones fast
 SIDE_BY_SIDE = 16  # characters between two dates, enough for "(03:00 PM) | "
 
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -102,6 +103,7 @@ def _deadline(line: str, dates: list[tuple[int, int, date]], start: int, end: in
 def closing_date(tree: DocumentTree) -> date | None:
     found = set()
     for line in (line for block in tree.blocks for line in block.text.split("\n")):
+        line = line[:MAX_DEADLINE_LINE]
         words = list(DEADLINE.finditer(line))
         dates = _dates(line) if words else []
         in_line = [_deadline(line, dates, *match.span()) for match in words] if dates else []

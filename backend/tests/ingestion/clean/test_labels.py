@@ -113,6 +113,33 @@ def labels_of(url: str, *lines: str):
             "notice",
             2,
         ),
+        # "Synthesis" is no thesis, and a brochure that calls for applications is a notice.
+        (
+            f"{GALLERY}/02-2025/PhD-Admission-Open-July-2025-638760067040486545.pdf",
+            ["Department of Chemistry", "Organic Synthesis", "PhD admission is open"],
+            "notice",
+            2,
+        ),
+        (
+            f"{GALLERY}/12-2026/Brochure-ME-PhD-2026-27-SEM-II.pdf",
+            ["The department invites applications for the PhD programme"],
+            "notice",
+            2,
+        ),
+        (f"{GALLERY}/03-2025/Newsletter-May.pdf", ["News of May"], "institutional_data", 4),
+        # The number of this letter is misread: 0A instead of OA.
+        (
+            f"{GALLERY}/04-2025/CGPA-Conversion-638797086253041021.pdf",
+            ["IITJ/0A/2020-21/11", "TO WHOM IT MAY CONCERN"],
+            "policy",
+            1,
+        ),
+        (
+            f"{GALLERY}/04-2025/pmrf-general-gudeline-638797.pdf",
+            ["General Guidelines for utilisation of the Research Grant"],
+            "policy",
+            1,
+        ),
     ],
 )
 def test_a_file_gets_its_type_from_its_name_title_and_first_lines(url, lines, doc_type, authority):
@@ -141,6 +168,15 @@ def test_a_file_gets_its_type_from_its_name_title_and_first_lines(url, lines, do
         ("People/List?dept=physics&c=1", ["Physics", "Head"], "contact", 3),
         ("office-of-students/en/contact", ["Office of Students", "Contact"], "contact", 2),
         ("main/en/nirf-reports", [INSTITUTE, "NIRF Reports"], "institutional_data", 4),
+        ("m.tech.-ph.d.-dual-degree/en/faq", ["Dual Degree", "FAQs"], "faq", 2),
+        (
+            "anti-sexual-harassment-policy/en/policy",
+            ["Anti Sexual Harassment", "Policy"],
+            "policy",
+            1,
+        ),
+        # A research group, not a rule of its school.
+        ("schools/en/tfp", ["School", "Technology Foresight and Policy"], "policy", 3),
         # A teaching centre writes about education policy; that is no rule of the institute.
         (
             "cete/en/education-policy",
@@ -184,6 +220,19 @@ def test_a_page_of_another_host_is_a_page_of_a_department():
             "Minutes of the 28th Meeting",
         ),
         ("file", ["42"], "file"),
+        ("Circular_52", ["Sub: - One Minor examination"], "One Minor examination"),
+        # A hyphen makes another word: this line is about sub-sections.
+        (
+            "Guidelines-for-the-Project-Report",
+            ["Number all sub-sections (starting with the Introduction)"],
+            "Guidelines for the Project Report",
+        ),
+        # The text hides the name of this student, so the file name may not show it.
+        (
+            "Asha-Example-Thesis-Abstract",
+            ["Abstract of the PhD thesis on solar cells", "Submitted by [STUDENT]"],
+            "Abstract of the PhD thesis on solar cells",
+        ),
     ],
 )
 def test_the_title_of_a_file_says_what_it_is(name, lines, title):
@@ -219,6 +268,20 @@ def test_the_office_of_a_file_comes_from_its_letterhead():
     )
 
 
+@pytest.mark.parametrize(
+    ("line", "office"),
+    [
+        ("अनुसंधान एवं विकास कार्यालय / Office of Research & Development", "Research & Development"),
+        ("Indian Institute of Technology Jodhpur Office of Hostel Affairs", "Hostel Affairs"),
+        ("Talk by a guest from the Department of Physics, IIT Delhi", None),
+        ("The keys are kept in the office of the dean", None),
+    ],
+)
+def test_a_letterhead_in_one_line_still_names_its_office(line, office):
+    found = labels_of(f"{GALLERY}/a.pdf", line, "Notice").owner_office
+    assert found == (f"Office of {office}" if office else None)
+
+
 def test_only_one_notice_has_a_closing_date_not_a_list_of_news():
     last_date = "Last date to apply: 14 July 2025"
     item = f"{SITE}/physics/en/news?dsl=2&dslID=0d5e410f"
@@ -228,12 +291,21 @@ def test_only_one_notice_has_a_closing_date_not_a_list_of_news():
     assert labels_of(curriculum, "Curriculum", last_date).closes_on is None
 
 
+def test_dates_with_raised_letters_are_read():
+    lines = ["Date: 30<sup>th</sup> April 2026", "Last date to apply: 21<sup>st</sup> May 2026"]
+    labels = labels_of(f"{GALLERY}/05-2026/Advertisement.pdf", *lines)
+    assert (labels.published, labels.closes_on) == (date(2026, 4, 30), date(2026, 5, 21))
+
+
 def test_the_upload_month_of_a_file_is_not_its_date():
     assert labels_of(f"{GALLERY}/03-2025/IPR-Policy.pdf", "IPR Policy").published is None
 
 
 # A document may hold any text, and the worker must not hang on it.
-@pytest.mark.parametrize("unit", ["-", "i", "notification ", "last date ", "1.", "subject", "a | "])
+@pytest.mark.parametrize(
+    "unit",
+    ["-", "i", "notification ", "last date ", "last date 12.10.2026 ", "1.", "subject", "a | "],
+)
 def test_a_long_strange_line_is_read_fast(unit):
     start = perf_counter()
     labels_of(f"{GALLERY}/03-2025/file.pdf", unit * 20_000, "Notice", "x")
