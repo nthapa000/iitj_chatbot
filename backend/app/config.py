@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     rerank_min_score: float = 0.3
     rerank_max_per_doc: int = 2
     semcache_threshold: float = 0.95
+    semcache_enabled: bool = False  # until E9 has measured the threshold (D-097)
 
     # Identity and rate limits
     google_client_id: str = ""

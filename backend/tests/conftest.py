@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
+from app.cache import store
 from app.config import DatabaseSettings, Settings
 from app.identity import limits
 from app.llm_gateway import budget, gateway
@@ -39,6 +40,27 @@ class NoSpend:
 # The limits then count in this process, as they do when Redis is down.
 def no_redis():
     raise ConnectionError("tests use no Redis")
+
+
+class MemoryRedis:
+    """Stands in for Redis behind the answer caches: one empty store for each test."""
+
+    def __init__(self) -> None:
+        self.stored: dict[str, str] = {}
+
+    async def get(self, key):
+        return self.stored.get(key)
+
+    async def set(self, key, value, ex=None):
+        self.stored[key] = value
+
+
+# No test may read what another one, or the developer's Redis, has cached.
+@pytest.fixture(autouse=True)
+def cache_redis(monkeypatch) -> MemoryRedis:
+    redis = MemoryRedis()
+    monkeypatch.setattr(store, "get_redis", lambda: redis)
+    return redis
 
 
 # The gateway caches settings and providers; clear them so each test starts clean.
