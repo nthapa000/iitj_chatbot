@@ -1,5 +1,6 @@
 """The only part of `shared` other modules may import (enforced by import-linter)."""
 
+from app.shared.alerts import Alert, tell
 from app.shared.audit import record_audit
 from app.shared.clock import now, today
 from app.shared.db import get_engine, get_session
@@ -19,6 +20,7 @@ from app.shared.telemetry import (
 
 __all__ = [
     "ROLL_SHAPE",
+    "Alert",
     "AppError",
     "ErrorCode",
     "configure_telemetry",
@@ -31,6 +33,7 @@ __all__ = [
     "model_span",
     "span",
     "start_span",
+    "tell",
     "within",
     "mask",
     "now",

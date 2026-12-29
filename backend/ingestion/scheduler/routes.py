@@ -1,4 +1,4 @@
-"""POST /internal/schedules/{plan}: called by Vercel Schedules; it only queues crawl jobs."""
+"""The routes Vercel Schedules calls: queue a crawl plan, and check the alerts."""
 
 import hmac
 from typing import Annotated
@@ -7,8 +7,9 @@ from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.shared.public import AppError, ErrorCode, get_session
+from app.shared.public import AppError, ErrorCode, get_session, tell
 from ingestion.crawler.plans import Plan, enqueue_plan
+from ingestion.scheduler.alerts import firing_alerts
 
 router = APIRouter(prefix="/internal")
 
@@ -30,3 +31,12 @@ async def run_schedule(
     # The session is bound to the app's engine; the queue works with the engine directly.
     queued = await enqueue_plan(session.bind, plan)
     return {"plan": plan, "enqueued": queued}
+
+
+# Say which alerts are firing, and send the ones the owner has not been told in the last hour.
+@router.post("/alerts", dependencies=[Depends(require_schedule_secret)])
+async def check_alerts(
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> dict[str, list[str]]:
+    firing = await firing_alerts(session.bind)
+    return {"firing": [alert.name for alert in firing], "told": await tell(firing)}

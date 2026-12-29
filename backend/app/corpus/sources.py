@@ -5,6 +5,8 @@ The YAML files in data/sources/ are checked here, and the sources are copied int
 """
 
 import re
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
@@ -213,3 +215,26 @@ async def mark_crawled(engine: AsyncEngine, source_id: str) -> None:
     )
     async with engine.begin() as connection:
         await connection.execute(statement)
+
+
+@dataclass(frozen=True)
+class CrawlTime:
+    """When a source was last crawled, and how often it should be."""
+
+    source_id: str
+    authority: int
+    plan: str
+    last_crawl_at: datetime
+
+
+# Every enabled source that has been crawled at least once.
+async def crawl_times(engine: AsyncEngine) -> list[CrawlTime]:
+    columns = sources_table.c
+    statement = (
+        select(columns.source_id, columns.authority_default, columns.crawl_plan)
+        .add_columns(columns.last_crawl_at)
+        .where(columns.enabled, columns.last_crawl_at.is_not(None))
+        .order_by(columns.source_id)
+    )
+    async with engine.connect() as connection:
+        return [CrawlTime(*row) for row in await connection.execute(statement)]

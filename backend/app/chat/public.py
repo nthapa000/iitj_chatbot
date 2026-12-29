@@ -1,5 +1,6 @@
 """The only part of `chat` other modules may import: its router and what the scripts run."""
 
+from app.chat.alerts import answer_alerts
 from app.chat.evaluate import Answered, answer_once
 from app.chat.metrics import PANELS, read_panel
 from app.chat.prewarm import warm_up
@@ -12,6 +13,7 @@ __all__ = [
     "PANELS",
     "Answered",
     "all_questions",
+    "answer_alerts",
     "answer_once",
     "forecast_usd",
     "read_panel",
