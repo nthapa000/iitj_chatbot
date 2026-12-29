@@ -1,0 +1,6 @@
+# Merge gates of the evals (EVALS section 6). Changing one is a contract-change PR.
+retrieval:
+  recall@10:
+    minimum: 0.90
+    max_drop: 0.02
+    enforced: false  # report only until PR 4.2
