@@ -13,10 +13,14 @@ test("a checked answer has a tick, its sources and the cited passage", async ({ 
   await expect(page.getByText("Numbers checked against the sources")).toBeVisible();
   await expect(page.getByRole("link", { name: CITATION.title })).toHaveAttribute(
     "href",
-    CITATION.official_url,
+    `${CITATION.official_url}#page=14`,
   );
   await page.getByRole("button", { name: "Show passage" }).click();
   await expect(page.getByText(SOURCE.text)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the official page" })).toHaveAttribute(
+    "href",
+    `${SOURCE.official_url}#page=14`,
+  );
 });
 
 test("an unchecked answer says so instead of showing the tick", async ({ page }) => {
