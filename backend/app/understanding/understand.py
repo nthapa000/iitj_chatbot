@@ -1,0 +1,86 @@
+"""From a chat message to what to search for, whose rules apply, or why not to search (C8)."""
+
+import re
+from dataclasses import dataclass, replace
+
+from app.memory.public import Turn
+from app.retrieval.public import Cohort
+from app.shared.public import today
+from app.understanding.cohort import clarify_for, override
+from app.understanding.intent import Intent, is_chit_chat, is_personal, rule_intent
+from app.understanding.rewrite import Lang, rewrite
+
+HINGLISH = re.compile(
+    r"\b(kya|hai|hain|kab|kitna|kitni|kitne|kaise|ka|ki|ke|mera|meri|chahiye|hota|hoti|batao"
+    r"|aur|mein|liye|wale|walon|nahi|kaun)\b",
+    re.IGNORECASE,
+)
+# A message like this leans on what was said before.
+LEANS_BACK = re.compile(
+    r"^\s*(and|also|then|same|what about|how about)\b|\b(it|its|that|this|those|these|they|them)\b",
+    re.IGNORECASE,
+)
+CLEAR_WORDS = 4
+# Intents whose answer can differ by programme or batch.
+COHORT_INTENTS = ("rule", "fee", "date")
+WORD = re.compile(r"\w{4,}")
+
+
+@dataclass(frozen=True)
+class Understood:
+    """What the rest of the pipeline works with."""
+
+    standalone: str
+    lang: Lang
+    intent: Intent
+    cohort: Cohort
+    clarify: dict | None = None
+    new_topic: bool = False  # nothing in common with the chat so far: drop its summary
+    fallback: bool = False  # a model was needed and gave nothing: the raw message is used
+
+
+# The language as far as code can tell it.
+def lang_of(message: str) -> Lang:
+    if re.search(r"[ऀ-ॿ]", message):
+        return "hi"
+    return "hi-Latn" if HINGLISH.search(message) else "en"
+
+
+# A first English question that stands on its own, from a student whose batch we know, needs no
+# model (PLAN 5.1.2).
+def is_clear(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> bool:
+    if turns or summary or not (cohort.program and cohort.joined):
+        return False
+    stands_alone = len(message.split()) >= CLEAR_WORDS and not LEANS_BACK.search(message)
+    return stands_alone and lang_of(message) == "en"
+
+
+# Whether the question shares no word of substance with the chat so far.
+def changes_topic(question: str, turns: list[Turn], summary: str) -> bool:
+    before = " ".join([summary, *(turn.question for turn in turns)]).lower()
+    words = set(WORD.findall(question.lower()))
+    return bool(summary and words) and not words & set(WORD.findall(before))
+
+
+# Greetings and questions about the student's own records end here; the rest is made searchable.
+async def understand(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> Understood:
+    if is_chit_chat(message):
+        return Understood(message, lang_of(message), "chit_chat", cohort)
+    if is_personal(message):
+        return Understood(message, lang_of(message), "personal", cohort)
+    needed = not is_clear(message, turns, summary, cohort)
+    read = await rewrite(message, turns, summary) if needed else None
+    standalone = read.standalone if read else message
+    intent = read.intent if read else rule_intent(message)
+    earlier = [turn.question for turn in turns]
+    cohort = replace(cohort, **override(message, standalone, earlier))
+    ask = read and read.needs_clarification and intent in COHORT_INTENTS
+    return Understood(
+        standalone,
+        read.lang if read else lang_of(message),
+        intent,
+        cohort,
+        clarify=clarify_for(cohort, today()) if ask else None,
+        new_topic=changes_topic(standalone, turns, summary),
+        fallback=needed and read is None,
+    )
