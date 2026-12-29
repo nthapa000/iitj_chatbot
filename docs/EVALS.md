@@ -35,7 +35,7 @@ All four read the ranked list of chunk ids returned for a case and compare it wi
 
 ### 2.1 Recall@k
 - **Question it answers:** of the passages needed, how many were in the top k?
-- **Formula:** per case `|gold ∩ top_k| / |gold|`, then the mean over cases.
+- **Formula:** per case `|gold ∩ top_k| / |gold|`, then the mean over cases. In code one gold passage is one quote: any chunk that holds it counts, and a quote no chunk holds is a miss.
 - **Example:** recall@3 = (1 + 1/2 + 0) / 3 = **0.50**. Recall@5 = (1 + 1 + 1) / 3 = **1.00**.
 - **Gate:** recall@10 >= 0.90 (NFR6), and no drop of more than 2 points against the baseline.
 - **Reading it:** recall@30 is the ceiling for the reranker (it only sees 30). If recall@30 is high but recall@6 after rerank is low, the reranker is the problem.
@@ -188,7 +188,7 @@ make eval s=retrieval split=dev                 # recall, hit, MRR, nDCG per sli
 make eval s=answer split=dev                    # correctness, faithfulness, citations, refusal, clarify, parity (PR 5.4)
 make eval s=adversarial                         # injection, personal, off-topic (PR 5.4)
 make eval s=all split=dev
-make eval-baseline s=retrieval                  # write backend/evals/baselines/retrieval.json (own commit, with a why)
+make eval-baseline s=retrieval                  # write backend/evals/baselines/retrieval-<search>-<split>.json (own commit, with a why)
 ```
 - **Modes:** `fake` checks the plumbing (runner, metrics, report) with fake providers; the numbers mean nothing; CI runs it on every PR. `real` uses real providers against a real index; it costs money; run on demand and nightly (PR 9.1).
 - **Reproducible index:** real retrieval evals run against a named index version built from a corpus snapshot (`make reindex` builds it; the alias is recorded in the report). Comparing two runs on different index versions is a different experiment.

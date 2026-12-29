@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search golden-check label
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search golden-check label eval eval-baseline
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -85,3 +85,11 @@ golden-check:
 # Check golden drafts (c=<category>), or add a case from a search (q="...").
 label:
 	cd backend && PYTHONPATH=. uv run python scripts/label.py $(if $(c),--category $(c)) $(if $(q),--q "$(q)")
+
+# Score retrieval on the golden set: make eval s=retrieval split=dev (search=sparse, drafts=1).
+eval:
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --split $(or $(split),dev) --search $(or $(search),dense) $(if $(drafts),--drafts)
+
+# Keep a run of the verified cases as the baseline (commit it on its own, with a why).
+eval-baseline:
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),dense) --baseline

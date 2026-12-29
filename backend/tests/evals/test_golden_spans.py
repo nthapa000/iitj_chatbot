@@ -55,7 +55,7 @@ async def test_a_quote_resolves_to_the_chunks_that_hold_it(engine, stored) -> No
 
     found = await resolve(engine, [asking(version_id)])
 
-    assert found.chunk_ids == {"fees-0001": {chunk.chunk_id}}
+    assert found.gold == {"fees-0001": [{chunk.chunk_id}]}
     assert found.unresolved == [] and found.expired == set()
 
 
@@ -67,6 +67,8 @@ async def test_a_quote_nothing_holds_is_reported(engine, stored) -> None:
 
     reasons = {case_id: why for case_id, _, why in found.unresolved}
     assert reasons == {"fees-0001": "no chunk holds the quote", "fees-0002": "no such version"}
+    # The case stays in the run as a passage nothing can find.
+    assert found.gold == {"fees-0001": [set()], "fees-0002": [set()]}
 
 
 # Search only has one copy of a text, so a case must point at that copy.

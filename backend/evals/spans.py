@@ -13,7 +13,7 @@ from evals.schema import GoldenCase
 class Resolution:
     """The gold chunks of each case, the quotes not found and the cases that no longer count."""
 
-    chunk_ids: dict[str, set[UUID]] = field(default_factory=dict)
+    gold: dict[str, list[set[UUID]]] = field(default_factory=dict)  # one set per quote of a case
     unresolved: list[tuple[str, str, str]] = field(default_factory=list)  # case, version, why
     expired: set[str] = field(default_factory=set)
 
@@ -45,16 +45,16 @@ def add_case(found: Resolution, case: GoldenCase, statuses: dict, entries: dict)
         found.expired.add(case.case_id)
         return
     for span in case.gold_spans:
+        holding: set[UUID] = set()
         entry = entries.get(span.version_id)
         if entry is None:
             known = span.version_id in statuses
             why = "this version is not searched" if known else "no such version"
-            found.unresolved.append((case.case_id, span.version_id, why))
-            continue
-        quote = squeeze(span.quote)
-        holding = {chunk.chunk_id for chunk in entry.chunks if quote in squeeze(chunk.text)}
-        if not holding:
+        else:
+            quote = squeeze(span.quote)
+            holding = {chunk.chunk_id for chunk in entry.chunks if quote in squeeze(chunk.text)}
             why = "no chunk holds the quote"
+        if not holding:
             found.unresolved.append((case.case_id, span.version_id, why))
-            continue
-        found.chunk_ids.setdefault(case.case_id, set()).update(holding)
+        # An unfound quote stays as an empty set, so it lowers the score instead of vanishing.
+        found.gold.setdefault(case.case_id, []).append(holding)
