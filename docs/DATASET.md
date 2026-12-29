@@ -97,7 +97,7 @@ The PII scrubber masks mobile, roll and application numbers and personal emails 
   "sha256": "9c1e...", "published": null, "fetched_at": "2026-12-12T04:10Z",
   "parse": { "method": "text-layer", "quality": 0.97 }, "pages": 41, "owner_office": "academics" }
 ```
-**chunk** (Postgres text + Qdrant vectors):
+**chunk** (Postgres text + index vectors):
 ```json
 { "chunk_id": "6f1c...-uuid", "version_id": "reg-pg@2022-07", "kind": "clause",
   "section_path": ["6 Evaluation", "6.3 Attendance"], "page": 14, "bbox": [72, 410, 540, 520],
@@ -106,7 +106,7 @@ The PII scrubber masks mobile, roll and application numbers and personal emails 
 ```
 - `bbox` places the passage on the page for the source viewer highlight (FR6).
 - `context_header` is embedded and keyword-indexed together with the text; the LLM sees the original text with the header as its source label (p42).
-- Payload copied to Qdrant for filtering: see DESIGN §9.2.
+- Facts copied to the search index for filtering: see DESIGN §9.2.
 
 ## 8. Golden set (p30)
 The exam the system must pass. Schema, categories, building, splits and gates are in `docs/EVALS.md` §4 and §5. Stored as JSONL in `data/golden/`.

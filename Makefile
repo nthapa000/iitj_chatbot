@@ -3,7 +3,7 @@
 
 .PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report
 
-# Start local Postgres, Qdrant and Redis and wait until they are healthy.
+# Start local Postgres and Redis and wait until they are healthy.
 up:
 	docker compose up -d --wait
 

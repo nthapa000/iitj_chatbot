@@ -34,14 +34,14 @@ flowchart LR
 | C3 | Clean, dedup, metadata, versions | `backend/ingestion/clean/`, `backend/app/corpus/` | each text once (exact hash), pages without content skipped, labels by rules, rule register for cohorts | PR 2.4 |
 | C4 | Chunking | `backend/ingestion/chunking/` | clause, table row, notice chunks; small to big | PR 2.5 |
 | C5 | Contextual enrichment | `backend/ingestion/chunking/` | template header plus optional LLM sentence | PR 2.5 |
-| C6 | Embed and index | `backend/ingestion/indexing/` | hosted embeddings + in-process sparse, Qdrant Cloud, blue-green alias (deck: bge-m3 on GPU) | PR 2.6 |
+| C6 | Embed and index | `backend/ingestion/indexing/` | hosted embeddings + in-process sparse, pgvector in Neon, blue-green by index version (deck: bge-m3 on GPU) | PR 2.6 |
 | C7 | API gateway, identity, rate limits | `backend/app/identity/` | Google OIDC (iitj.ac.in), JWT cookie, Upstash limits, Vercel Firewall | PR 6.1 |
 | C8 | Query understanding | `backend/app/understanding/` | small LLM, JSON out, skip when clear | PR 5.1 |
-| C9 | Hybrid retrieval with cohort filters | `backend/app/retrieval/` | Qdrant dense + sparse, RRF, filters, boosts | PR 4.1 |
+| C9 | Hybrid retrieval with cohort filters | `backend/app/retrieval/` | pgvector dense + sparse, RRF, filters, boosts | PR 4.1 |
 | C10 | Reranking | `backend/app/retrieval/` | hosted reranker 30 to 6 (deck: cross-encoder on GPU) | PR 4.2 |
 | C11 | Generation and LLM gateway | `backend/app/generation/`, `backend/app/llm_gateway/` | hosted LLM, provider fallback, breaker, budgets (deck: vLLM fallback) | PR 1.2, 5.2 |
 | C12 | Guardrails | `backend/app/guardrails/` | PII mask, injection check, citation and number/date verifier | PR 5.3 |
-| C13 | Caching | `backend/app/cache/` | exact and retrieval in Redis, semantic in Qdrant (deck: Redis vector) | PR 7.1 |
+| C13 | Caching | `backend/app/cache/` | exact and retrieval in Redis, semantic in Postgres with pgvector (deck: Redis vector) | PR 7.1 |
 | C14 | Conversation memory | `backend/app/memory/` | last 4 turns in Redis, summary, history in Postgres | PR 5.1 |
 | C15 | Evaluation and feedback loop | `backend/evals/`, `data/golden/` | golden set in Git, our own metrics, CI gate | PR 3.1, 3.2, 5.4, 9.1 |
 | C16 | Observability | `backend/app/shared/telemetry.py`, `deploy/observability/` | OpenTelemetry to a managed backend, Langfuse Cloud (deck: self-hosted) | PR 8.1 |
@@ -59,7 +59,7 @@ flowchart LR
   S --> API
   API --> PG[(Neon Postgres)]
   API --> RD[(Upstash Redis)]
-  API --> QD[(Qdrant Cloud)]
+  API --> IX[(Search index in Postgres)]
   API --> LLM[Hosted LLM, embed, rerank APIs]
   D --> PG
   D --> QD
@@ -70,7 +70,7 @@ flowchart LR
 
 ## 5. Stores (p65, p66)
 - **Postgres** is the source of truth: corpus, versions, chunks text, jobs, users, conversations, messages, feedback, audit log.
-- **Qdrant** holds vectors and filter payload; it can be rebuilt from Postgres chunks.
+- **The search index** (pgvector tables in Postgres) holds vectors and filter fields; it can be rebuilt from the chunks.
 - **Redis** holds caches, recent turns and rate limits; losing it makes answers slower, never wrong.
 - **Blob** holds raw files by sha256.
 - **Git** holds the golden set, prompts, eval gates and baselines.

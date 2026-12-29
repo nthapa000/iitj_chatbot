@@ -576,3 +576,8 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 ### D-071 · PR 2.5 · by the agent (which versions have chunks)
 - **Decision:** only a version that belongs in the index is cut; the chunk job of any other version removes its chunks. The clean stage queues a chunk job for every version.
 - **Known limits, both for PR 2.6.4:** (1) when a newer copy takes the place of an older one, the older one keeps its chunks, so the index must only take chunks of `indexable_versions`. (2) The other way round, a copy that becomes the chosen one later (the first one changed or was retired, or a Hindi page lost its English page) has no chunks yet: the index stage must queue a chunk job for every indexable version without chunks. Cutting every usable version instead would store six times as much.
+
+### D-072 · PR 2.6 · by the owner's rule, applied by the agent (where the index lives)
+- **Decision:** the search index is in Postgres with pgvector (ADR 0005), not in Qdrant. The owner said: pgvector if the index fits Neon's storage. It does: about 440 MB of 1,024 MB, 750 MB during a rebuild (`docs/evidence/index-sizing-and-providers.md`). Qdrant's free cluster needs a card.
+- **What changes (contract change):** tables `index_versions`, `index_points` and `audit_log` (migration 0008); `QDRANT_*` settings and the `/readyz` Qdrant check are gone, with their readiness tests; the local and CI database image is `pgvector/pgvector:pg16-trixie` (same Debian release as before, so the data volume fits); `retrieval` owns the index and ingestion writes it through `retrieval.public`.
+- **Also:** the tokenizer and the sparse vectors live in `app/retrieval`, not in `ingestion/indexing`: a question and a passage must be cut into the same tokens.

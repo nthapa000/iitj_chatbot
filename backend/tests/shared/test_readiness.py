@@ -21,10 +21,10 @@ async def hangs() -> None:
     await asyncio.sleep(5)
 
 
-# Build a client whose three dependency checks are the given fakes.
-def make_client(postgres=ok, qdrant=ok, redis=ok) -> TestClient:
+# Build a client whose two dependency checks are the given fakes.
+def make_client(postgres=ok, redis=ok) -> TestClient:
     app = create_app()
-    checks = {"postgres": postgres, "qdrant": qdrant, "redis": redis}
+    checks = {"postgres": postgres, "redis": redis}
     app.dependency_overrides[health.get_checks] = lambda: checks
     return TestClient(app)
 
@@ -36,7 +36,7 @@ def test_readyz_is_ready_when_every_dependency_answers() -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
-        "checks": {"postgres": "ok", "qdrant": "ok", "redis": "ok"},
+        "checks": {"postgres": "ok", "redis": "ok"},
     }
 
 
@@ -60,13 +60,13 @@ def test_readyz_does_not_leak_the_failure_text() -> None:
 
 # A check that hangs fails at its own timeout instead of blocking the endpoint.
 def test_readyz_fails_a_slow_dependency_at_its_timeout(monkeypatch) -> None:
-    monkeypatch.setitem(health.CHECK_TIMEOUT_SECONDS, "qdrant", 0.05)
+    monkeypatch.setitem(health.CHECK_TIMEOUT_SECONDS, "redis", 0.05)
     started = time.monotonic()
 
-    response = make_client(qdrant=hangs).get("/readyz")
+    response = make_client(redis=hangs).get("/readyz")
 
     assert response.status_code == 503
-    assert response.json()["error"]["details"]["failing"] == ["qdrant"]
+    assert response.json()["error"]["details"]["failing"] == ["redis"]
     assert time.monotonic() - started < 2
 
 
@@ -77,17 +77,8 @@ def test_readyz_lists_every_failing_dependency() -> None:
     assert response.json()["error"]["details"]["failing"] == ["postgres", "redis"]
 
 
-# By default Qdrant is a required dependency (local dev and later PRs).
-def test_get_checks_includes_qdrant_by_default(monkeypatch) -> None:
-    monkeypatch.delenv("QDRANT_REQUIRED", raising=False)
-
-    assert set(health.get_checks()) == {"postgres", "qdrant", "redis"}
-
-
-# Before retrieval exists (PR 4.2) a deploy may run without Qdrant: the check is skipped.
-def test_get_checks_skips_qdrant_when_it_is_not_required(monkeypatch) -> None:
-    monkeypatch.setenv("QDRANT_REQUIRED", "false")
-
+# The search index lives in Postgres (D-072), so two stores are all the service depends on.
+def test_get_checks_are_postgres_and_redis() -> None:
     assert set(health.get_checks()) == {"postgres", "redis"}
 
 
@@ -105,9 +96,9 @@ def test_failing_check_logs_the_error_type_but_not_the_message(caplog) -> None:
 
 # A check that times out is logged as a timeout.
 def test_slow_check_logs_a_timeout(monkeypatch, caplog) -> None:
-    monkeypatch.setitem(health.CHECK_TIMEOUT_SECONDS, "qdrant", 0.05)
+    monkeypatch.setitem(health.CHECK_TIMEOUT_SECONDS, "redis", 0.05)
     with caplog.at_level("WARNING", logger="askiitj.health"):
-        make_client(qdrant=hangs).get("/readyz")
+        make_client(redis=hangs).get("/readyz")
 
     record = next(r for r in caplog.records if r.name == "askiitj.health")
     assert record.error_type == "TimeoutError"
