@@ -33,6 +33,11 @@ GAPS = f"""
 """
 
 
+# What is searched: the header says where the passage comes from.
+def with_header(context_header: str | None, passage: str) -> str:
+    return f"{context_header}\n{passage}" if context_header else passage
+
+
 @dataclass(frozen=True)
 class IndexChunk:
     """One passage as the indexer reads it."""
@@ -44,10 +49,9 @@ class IndexChunk:
     context_header: str | None
     text: str
 
-    # What is searched: the header says where the passage comes from.
     @property
     def searched_text(self) -> str:
-        return f"{self.context_header}\n{self.text}" if self.context_header else self.text
+        return with_header(self.context_header, self.text)
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,18 @@ async def version_statuses(engine: AsyncEngine, version_ids: list[str]) -> dict[
     )
     async with engine.connect() as connection:
         return dict((await connection.execute(query, {"ids": version_ids})).all())
+
+
+# The document and the indexed text of these chunks, for the reranker and the answer.
+async def get_passages(engine: AsyncEngine, chunk_ids: list[UUID]) -> dict[UUID, tuple[str, str]]:
+    query = text(
+        "select c.chunk_id, v.doc_id, c.context_header, c.text from chunks c "
+        "join document_versions v on v.version_id = c.version_id "
+        "where c.chunk_id = any(cast(:ids as uuid[]))"
+    )
+    async with engine.connect() as connection:
+        rows = await connection.execute(query, {"ids": chunk_ids})
+        return {r.chunk_id: (r.doc_id, with_header(r.context_header, r.text)) for r in rows}
 
 
 # The document id, title and text of these chunks, for people looking at search results.
