@@ -125,7 +125,7 @@ The exam the system must pass. Schema, categories, building, splits and gates ar
 | Problem | Example | Fixed by |
 |---|---|---|
 | Many versions of the same rules | PG regulations 2019 vs 2022, plus amendments | C3 versioning + cohort filters in C9 |
-| Supersession buried in text | "In supersession of all earlier Office Orders" | C3 supersession detector + retire CLI |
+| Supersession buried in text | "In supersession of all earlier Office Orders" | rule register (D-058, D-064) + retire CLI |
 | Legacy Hindi fonts | "Hkkjrh; izkS\|ksfxdh ..." | C2 detector + converter |
 | Scanned PDFs | office orders, circulars | C2 OCR + quality score + fix-text queue |
 | Tables that must be joined | fee heads + Annexure-I tuition rows | C2 table extraction, C4 row chunks with headers |

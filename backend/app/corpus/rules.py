@@ -1,9 +1,10 @@
 """Which regulation and amendments a student follows (D-058).
 
-`data/sources/rule_register.yaml` says who each rule is for. The clean stage copies that to the
-stored versions, and `resolve_rules` reads it from there.
+`data/sources/rule_register.yaml` says who each rule is for. `make sources` copies its rules to the
+table `rules`, and `resolve_rules` finds the document of each rule in the index.
 """
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -20,14 +21,24 @@ Program = Literal["BTech", "BS", "MTech", "MSc", "MBA", "MDes", "PhD", "PGD", "O
 Mode = Literal["regular", "executive"]
 # The rest of the document types is found by the label rules of the clean stage.
 RegisterType = Literal["regulation", "amendment", "calendar", "policy"]
+RULE_TYPES = ("regulation", "amendment")
 JoiningMonth = Annotated[int, Field(ge=200801, le=209912)]  # YYYYMM
 
+SAVE_RULE = """
+    insert into rules (rule_id, sha256, page, doc_type, title, applies_to, effective_from)
+    values (:id, :sha256, :page, :doc_type, :title, cast(:applies_to as jsonb), :effective_from)
+"""
+# Every rule, also when its document is retired, waits for review or was never stored.
 FIND_RULES = f"""
-    select v.version_id, d.title, d.doc_type, v.applies_to, v.effective_from
-    from document_versions v join documents d on d.doc_id = v.doc_id
-    where d.doc_type in ('regulation', 'amendment') and v.applies_to is not null
-      and v.version_id in ({INDEXABLE})
-    order by v.version_id
+    with indexed as (
+        select v.version_id, v.sha256, d.url_key
+        from document_versions v join documents d on d.doc_id = v.doc_id
+        where v.version_id in ({INDEXABLE})
+    )
+    select r.rule_id, r.title, r.doc_type, r.applies_to, r.effective_from, indexed.version_id
+    from rules r
+    left join indexed on indexed.sha256 = r.sha256 or indexed.url_key = r.page
+    order by r.rule_id
 """
 
 
@@ -63,7 +74,8 @@ class RegisterEntry(AppliesTo):
     doc_type: RegisterType
     title: str
     effective_from: date | None = None
-    quote: str = Field(min_length=5)  # words that must be in the text
+    # Words that must all be in the text.
+    quotes: list[Annotated[str, Field(min_length=5)]] = Field(min_length=1)
     source: str
 
     @field_validator("source")
@@ -78,6 +90,8 @@ class RegisterEntry(AppliesTo):
             raise ValueError(f"{self.id}: give a sha256 or a page, not both")
         if self.doc_type == "regulation" and not self.programs:
             raise ValueError(f"{self.id}: a regulation names its programs")
+        if self.doc_type in RULE_TYPES and self.mode:
+            raise ValueError(f"{self.id}: resolve_rules knows no mode, so a rule cannot have one")
         return self
 
     @property
@@ -102,13 +116,15 @@ def find_entry(register: list[RegisterEntry], sha256: str, page: str) -> Registe
 
 @dataclass(frozen=True)
 class Rule:
-    """A regulation or amendment in the index."""
+    """A regulation or amendment. Without a `version_id` its document is not in the index now:
+    name the rule and its office, and never answer from an older one."""
 
-    version_id: str
+    rule_id: str
     title: str
     doc_type: str
     applies_to: AppliesTo
     effective_from: date | None
+    version_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -131,14 +147,24 @@ def choose_rules(rules: list[Rule], program: str, joined: int, today: date) -> R
     return RuleSet(base, in_force, [rule for rule in amendments if rule not in in_force])
 
 
-# The rules of a cohort, from the documents that are in the index now.
+# Copy the regulations and amendments of the register to the database, in place of the old ones.
+async def save_rule_register(engine: AsyncEngine, register: list[RegisterEntry]) -> None:
+    rows = [
+        entry.model_dump(include={"id", "sha256", "page", "doc_type", "title", "effective_from"})
+        | {"applies_to": json.dumps(entry.applies_to.model_dump())}
+        for entry in register
+        if entry.doc_type in RULE_TYPES
+    ]
+    async with engine.begin() as connection:
+        await connection.execute(text("delete from rules"))
+        await connection.execute(text(SAVE_RULE), rows)
+
+
+# The rules of a cohort, each with its document in the index.
 async def resolve_rules(engine: AsyncEngine, program: str, joined: int, today: date) -> RuleSet:
     async with engine.connect() as connection:
         rows = (await connection.execute(text(FIND_RULES))).all()
-    rules = [
-        Rule(
-            row.version_id, row.title, row.doc_type, AppliesTo(**row.applies_to), row.effective_from
-        )
-        for row in rows
-    ]
+    if not rows:
+        raise LookupError("the table `rules` is empty: run `make sources`")
+    rules = [Rule(**{**row._mapping, "applies_to": AppliesTo(**row.applies_to)}) for row in rows]
     return choose_rules(rules, program, joined, today)

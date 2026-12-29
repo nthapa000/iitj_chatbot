@@ -14,6 +14,7 @@ from app.corpus.public import (
     Labels,
     ParsedVersion,
     RegisterEntry,
+    english_key,
     find_entry,
     get_parsed_version,
     load_exclusions,
@@ -56,11 +57,20 @@ class Judgement:
     labels: Labels | None = None
 
 
-# The labels of the register, or None when the text no longer has the words we rely on.
-def _labels_of_entry(entry: RegisterEntry, tree: DocumentTree, labels: Labels) -> Labels | None:
-    content = " ".join(" ".join(block.text for block in tree.blocks).split())
-    if entry.quote.lower() not in content.lower():
-        return None
+# True when the text still has all the words we rely on.
+def _has_quotes(entry: RegisterEntry, tree: DocumentTree) -> bool:
+    content = " ".join(" ".join(block.text for block in tree.blocks).lower().split())
+    return all(quote.lower() in content for quote in entry.quotes)
+
+
+# True for a new upload of an amendment: the same words in a file that nobody has confirmed.
+def _is_unconfirmed_amendment(register: list[RegisterEntry], tree: DocumentTree) -> bool:
+    files = [entry for entry in register if entry.sha256 and entry.doc_type == "amendment"]
+    return any(_has_quotes(entry, tree) for entry in files)
+
+
+# The labels of the register in place of the ones the rules found.
+def _labels_of_entry(entry: RegisterEntry, labels: Labels) -> Labels:
     return replace(
         labels,
         title=entry.title,
@@ -73,6 +83,7 @@ def _labels_of_entry(entry: RegisterEntry, tree: DocumentTree, labels: Labels) -
 
 # Hash, skip reason and labels of a version. A regulation that is not in the register, or whose
 # page has changed, waits for review: without its students it could be shown to the wrong ones.
+# The Hindi copy of a page in the register never has the English quotes, so it waits as well.
 def _judge(
     store: LocalObjectStore,
     version: ParsedVersion,
@@ -88,12 +99,14 @@ def _judge(
         has_text = reason == EXCLUDED
         return Judgement(text_hash(tree, version.sha256) if has_text else None, reason)
     labels = label_document(url, scrub_tree(tree, url))
-    entry = find_entry(register, version.sha256, url_key(url))
-    confirmed = _labels_of_entry(entry, tree, labels) if entry else None
-    is_waiting = not confirmed and (entry or labels.doc_type in RULES_TYPES)
-    return Judgement(
-        text_hash(tree, version.sha256), NEEDS_REVIEW if is_waiting else None, confirmed or labels
+    entry = find_entry(register, version.sha256, english_key(url) or url_key(url))
+    if entry and _has_quotes(entry, tree):
+        return Judgement(text_hash(tree, version.sha256), labels=_labels_of_entry(entry, labels))
+    is_waiting = (
+        entry or labels.doc_type in RULES_TYPES or _is_unconfirmed_amendment(register, tree)
     )
+    reason = NEEDS_REVIEW if is_waiting else None
+    return Judgement(text_hash(tree, version.sha256), reason, labels)
 
 
 # Build the handler: read the stored tree, judge it, record the result.

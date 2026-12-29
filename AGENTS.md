@@ -49,7 +49,7 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 | guardrails | `backend/app/guardrails/` | nothing stored | C12 |
 | cache | `backend/app/cache/` | Redis `cache:*`, `tag:*`; Qdrant `semcache` | C13 |
 | llm_gateway | `backend/app/llm_gateway/` | every hosted model call: chat, embeddings, rerank | C11 gateway |
-| corpus | `backend/app/corpus/` | `sources`, `documents`, `document_versions`, `version_links`, `chunks`, `retire_overrides` | C3 data |
+| corpus | `backend/app/corpus/` | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides` | C3 data |
 | ingestion | `backend/ingestion/<stage>/` | `jobs`, `ocr_requests`; Qdrant writes; Blob `raw/`, `ocr/`, `parsed/` | C0 to C6 |
 | evals | `backend/evals/`, `data/golden/` | golden set, gates, baselines | C15 |
 | web | `frontend/src/` | UI | p16 to p18 |

@@ -529,17 +529,28 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Alternatives:** build them as planned (more code and one more column, with no answer that changes).
 
 ### D-065 · PR 2.4c · by the agent
-- **Decision:** `resolve_rules` takes the regulation that names the programme with the latest `enrolled_from` not after the joining month. The amendments are those whose cohort fits, split by `effective_from` into "in force" and "upcoming". It reads only documents that are in the index now, so a retired rule disappears at once.
+- **Decision:** `resolve_rules` takes the regulation that names the programme with the latest `enrolled_from` not after the joining month. The amendments are those whose cohort fits, split by `effective_from` into "in force" and "upcoming". Changed by D-067: it reads the register, not only the indexed documents.
 - **Quote check:** a register row holds words of its document. When a web page changes and the words are gone, the page is kept out with `needs_review` and a warning, instead of being shown to the old batch.
 - **A regulation or amendment without a row** gets `needs_review` too. This is found by its title, so a new circular of the Office of Academics that changes a rule without saying "amendment" is indexed as a circular for everyone (authority 1). Someone has to add it to the register to limit it to a batch or give it a start date.
 - **Branch change:** one row, for B.Tech. and B.S. students from July 2025, with "discontinued from Academic Year 2026-27" in its title. The page holds both rules, so two rows would split one page.
 - **M.S. by Research and the joint programmes in Medical Technologies** are labelled `policy` for the program `Other`. They are searchable, but nobody gets them as their regulation. The program list of DESIGN §7.2 has no value for them.
-- **Fees and most calendars are not in the register:** plain rules label them, and their rows say who they are for. Only the executive and the two B.S. calendars have a row.
+- **Fees and most calendars are not in the register:** plain rules label them, and their rows say who they are for. Only the calendars of executive, B.S., PG Certificate, PG Diploma and MBA-Tech students have a row (seven).
 - **Circular 66** starts on 4 January 2027, the first day of classes of Semester II in the academic calendar; the circular itself says only "Semester II".
 
 ### D-066 · PR 2.4c · by the agent
 - **Decision:** labels come from ordered patterns on the address, the title and the first lines, never on the whole text. The first match wins.
 - **Published date:** only from the letterhead of a file. The upload month is no longer stored, and migration 0006 removes the old values: 46% of them were over a year late. The address still holds the month, and the choice between copies reads it there. Dates that OCR broke ("1.6.January") stay empty.
 - **`closes_on`:** only for a notice with exactly one deadline. "On or before" and "valid till" are not read, because they are mostly about something else. It is a fact for the answer, and never hides a document.
-- **Titles:** the subject line, else a file name that says something, else the first lines. A web page gets its own title and its office. Titles are masked like the text (D-063).
-- **Known and left:** guides and handbooks on the main site count as policies (authority 1), also those of a lab or a ministry. Titles of some old Board minutes hold letters of an old Hindi font. A few posters and exchange programmes are `dept_page`.
+- **Titles:** the subject line, else a file name that says something, else the first lines. A web page gets its own title and its office. Titles are masked like the text (D-063). When the text hides the name of a student, the title does not come from the file name, because that can show it.
+- **Calls for applications come before brochures:** a brochure that invites applications is a notice, so its deadline is stored.
+- **Office pages:** the dual degree programmes, the wellbeing committee (`/iswc/`) and the anti sexual harassment policy count as offices. So does `/schools/` (School of Management, with the MBA fees), although DESIGN §7.3 gives schools authority 3; its research group `/schools/en/tfp` does not.
+- **Known and left:** guides and handbooks on the main site count as policies (authority 1), also those of a lab or a ministry. Some event days on posters are read as the published date (about 9 files, no rule or fee among them). Hindi month names are not read. Titles of some old Board minutes hold letters of an old Hindi font. A few posters and exchange programmes are `dept_page`.
+
+### D-067 · PR 2.4c · by the agent (after the first review)
+- **Problem:** `resolve_rules` looked only at documents in the index. When the right regulation was retired, waited for review or was never stored, it returned the one of an older batch (an MTech student of 2025 got the 2019 rules). That is a wrong answer that looks right.
+- **Decision:** a small table `rules` (migration 0007) holds the regulations and amendments of the register, and `make sources` replaces its rows. `resolve_rules` chooses from this table and then looks for the document in the index. Without a document the rule comes back with `version_id` null: name it, never answer from an older one. An empty table is an error, so "no regulation for you" never means "nobody loaded the register".
+- **A Hindi copy of a page in the register waits for review.** Before, it became a rule for everyone when its English page was kept out.
+- **A new upload of an amendment waits for review:** a file with the quotes of an amendment row and another hash. Regulations are caught by their title already.
+- **The register refuses a `mode` on a regulation or amendment,** because `resolve_rules` does not know one. A row can hold several quotes, and all must be in the text; the branch change page needs both of its rules.
+- **After a change in the register** run `make sources` and clean the documents again. Nothing does this by itself yet; PR 2.6 builds the reindex command.
+- **Alternatives:** read the YAML file at run time (the API would need the data folder, and the join would run in Python); keep the lookup on the index and add a warning (the wrong answer would stay).

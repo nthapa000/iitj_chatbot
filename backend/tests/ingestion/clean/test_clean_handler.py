@@ -42,9 +42,18 @@ REGISTER = [
         programs=["BTech"],
         enrolled_from=203007,
         effective_from=date(2030, 7, 1),
-        quote="CGPA of 8.5",
+        quotes=["CGPA of 8.5", "Branch Change"],
         source="https://iitj.ac.in/x",
-    )
+    ),
+    RegisterEntry(
+        id="circular-90",
+        sha256="9" * 64,
+        doc_type="amendment",
+        title="Circular 90",
+        programs=["PhD"],
+        quotes=["with effect from Academic Year 2030-31"],
+        source="https://iitj.ac.in/x",
+    ),
 ]
 RULE = "The tuition fee is due in the first week of July."
 
@@ -166,6 +175,33 @@ async def test_a_page_in_the_register_that_changed_waits_for_review(engine, clea
     version_id = await clean(BRANCH_CHANGE, lines)
     assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
     assert await indexable_versions(engine) == set()
+
+
+async def test_every_quote_of_a_page_must_still_be_there(engine, clean):
+    version_id = await clean(
+        BRANCH_CHANGE,
+        ["Bachelor of Technology", "Registration", "You need a CGPA of 8.5 to change."],
+    )
+    assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
+
+
+# Without its English page the Hindi copy would be a rule for everyone.
+async def test_the_hindi_copy_of_a_page_in_the_register_is_never_indexed(engine, clean):
+    await clean(
+        BRANCH_CHANGE, ["Bachelor of Technology", "Branch Change", "You need a CGPA of 9.0."]
+    )
+    hindi = await clean(
+        BRANCH_CHANGE.replace("/en/", "/hi/"),
+        ["प्रौद्योगिकी स्नातक", "शाखा परिवर्तन", "शाखा बदलने के लिए 8.5 सीजीपीए चाहिए।"],
+    )
+    assert (await labels_in_db(engine, hindi))[-1] == "needs_review"
+    assert await indexable_versions(engine) == set()
+
+
+async def test_a_new_upload_of_an_amendment_waits_for_review(engine, clean):
+    lines = ["CIRCULAR", "This holds with effect from Academic  Year 2030-31."]
+    version_id = await clean("https://iitj.ac.in/upload.pdf", lines, "mineru")
+    assert (await labels_in_db(engine, version_id))[-2:] == (None, "needs_review")
 
 
 async def test_a_regulation_that_is_not_in_the_register_waits_for_review(engine, clean):

@@ -15,6 +15,7 @@ from app.corpus.rules import (
     find_entry,
     load_rule_register,
     resolve_rules,
+    save_rule_register,
 )
 from app.corpus.sources import (
     ContactOffice,
@@ -28,7 +29,7 @@ from app.corpus.sources import (
     mark_crawled,
     upsert_sources,
 )
-from app.corpus.url_keys import url_key
+from app.corpus.url_keys import english_key, url_key
 from app.corpus.versions import (
     FetchedFile,
     VersionFile,
@@ -60,6 +61,7 @@ __all__ = [
     "load_contacts",
     "load_exclusions",
     "enabled_sources",
+    "english_key",
     "load_rule_register",
     "load_sources",
     "mark_crawled",
@@ -68,6 +70,7 @@ __all__ = [
     "record_not_found",
     "record_parse",
     "resolve_rules",
+    "save_rule_register",
     "upsert_sources",
     "url_key",
 ]

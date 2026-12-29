@@ -24,6 +24,9 @@ DESIGN_COLUMNS = {
         "text", "tokens", "prev_id", "next_id", "parent_id", "index_version",
     },
     # DESIGN lists no key for overrides; the migration adds `override_id` to identify a row.
+    "rules": {
+        "rule_id", "sha256", "page", "doc_type", "title", "applies_to", "effective_from",
+    },
     "retire_overrides": {
         "override_id", "doc_id", "version_id", "action", "by_admin", "reason", "created_at",
     },

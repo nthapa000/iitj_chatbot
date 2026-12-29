@@ -22,10 +22,8 @@ CIRCULARS = ["circular-51", "circular-52"]
 # The ids of the base regulation, the amendments in force and the upcoming ones.
 def rules_of(program: str, joined: int, today: date = TODAY) -> tuple:
     found: RuleSet = choose_rules(RULES, program, joined, today)
-    base = found.base.version_id if found.base else None
-    return base, *(
-        [rule.version_id for rule in part] for part in (found.amendments, found.upcoming)
-    )
+    base = found.base.rule_id if found.base else None
+    return base, *([rule.rule_id for rule in part] for part in (found.amendments, found.upcoming))
 
 
 @pytest.mark.parametrize(
@@ -92,7 +90,7 @@ ENTRY = """
   title: Rules
   programs: [BTech]
   enrolled_from: 201907
-  quote: For Students
+  quotes: [For Students]
   source: https://iitj.ac.in/x
 """.format(sha="a" * 64)
 
@@ -107,7 +105,9 @@ ENTRY = """
         ("201907", "201913"),
         ("201907", "201907\n  enrolled_to: 201906"),
         ("  programs: [BTech]\n", ""),
-        ("  quote: For Students\n", ""),
+        ("  quotes: [For Students]\n", ""),
+        ("[For Students]", "[]"),
+        ("programs: [BTech]", "programs: [BTech]\n  mode: [executive]"),
         ("https://iitj.ac.in/x", "https://example.com/x"),
         ("title: Rules", "title: Rules\n  extra: 1"),
     ],
