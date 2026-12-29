@@ -58,7 +58,7 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
    vercel env ls                      # names only; check nothing is missing
    ```
 9. For local runs with real providers, put keys in your own `.env` (never committed, never read by agents).
-10. Google sign-in (PR 6.1): create an OAuth client in Google Cloud, add the production and preview callback URLs, store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `vercel env add`.
+10. Google sign-in (PR 6.1): in Google Cloud create an OAuth client of type "Web application", with the consent screen limited to the `openid` and `email` scopes, and add the redirect URI `https://<your domain>/auth/google/callback` (locally `http://localhost:5173/auth/google/callback`). Store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `vercel env add`, and migrate Neon to the newest revision first (the `users` table). Without a client id the sign-in link answers 503 and guests still work. `JWT_SECRET` should be at least 32 random characters.
 
 ## 4b. First deploy: exactly which variables (PR 1.4.3)
 The first deploy serves the fake stub chat, so it needs only the stores and two real secrets. Every other variable in §14 keeps its safe default (`fake` providers). Add these to **Preview** and **Production** (names only here; you type the values):

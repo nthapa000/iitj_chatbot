@@ -423,11 +423,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 6.1.1 | Google OIDC login and callback; verify the id token and `hd = iitj.ac.in` on the server | `feat(identity): sign in with institute google accounts` | a non-iitj account gets 403 | [ ] |
-| 6.1.2 | Our JWT (sub, role, program, mode, joined, 30 min) in an httpOnly cookie; logout | `feat(identity): issue session tokens with cohort` | tampered token gets 401 | [ ] |
-| 6.1.3 | Profile: cohort picked once, consent notice | `feat(identity): add profile and consent` | `PUT /v1/me/profile` validates | [ ] |
-| 6.1.4 | Rate limits (user 20/min and 300/day, guest 5/min per IP), `Retry-After`, in-process fallback | `feat(identity): add rate limits` | 6th guest call in a minute gets 429 | [ ] |
-| 6.1.5 | Guest mode: public answers, no history | `feat(chat): allow guest questions with lower limits` | guest flow test | [ ] |
+| 6.1.1 | Google OIDC login and callback; verify the id token and `hd = iitj.ac.in` on the server | `feat(identity): sign in with institute google accounts` | a non-iitj account gets 403 | [x] tried with a fake Google only (D-092) |
+| 6.1.2 | Our JWT (sub, role, program, mode, joined, 30 min) in an httpOnly cookie; logout | `feat(identity): issue session tokens with cohort` | tampered token gets 401 | [x] |
+| 6.1.3 | Profile: cohort picked once, consent notice | `feat(identity): add profile and consent` | `PUT /v1/me/profile` validates | [x] backend; the screen is PR 6.3 |
+| 6.1.4 | Rate limits (user 20/min and 300/day, guest 5/min per IP), `Retry-After`, in-process fallback | `feat(identity): add rate limits` | 6th guest call in a minute gets 429 | [x] |
+| 6.1.5 | Guest mode: public answers, no history | `feat(chat): allow guest questions with lower limits` | guest flow test | [x] |
 - Also run `/security-review` before merging.
 
 ### PR 6.2 · Chat API · M
