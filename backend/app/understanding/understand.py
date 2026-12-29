@@ -72,12 +72,16 @@ def changes_topic(question: str, turns: list[Turn], summary: str) -> bool:
 
 
 # Greetings and questions about the student's own records end here; the rest is made searchable.
-async def understand(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> Understood:
+# Without `rewrite_first` a first question is searched as typed (degradation level 1).
+async def understand(
+    message: str, turns: list[Turn], summary: str, cohort: Cohort, rewrite_first: bool = True
+) -> Understood:
     if is_chit_chat(message):
         return Understood(message, lang_of(message), "chit_chat", cohort)
     if is_personal(message):
         return Understood(message, lang_of(message), "personal", cohort)
-    needed = not is_clear(message, turns, summary, cohort)
+    first = not turns and not summary
+    needed = not is_clear(message, turns, summary, cohort) and (rewrite_first or not first)
     read = await rewrite(message, turns, summary) if needed else None
     standalone = read.standalone if read else message
     intent = read.intent if read else rule_intent(message)

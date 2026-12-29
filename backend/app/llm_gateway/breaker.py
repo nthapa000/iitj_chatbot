@@ -31,6 +31,10 @@ class Breaker:
         self.opened_at = self.clock()
         return True
 
+    # Whether calls are being held back now; unlike `allows`, asking changes nothing.
+    def is_open(self) -> bool:
+        return self.opened_at is not None and self.clock() - self.opened_at < OPEN_SECONDS
+
     # Note how a call went, and open or close on it.
     def record(self, ok: bool) -> None:
         now = self.clock()

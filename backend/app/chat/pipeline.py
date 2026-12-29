@@ -10,10 +10,11 @@ import re
 import secrets
 import time
 from dataclasses import asdict, replace
+from functools import partial
 
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
-from app.chat import cached
+from app.chat import cached, degrade
 from app.chat import log as message_log
 from app.chat.log import Exchange
 from app.chat.replies import Prepared, Reply, citation, not_found, source_of, without_search
@@ -24,6 +25,7 @@ from app.generation.public import (
     contact_of,
     known_facts,
     say,
+    search_only,
     student_line,
     write_answer,
 )
@@ -50,13 +52,14 @@ log = logging.getLogger("askiitj.chat")
 # Search, rerank and read around the best passages. No passages means not found. The last value
 # says that a part of the search could not run.
 async def find_passages(
-    question: str, cohort: Cohort
+    question: str, cohort: Cohort, narrow: bool = False
 ) -> tuple[list[Context], RuleSet | None, bool]:
     engine, settings = get_engine(), Settings()
+    fewer = {"limit": degrade.NARROW_CANDIDATES} if narrow else {}
     try:
         # A stalled database must not hold the student: a TimeoutError is an OSError, below.
         async with asyncio.timeout(SEARCH_TIMEOUT_SECONDS):
-            found = await search(engine, question, cohort, settings.embed_model)
+            found = await search(engine, question, cohort, settings.embed_model, **fewer)
             chosen = await rerank(engine, question, found.hits, settings)
             ids = [item.hit.chunk_id for item in chosen.passages]
             contexts = await get_contexts(engine, ids, cached.CONTEXT_MAX_TOKENS) if ids else []
@@ -68,7 +71,7 @@ async def find_passages(
         log.error("database unreachable", extra={"error_type": type(error).__name__})
         message = "The documents cannot be searched just now. Please try again in a moment."
         raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, message) from error
-    return contexts, found.rules, found.degraded or chosen.degraded
+    return contexts, found.rules, narrow or found.degraded or chosen.degraded
 
 
 # The id the client gave when it is one of ours, else a new one.
@@ -136,47 +139,66 @@ async def prepare(
     kept = memory is None  # a dialogue passed in is never written back
     if kept:
         memory = await memory_of(conversation, conversation_id)
-    understood = await understand(message, memory.turns, memory.summary, cohort)
+    level = await degrade.current_level() if kept else 0  # an eval measures the full service
+    stages, clock = {}, time.monotonic()
+    read = level < degrade.SKIP_REWRITE
+    understood = await understand(message, memory.turns, memory.summary, cohort, read)
+    stages["understand"] = elapsed_ms(clock)
     lang = reply_language(understood.lang, lang)
     summary = "" if understood.new_topic else memory.summary
     if understood.new_topic and kept:
         await keep_summary(conversation, "")
     known = (conversation, message, understood, lang)
+    so_far = {"level": level, "stages": stages}
     if reply := without_search(understood, lang):
-        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
-    asked = None
+        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started), **so_far)
+    asked, clock = None, time.monotonic()
     if kept:  # an eval asks afresh every time
         asked = await cached.question_for(get_engine(), message, memory, understood, lang)
-    if asked and (hit := await cached.recall(get_engine(), asked)):
-        return given_before(known, hit, elapsed_ms(started))
-    return await searched(known, summary, asked, kept, started)
+    hit = await cached.recall(get_engine(), asked) if asked else None
+    stages["cache"] = elapsed_ms(clock)
+    if hit:
+        return given_before(known, hit, elapsed_ms(started), so_far)
+    return await searched(known, summary, asked, kept, started, so_far)
 
 
 # Find the passages and build the prompt; with none, the answer is that there is no answer.
 async def searched(
-    known: tuple, summary: str, asked: cached.Asked | None, kept: bool, started: float
+    known: tuple,
+    summary: str,
+    asked: cached.Asked | None,
+    kept: bool,
+    started: float,
+    so_far: dict,
 ) -> Prepared:
     _, _, understood, lang = known
+    narrow = so_far["level"] >= degrade.NARROW
     search_of = (understood.standalone, understood.cohort)
+    find = partial(find_passages, narrow=True) if narrow else find_passages
+    clock = time.monotonic()
     if kept:
-        found = await cached.passages_for(get_engine(), *search_of, find_passages)
+        found = await cached.passages_for(get_engine(), *search_of, find)
     else:
-        found = await find_passages(*search_of)
+        found = await find(*search_of)
+    so_far["stages"]["retrieve"] = elapsed_ms(clock)
     passages, rules, degraded = found
+    made = {"prepare_ms": elapsed_ms(started), "degraded": degraded, **so_far}
     if not passages:
-        reply = not_found(understood, lang)
-        return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started), degraded=degraded)
+        return Prepared(*known, reply=not_found(understood, lang), **made)
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
+    if narrow:
+        student += "\nKeep the answer under 60 words."
     messages = build_messages(understood.standalone, student, summary, passages)
-    made = {"given": "\n".join(known_facts(understood.cohort, rules)), "degraded": degraded}
-    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), asked=asked, **made)
+    given = "\n".join(known_facts(understood.cohort, rules))
+    return Prepared(*known, passages, messages, given=given, asked=asked, **made)
 
 
 # An answer given before: the same words and sources, and no model is asked.
-def given_before(known: tuple, hit: cached.Hit, prepare_ms: int) -> Prepared:
+def given_before(known: tuple, hit: cached.Hit, prepare_ms: int, so_far: dict) -> Prepared:
     citations = [citation(n, hit.passages[n - 1]) for n in hit.cited]
     reply = Reply("answered", hit.text, citations, verified=True)
-    return Prepared(*known, hit.passages, reply=reply, prepare_ms=prepare_ms, cache=hit.kind)
+    made = {"reply": reply, "prepare_ms": prepare_ms, "cache": hit.kind, **so_far}
+    return Prepared(*known, hit.passages, **made)
 
 
 # The reply to a prepared question; the model is asked here.
@@ -184,7 +206,12 @@ async def finish(prepared: Prepared) -> Reply:
     if prepared.reply:
         return prepared.reply
     sources = [source_of(passage) for passage in prepared.passages]
-    written = await write_answer(prepared.messages, sources, prepared.given, prepared.lang)
+    if prepared.level >= degrade.SEARCH_ONLY:
+        written = search_only(prepared.lang, len(sources))
+    else:
+        spare = prepared.level >= degrade.SPARE_FIRST
+        asked = (prepared.messages, sources, prepared.given, prepared.lang)
+        written = await write_answer(*asked, spare_first=spare)
     made = {"model": written.model, "tokens": written.tokens, "cost_usd": written.cost_usd}
     if written.status == "not_found":
         log.info("content gap", extra={"reason": "model", "passages": len(prepared.passages)})
@@ -199,7 +226,7 @@ async def finish(prepared: Prepared) -> Reply:
 
 # Keep an answer for the next student of the same kind; never one from a weaker search.
 async def keep(prepared: Prepared, reply: Reply) -> None:
-    if not prepared.degraded:
+    if not prepared.degraded and prepared.level < degrade.NARROW:
         cited = [item.n for item in reply.citations]
         await cached.keep(get_engine(), prepared.asked, prepared.passages, reply.text, cited)
 
@@ -226,11 +253,12 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
         "answer.v1" if reply.model else None,
         reply.tokens,
         reply.cost_usd,
-        {"prepare": prepared.prepare_ms, "answer": answer_ms},
+        {**prepared.stages, "prepare": prepared.prepare_ms, "answer": answer_ms},
         verified=reply.verified,
         draft=reply.draft,
         user_id=prepared.user_id,
         cache=prepared.cache,
+        degrade_level=prepared.level,
     )
 
 

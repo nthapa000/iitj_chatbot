@@ -66,13 +66,23 @@ def withheld(reason: str, lang: str, passages: int, draft: str | None = None) ->
     return Written("could_not_verify", say(reason, lang), everything, draft=draft)
 
 
+# No model is asked: the passages are listed and nothing is written (degradation level 4).
+def search_only(lang: str, passages: int) -> Written:
+    return withheld("no_model", lang, passages)
+
+
 # An answer from the passages of the prompt: `sources` is what each one states, in their order,
 # and `given` what code knows about the student and their rules.
 async def write_answer(
-    messages: list[ChatMessage], sources: list[Source], given: str, lang: str
+    messages: list[ChatMessage],
+    sources: list[Source],
+    given: str,
+    lang: str,
+    spare_first: bool = False,
 ) -> Written:
+    call = {"prompt_name": "answer", "prompt_version": "v1", "spare_first": spare_first}
     try:
-        reply = await complete(messages, prompt_name="answer", prompt_version="v1")
+        reply = await complete(messages, **call)
     except AppError as error:
         if error.code not in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.BUDGET_EXCEEDED):
             raise
