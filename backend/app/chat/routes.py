@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.chat.access import cohort_of, usable_conversation
+from app.chat.api import router as api_router
 from app.chat.events import (
     CohortUsed,
     ErrorBody,
@@ -39,6 +40,7 @@ from app.shared.public import AppError, ErrorCode, get_request_id
 
 MAX_MESSAGE_CHARS = 1000  # our choice for v1: a question, not an essay
 router = APIRouter(prefix="/v1")
+router.include_router(api_router)  # history, feedback, sources and suggestions
 log = logging.getLogger("askiitj.chat")
 
 

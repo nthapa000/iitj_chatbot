@@ -108,3 +108,13 @@ async def keep_summary(conversation_id: str, summary: str) -> None:
             await get_redis().set(key, summary, ex=TTL_SECONDS)
     except REDIS_FAILURES:
         log.warning("chat memory unreachable")
+
+
+# Drop everything remembered of a conversation the student deleted.
+async def forget(conversation_id: str) -> None:
+    key = f"mem:{conversation_id}"
+    try:
+        async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
+            await get_redis().delete(key, f"{key}:summary", f"{key}:count")
+    except REDIS_FAILURES:
+        log.warning("chat memory unreachable")  # it expires within two hours anyway

@@ -102,3 +102,30 @@ async def get_contexts(
             passages.append(build(found[chunk_id], members, max_tokens, sent))
             sent |= passages[-1].covers
     return passages
+
+
+# The stored chunk a citation names, unless its document was retired.
+CITED = """
+    select d.title, c.section_path, c.page, c.bbox, v.published, v.source_url, c.text
+    from chunks c
+    join document_versions v on v.version_id = c.version_id
+    join documents d on d.doc_id = v.doc_id
+    where c.chunk_id = :id and v.status <> 'retired'
+"""
+
+
+# What a student sees when a citation is opened; None when there is nothing to show.
+async def get_cited_chunk(engine: AsyncEngine, chunk_id: UUID) -> dict | None:
+    async with engine.connect() as connection:
+        row = (await connection.execute(text(CITED), {"id": chunk_id})).mappings().first()
+    if row is None:
+        return None
+    return {
+        "title": row["title"],
+        "section": " > ".join(row["section_path"] or []) or None,
+        "page": row["page"] or 1,
+        "bbox": row["bbox"],
+        "published": row["published"],
+        "official_url": row["source_url"] or "",
+        "text": row["text"],
+    }

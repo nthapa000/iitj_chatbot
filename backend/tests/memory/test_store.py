@@ -4,7 +4,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisDown
 
 from app.llm_gateway import gateway
-from app.memory.public import Memory, Turn, append, load
+from app.memory.public import Memory, Turn, append, forget, load
 
 
 class FakeRedis:
@@ -35,6 +35,10 @@ class FakeRedis:
 
     async def expire(self, key, seconds):
         self.ttl[key] = seconds
+
+    async def delete(self, *keys):
+        for key in keys:
+            self.data.pop(key, None)
 
     def pipeline(self, transaction=True):
         return FakePipeline(self)
@@ -164,3 +168,11 @@ async def test_no_summary_is_written_when_the_turns_cannot_be_read(redis, monkey
         await append("c_1", f"question {number}", "answer")
 
     assert provider.calls == [] and redis.data["mem:c_1:summary"] == "good"
+
+
+async def test_forgetting_a_conversation_removes_every_key(redis) -> None:
+    await append("c1", "q", "a")
+
+    await forget("c1")
+
+    assert not [key for key in redis.data if key.startswith("mem:c1")]

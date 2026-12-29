@@ -20,13 +20,19 @@ KEPT_TURNS = 4  # as many as the memory keeps
 
 logger = logging.getLogger("askiitj.chat")
 
-# A conversation begun as a guest becomes the student's who goes on with it; an owner stays.
+# A conversation begun as a guest becomes the student's who goes on with it; an owner stays. A
+# deleted one says so, and takes no more messages.
 ADD_CONVERSATION = """
     insert into conversations (conversation_id, user_id) values (:id, :user_id)
     on conflict (conversation_id)
     do update set user_id = coalesce(conversations.user_id, excluded.user_id)
+    returning deleted_at
 """
-OWNER = "select user_id from conversations where conversation_id = :id"
+# No user id is "deleted", so a deleted conversation is nobody's.
+OWNER = """
+    select case when deleted_at is null then user_id else 'deleted' end
+    from conversations where conversation_id = :id
+"""
 ADD_MESSAGE = """
     insert into messages (message_id, conversation_id, role, text_masked, rewritten, intent, lang,
                           cohort_used, status, verified, index_version, prompt_version, model,
@@ -121,7 +127,8 @@ async def insert(engine: AsyncEngine, exchange: Exchange, index_version: str | N
     ]
     async with engine.begin() as connection:
         owned = {"id": exchange.conversation_id, "user_id": exchange.user_id}
-        await connection.execute(text(ADD_CONVERSATION), owned)
+        if await connection.scalar(text(ADD_CONVERSATION), owned) is not None:
+            return
         await connection.execute(text(ADD_MESSAGE), message_rows(exchange, index_version))
         if citations:
             await connection.execute(text(ADD_CITATION), citations)
