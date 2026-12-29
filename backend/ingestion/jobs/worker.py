@@ -5,8 +5,11 @@ Run it with `make worker`. On SIGTERM or Ctrl+C it finishes the job in hand and 
 
 import asyncio
 import contextlib
+import logging
 import signal
+import time
 from collections.abc import Awaitable, Callable
+from functools import partial
 
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -15,8 +18,12 @@ from app.shared.public import mask
 from ingestion.chunking.handler import chunk_handler_from_settings
 from ingestion.clean.handler import clean_handler_from_settings
 from ingestion.crawler.handler import crawl_handler_from_settings
+from ingestion.indexing.handler import index_handler_from_settings
+from ingestion.indexing.reconcile import reconcile
 from ingestion.jobs import queue
 from ingestion.parser.handler import parse_handler_from_settings
+
+logger = logging.getLogger("askiitj.worker")
 
 Handler = Callable[[queue.Job], Awaitable[None]]
 
@@ -29,6 +36,8 @@ MAX_ERROR_CHARS = 500
 
 # Longest a handler may run; a stuck job then fails and is retried instead of blocking the worker.
 HANDLER_TIMEOUT_SECONDS = 1800.0
+# How often an idle worker compares the corpus with the index.
+HOUSEKEEPING_SECONDS = 3600.0
 
 
 # Keep touching a running job until the worker cancels this task.
@@ -71,6 +80,14 @@ async def sleep_unless_stopped(stop: asyncio.Event, seconds: float) -> None:
         await asyncio.wait_for(stop.wait(), seconds)
 
 
+# A failing housekeeping run is logged and tried again later; the worker goes on.
+async def keep_house(task: Callable[[], Awaitable[None]]) -> None:
+    try:
+        await task()
+    except Exception as error:
+        logger.warning("housekeeping failed", extra={"error_type": type(error).__name__})
+
+
 # Work through the queue until `stop` is set; a job already running is always finished first.
 async def run_worker(
     engine: AsyncEngine,
@@ -80,10 +97,17 @@ async def run_worker(
     poll_seconds: float = POLL_SECONDS,
     heartbeat_seconds: float = HEARTBEAT_SECONDS,
     handler_timeout_seconds: float = HANDLER_TIMEOUT_SECONDS,
+    on_idle: Callable[[], Awaitable[None]] | None = None,
+    idle_every: float = HOUSEKEEPING_SECONDS,
 ) -> None:
+    due = 0.0  # the first idle moment runs the housekeeping
     while not stop.is_set():
         job = await queue.claim(engine)
         if job is None:
+            if on_idle and time.monotonic() >= due:
+                due = time.monotonic() + idle_every
+                await keep_house(on_idle)
+                continue
             await sleep_unless_stopped(stop, poll_seconds)
             continue
         await process(engine, job, handlers, heartbeat_seconds, handler_timeout_seconds)
@@ -99,15 +123,15 @@ async def main() -> None:
     for signal_number in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signal_number, lambda *_: loop.call_soon_threadsafe(stop.set))
     try:
-        # PR 2.6 adds index.
         settings = Settings()
         handlers = {
             "crawl": crawl_handler_from_settings(engine, settings),
             "parse": parse_handler_from_settings(engine, settings),
             "clean": clean_handler_from_settings(engine, settings),
             "chunk": chunk_handler_from_settings(engine, settings),
+            "index": index_handler_from_settings(engine, settings),
         }
-        await run_worker(engine, handlers, stop)
+        await run_worker(engine, handlers, stop, on_idle=partial(reconcile, engine))
     finally:
         await engine.dispose()
 

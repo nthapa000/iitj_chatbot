@@ -15,6 +15,13 @@ FIND_SOURCE = """
     from document_versions v join documents d on d.doc_id = v.doc_id
     where v.version_id = :version_id
 """
+# Remember that the version was cut, and whether it belonged in the index then.
+MARK_CUT = """
+    update document_versions
+    set stage_status = stage_status || jsonb_build_object(
+        'chunk', jsonb_build_object('status', 'done', 'indexable', cast(:indexable as boolean)))
+    where version_id = :version_id
+"""
 DELETE_CHUNKS = "delete from chunks where version_id = :version_id"
 INSERT_CHUNK = """
     insert into chunks (chunk_id, version_id, kind, section_path, page, bbox, context_header,
@@ -64,10 +71,14 @@ async def get_chunk_source(engine: AsyncEngine, version_id: str) -> ChunkSource 
     return ChunkSource(**row._mapping)
 
 
-# Put these chunks in place of all chunks of the version, in one step.
-async def replace_chunks(engine: AsyncEngine, version_id: str, chunks: list[Chunk]) -> None:
+# Put these chunks in place of all chunks of the version, in one step. `indexable` is False for
+# a version that was cut away because it does not belong in the index (D-071).
+async def replace_chunks(
+    engine: AsyncEngine, version_id: str, chunks: list[Chunk], *, indexable: bool = True
+) -> None:
     rows = [asdict(chunk) | {"version_id": version_id} for chunk in chunks]
     async with engine.begin() as connection:
         await connection.execute(text(DELETE_CHUNKS), {"version_id": version_id})
         if rows:
             await connection.execute(text(INSERT_CHUNK), rows)
+        await connection.execute(text(MARK_CUT), {"version_id": version_id, "indexable": indexable})

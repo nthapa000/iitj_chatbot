@@ -143,3 +143,22 @@ async def test_heartbeat_keeps_updated_at_fresh_while_a_job_runs(engine) -> None
 
     assert fresh == [True]
     assert (await read_job(engine, job_id))[0] == "done"
+
+
+# Between jobs the worker does its housekeeping, once per interval, and survives its failure.
+async def test_an_idle_worker_runs_its_housekeeping_once_per_interval(engine) -> None:
+    calls: list[int] = []
+    stop = asyncio.Event()
+
+    async def housekeeping() -> None:
+        calls.append(1)
+        raise RuntimeError("database away")
+
+    worker = asyncio.create_task(
+        run_worker(engine, {}, stop, poll_seconds=FAST_POLL, on_idle=housekeeping, idle_every=60)
+    )
+    await asyncio.sleep(FAST_POLL * 10)
+    stop.set()
+    await asyncio.wait_for(worker, 5)
+
+    assert calls == [1]

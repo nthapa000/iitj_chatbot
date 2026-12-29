@@ -109,3 +109,13 @@ async def test_of_two_copies_of_a_text_only_one_is_cut(engine, stages):
     for version_id in copies:
         await chunk(queue.Job(1, "chunk", version_id, None, 1))
     assert len(await stored(engine)) == 1
+
+
+# The new chunks have no points yet, so their indexing is queued.
+async def test_chunking_queues_the_indexing(engine, stages):
+    parsed, chunk = stages
+    version_id = await parsed(["Office of Academics", "Fees", TEXT])
+    await chunk(queue.Job(1, "chunk", version_id, None, 1))
+    query = text("select version_id::text from jobs where stage = 'index'")
+    async with engine.connect() as connection:
+        assert (await connection.execute(query)).scalars().all() == [version_id]
