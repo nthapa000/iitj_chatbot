@@ -102,12 +102,13 @@ async def version_statuses(engine: AsyncEngine, version_ids: list[str]) -> dict[
         return dict((await connection.execute(query, {"ids": version_ids})).all())
 
 
-# The document and the indexed text of these chunks, for the reranker and the answer.
+# The document and the indexed text of these chunks, for the reranker and the answer. The status is
+# read here because the copy in the index can lag behind a retire.
 async def get_passages(engine: AsyncEngine, chunk_ids: list[UUID]) -> dict[UUID, tuple[str, str]]:
     query = text(
         "select c.chunk_id, v.doc_id, c.context_header, c.text from chunks c "
         "join document_versions v on v.version_id = c.version_id "
-        "where c.chunk_id = any(cast(:ids as uuid[]))"
+        "where c.chunk_id = any(cast(:ids as uuid[])) and v.status = 'current'"
     )
     async with engine.connect() as connection:
         rows = await connection.execute(query, {"ids": chunk_ids})
