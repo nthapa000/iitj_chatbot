@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.chat.log import USER_LOCK
 from app.shared.public import mask
 
 TITLE_CHARS = 80
@@ -43,12 +44,27 @@ CLOSE = """
     where conversation_id = :id and user_id = :user_id and deleted_at is null
     returning conversation_id
 """
-# Every conversation of one student, those already deleted included.
+# Everything of one student, in a few statements however much there is. A rating is deleted by
+# its owner: it may outlive the answer it was given to.
+THEIRS = "select conversation_id from conversations where user_id = :user_id"
+ERASE_ALL = [
+    f"""delete from feedback where user_id = :user_id or message_id in
+        (select message_id from messages where conversation_id in ({THEIRS}))""",
+    f"""delete from citations where message_id in
+        (select message_id from messages where conversation_id in ({THEIRS}))""",
+    f"delete from messages where conversation_id in ({THEIRS})",
+]
 CLOSE_ALL = """
     update conversations
     set deleted_at = coalesce(deleted_at, now()), title = null, summary = null
     where user_id = :user_id
     returning conversation_id
+"""
+# Marks the account as deleted, so that a late write of the log is turned away (chat.log).
+LEAVE_MARK = """
+    insert into conversations (conversation_id, user_id, deleted_at)
+    values ('gone:' || :user_id, :user_id, now())
+    on conflict (conversation_id) do nothing
 """
 ERASE = [
     """delete from feedback where message_id in
@@ -65,8 +81,9 @@ ANSWERED = """
     for share of c
 """
 KEEP_FEEDBACK = """
-    insert into feedback (feedback_id, message_id, rating, reason, comment, review_status)
-    values (:feedback_id, :message_id, :rating, :reason, :comment, :review_status)
+    insert into feedback
+        (feedback_id, message_id, user_id, rating, reason, comment, review_status)
+    values (:feedback_id, :message_id, :user_id, :rating, :reason, :comment, :review_status)
     on conflict (message_id) do update set
         rating = excluded.rating, reason = excluded.reason, comment = excluded.comment,
         review_status = excluded.review_status, created_at = now()
@@ -123,11 +140,14 @@ async def delete(engine: AsyncEngine, user_id: str, conversation_id: str) -> boo
 
 # Delete everything of the student; returns the conversations, so that memory can forget them.
 async def delete_all(engine: AsyncEngine, user_id: str) -> list[str]:
+    values = {"user_id": user_id}
     async with engine.begin() as connection:
-        found = list(await connection.scalars(text(CLOSE_ALL), {"user_id": user_id}))
-        for conversation_id in found:
-            for statement in ERASE:
-                await connection.execute(text(statement), {"id": conversation_id})
+        # The log takes the same lock, so no write of this student runs alongside.
+        await connection.execute(text(USER_LOCK), values)
+        for statement in ERASE_ALL:
+            await connection.execute(text(statement), values)
+        found = list(await connection.scalars(text(CLOSE_ALL), values))
+        await connection.execute(text(LEAVE_MARK), values)
     return found
 
 
@@ -140,6 +160,7 @@ async def keep_feedback(engine: AsyncEngine, user_id: str, given: Feedback) -> b
         values = {
             "feedback_id": f"fb_{uuid.uuid4().hex}",
             "message_id": given.answer_id,
+            "user_id": user_id,
             "rating": given.rating,
             "reason": given.reason,
             "comment": mask(given.comment) if given.comment else None,

@@ -819,3 +819,4 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Grievance contact is not invented:** it comes from `VITE_GRIEVANCE_CONTACT`, and the notice says when none is named.
 - **Red team:** the existing guards already withstood every case added. One visible order in a page takes its whole passage out of the index, as before.
 - **Headers in `vercel.json`,** one rule for all responses. Checked with the built app in a browser: nothing blocked.
+- **From the PR review:** a rating now names its student (migration 0016), because it outlives its answer; deletion takes a few set-based statements; a mark stops a late write from storing words again (the 2 h memory of an answer in flight just expires); limits are counted by a hash of the Google id in the session, so a new account gives no new allowance; the notice says what else is kept and sent.

@@ -28,7 +28,7 @@ log = logging.getLogger("askiitj.identity")
 # The student, or a hash of the address a guest asks from.
 def caller(user: User | None, request: Request) -> str:
     if user:
-        return f"u:{user.user_id}"
+        return f"u:{user.counted_as or user.user_id}"
     address = request.client.host if request.client else "unknown"
     # Vercel writes this header itself; anywhere else the client could.
     if Settings().vercel_env:

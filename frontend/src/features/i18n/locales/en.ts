@@ -68,11 +68,11 @@ export const en = {
   "privacy.unofficial":
     "AskIITJ is an unofficial student project. It is not run or endorsed by IIT Jodhpur.",
   "privacy.kept":
-    "What is kept: your questions and the answers, with phone, roll and ID numbers masked, and your ratings and comments. If you sign in, also your programme, mode and joining month, and a one-way code of your Google account. No name and no email address is stored.",
+    "What is kept: your questions and the answers, with phone, roll and ID numbers masked, and your ratings and comments. If you sign in, also your programme, mode and joining month, and a one-way code of your Google account. We take no name or email address from your Google account. A name you type is kept as written, so do not type names.",
   "privacy.use":
-    "What it is used for: answering your questions, limiting abuse and finding wrong answers. It is not sold or used for advertising.",
+    "What it is used for: answering your questions, limiting abuse and finding wrong answers. It is not sold or used for advertising. To limit abuse, questions are counted for up to a day by account, or for guests by a code made from the network address; the hosting provider keeps its own access logs.",
   "privacy.shared":
-    "Who handles it: the providers that host the site and its database. A masked question may also be sent to model and monitoring services to write and check the answer.",
+    "Who handles it: the providers that host the site and its database. A masked question, with the last turns of the chat and your programme, mode and joining month, may also be sent to model and monitoring services to write and check the answer.",
   "privacy.long":
     "How long: questions and answers 180 days, ratings and comments 2 years. One cookie keeps you signed in, and your browser remembers your language.",
   "privacy.rights":

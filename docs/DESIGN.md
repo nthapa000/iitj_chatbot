@@ -288,7 +288,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `draft_masked` (the model's text of a withheld answer, for review; the review queue is the rows with status `could_not_verify` and a draft), `created_at`.
 - `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
-- `feedback`: `feedback_id` PK, `message_id` (one row per answer), `rating`, `reason` (wrong, outdated, incomplete, other), `comment` (masked), `review_status` (`open` for a thumbs down), `reviewer`, `fixed_chunk_id`, `created_at`.
+- `feedback`: `feedback_id` PK, `message_id` (one row per answer), `user_id`, `rating`, `reason` (wrong, outdated, incomplete, other), `comment` (masked), `review_status` (`open` for a thumbs down), `reviewer`, `fixed_chunk_id`, `created_at`.
 - Deleting a conversation removes its messages, citations and feedback at once and keeps the `conversations` row with `deleted_at`, so the id is never used again (D-093). `messages` has monthly partitions for 2027 and 2028; other rows go to the default partition.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 

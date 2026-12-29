@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass, field
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.memory.public import Turn
 from app.retrieval.public import live_build
@@ -28,6 +28,9 @@ ADD_CONVERSATION = """
     do update set user_id = coalesce(conversations.user_id, excluded.user_id)
     returning deleted_at
 """
+# Held by each write for a student and by the deletion of their account, until it commits.
+USER_LOCK = "select pg_advisory_xact_lock(hashtext(:user_id))"
+ACCOUNT_DELETED = "select 1 from conversations where conversation_id = 'gone:' || :user_id"
 # No user id is "deleted", so a deleted conversation is nobody's.
 OWNER = """
     select case when deleted_at is null then user_id else 'deleted' end
@@ -128,12 +131,20 @@ def message_rows(exchange: Exchange, index_version: str | None) -> list[dict]:
     return [question, answer]
 
 
+async def account_deleted(connection: AsyncConnection, user_id: str) -> bool:
+    values = {"user_id": user_id}
+    await connection.execute(text(USER_LOCK), values)
+    return await connection.scalar(text(ACCOUNT_DELETED), values) is not None
+
+
 async def insert(engine: AsyncEngine, exchange: Exchange, index_version: str | None) -> None:
     citations = [
         {"message_id": exchange.answer_id, "n": n, "chunk_id": chunk, "cited": cited}
         for n, chunk, cited in exchange.passages
     ]
     async with engine.begin() as connection:
+        if exchange.user_id and await account_deleted(connection, exchange.user_id):
+            return
         owned = {"id": exchange.conversation_id, "user_id": exchange.user_id}
         if await connection.scalar(text(ADD_CONVERSATION), owned) is not None:
             return

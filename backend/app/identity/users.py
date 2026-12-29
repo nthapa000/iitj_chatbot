@@ -14,7 +14,7 @@ from app.identity.tokens import User
 from app.shared.public import AppError, ErrorCode
 
 TIMEOUT_SECONDS = 3.0
-COLUMNS = "user_id, role, program, mode, joined, consent_at"
+COLUMNS = "user_id, role, program, mode, joined, consent_at, google_sub_hash"
 # The update changes nothing; it makes the existing row come back.
 SIGN_IN = f"""
     insert into users (user_id, google_sub_hash) values (:user_id, :sub_hash)
@@ -51,7 +51,10 @@ async def run(engine: AsyncEngine, statement: str, values: dict) -> Account | No
         raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, message) from error
     if row is None:
         return None
-    user = User(row["user_id"], row["role"], row["program"], row["mode"], row["joined"])
+    # A hash of Google's id, not the account's own id: deleting an account gives no new limits.
+    counted_as = row["google_sub_hash"][:32]
+    cohort = (row["program"], row["mode"], row["joined"])
+    user = User(row["user_id"], row["role"], *cohort, counted_as)
     return Account(user, row["consent_at"] is not None)
 
 
