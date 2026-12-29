@@ -72,8 +72,9 @@ function parseMessage(message: SseMessage): ChatEvent | null {
   }
 }
 
-// POST the question and yield the stream's events one by one; stops when `signal` aborts.
-export async function* streamChat(request: ChatRequest): AsyncGenerator<ChatEvent> {
+// POST the question. A conversation the server no longer gives this session (signed out, or the
+// session ran out) is dropped and the question is asked in a new one.
+async function post(request: ChatRequest): Promise<Response> {
   const body = {
     message: request.message,
     conversation_id: request.conversationId,
@@ -85,6 +86,13 @@ export async function* streamChat(request: ChatRequest): AsyncGenerator<ChatEven
     body: JSON.stringify(body),
     signal: request.signal,
   });
+  if (response.status !== 404 || !request.conversationId) return response;
+  return post({ ...request, conversationId: undefined });
+}
+
+// Yield the stream's events one by one; stops when `signal` aborts.
+export async function* streamChat(request: ChatRequest): AsyncGenerator<ChatEvent> {
+  const response = await post(request);
   if (!response.ok || !response.body) throw await errorFromResponse(response);
 
   const parser = createSseParser();

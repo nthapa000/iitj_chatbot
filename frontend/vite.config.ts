@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { API_PAGES } from "./src/app/apiRoutes";
 
 // The dev server forwards /v1 and /auth to the API, so the browser sees one origin and needs no CORS.
 export default defineConfig({
@@ -9,6 +10,7 @@ export default defineConfig({
     // PWA: a manifest and a service worker so the app can be installed on a phone.
     VitePWA({
       registerType: "autoUpdate",
+      workbox: { navigateFallbackDenylist: API_PAGES },
       manifest: {
         name: "AskIITJ",
         short_name: "AskIITJ",

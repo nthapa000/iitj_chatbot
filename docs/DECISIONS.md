@@ -733,4 +733,6 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Another student's conversation is 404.** If the log cannot say whose a conversation is, a new one is started; its memory is not used.
 - **The cohort may be changed** later, not only picked once: a wrong pick has to be fixable. What a request says overrides the profile field by field.
 - **The consent notice promises only what is built.** Deleting history (6.2), the 180-day retention job and a grievance contact are still to come.
-- **Not checked against real Google** until the owner makes an OAuth client.
+- **Changed in review:** the service worker leaves `/auth/` and `/v1/` to the server (without it no sign-in reached the API); the web app asks again in a new conversation when the old one is no longer this session's; a guest conversation becomes the student's who goes on with it.
+- **Left as they are (nits):** parallel requests can pass the token limit by at most the per-minute limit; dropping the cookie avoids the token limit but not the request limits; no clock leeway for Google's token; IPv6 addresses are counted one by one; a signed-in student is linked to their messages before saving consent (6.3 must show the notice first).
+- **Not checked against real Google** until the owner makes an OAuth client. Behind Vercel, two things are unproven until then: the host name used in the redirect address, and that `x-forwarded-for` holds the student's address and not a proxy's.

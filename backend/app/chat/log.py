@@ -20,9 +20,11 @@ KEPT_TURNS = 4  # as many as the memory keeps
 
 logger = logging.getLogger("askiitj.chat")
 
+# A conversation begun as a guest becomes the student's who goes on with it; an owner stays.
 ADD_CONVERSATION = """
     insert into conversations (conversation_id, user_id) values (:id, :user_id)
-    on conflict do nothing
+    on conflict (conversation_id)
+    do update set user_id = coalesce(conversations.user_id, excluded.user_id)
 """
 OWNER = "select user_id from conversations where conversation_id = :id"
 ADD_MESSAGE = """

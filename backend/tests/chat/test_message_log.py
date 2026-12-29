@@ -184,3 +184,14 @@ async def test_a_conversation_is_saved_with_its_owner(engine, remembered) -> Non
     assert await message_log.owner_of(engine, "c_mine") == "u_1"
     assert await message_log.owner_of(engine, "c_guest") is None
     assert await message_log.owner_of(engine, "c_never") is None
+
+
+# A chat begun before sign-in becomes the student's, and an owner is never replaced.
+async def test_signing_in_claims_the_conversation_once(engine, remembered) -> None:  # noqa: F811
+    guest = Exchange("c_chat", "ans_1", "q", "q", "a", "rules", "en", "answered", {})
+
+    await message_log.write(engine, guest)
+    await message_log.write(engine, replace(guest, answer_id="ans_2", user_id="u_1"))
+    await message_log.write(engine, replace(guest, answer_id="ans_3", user_id="u_2"))
+
+    assert await message_log.owner_of(engine, "c_chat") == "u_1"
