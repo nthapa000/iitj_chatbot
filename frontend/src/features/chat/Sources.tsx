@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
-import { getJson } from "../api/http";
+import { Failure } from "../api/Failure";
+import { ApiError, getJson } from "../api/http";
 import type { ShownSource } from "./events";
 
 // GET /v1/sources/{chunk_id} (DESIGN section 8.1).
@@ -23,7 +24,11 @@ function Passage({ chunkId }: { chunkId: string }) {
     retry: false,
   });
   if (source.isPending) return <p className="note">{t("app.loading")}</p>;
-  if (source.isError) return <p className="note">{t("chat.sourceGone")}</p>;
+  if (source.isError) {
+    const gone = source.error instanceof ApiError && source.error.status === 404;
+    if (gone) return <p className="note">{t("chat.sourceGone")}</p>;
+    return <Failure error={source.error} onRetry={() => void source.refetch()} />;
+  }
   const { title, section, page, official_url, text } = source.data;
   return (
     <div className="passage">

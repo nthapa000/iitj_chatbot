@@ -750,6 +750,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The browser tests fake the API inside the browser**, so that every state (answered, clarify, not found, personal, could not verify, history) is the same on every run. One test runs the web app against the real API with fake models.
 - **A signed-in student who has not agreed sees only the profile screen.** The chat is not reachable, so nothing is linked to them first. The server does not enforce this.
 - **A tapped clarify option asks the same question again** with the batch, and what was tapped stays for the conversation. The batch chip shows the profile, then what was tapped, then what the last answer used.
+- **Nothing of a student stays behind.** Sign-out empties the page before leaving it, a page brought back from the browser memory reloads, and old conversations are shown only while signed in.
 - **The session is looked at again after every answer.** It ends after 30 minutes and the next question is then a guest's; the header then offers sign-in again.
 - **An old conversation shows its words, sources and number check.** The office card and the clarify options are not stored, so they are not shown again.
 - **TanStack Query and Playwright** are added (both in DESIGN §5). CI has a new job, `e2e`.

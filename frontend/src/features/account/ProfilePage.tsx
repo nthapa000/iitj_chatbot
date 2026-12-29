@@ -1,7 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { signOut, useMe, useSaveProfile, type Profile } from "./account";
+import { Failure } from "../api/Failure";
+import { useMe, useSaveProfile, type Profile } from "./account";
+import { AccountFailed } from "./AccountFailed";
 import { FIRST_JOINING_YEAR, joinedParts, MODES, monthName, PROGRAMS } from "./cohort";
+import { SignOutButton } from "./SignOutButton";
 
 interface Choice {
   value: string;
@@ -112,17 +115,11 @@ function ProfileForm({ profile, onSaved }: { profile: Profile; onSaved: () => vo
         <input type="checkbox" checked={agreed} onChange={(e) => set("agreed")(e.target.checked)} />{" "}
         {t("profile.agree")}
       </label>
-      {save.error && (
-        <p className="note note-error" role="alert">
-          {save.error.message}
-        </p>
-      )}
+      {save.error && <Failure error={save.error} />}
       <button type="submit" disabled={!complete || save.isPending}>
         {t("profile.save")}
       </button>
-      <button type="button" onClick={() => void signOut()}>
-        {t("nav.signOut")}
-      </button>
+      <SignOutButton />
     </form>
   );
 }
@@ -132,6 +129,8 @@ export function ProfilePage({ onSaved }: { onSaved: () => void }) {
   const { t } = useTranslation();
   const me = useMe();
   if (me.isPending) return <p>{t("app.loading")}</p>;
+  if (me.isError && me.data === undefined)
+    return <AccountFailed onRetry={() => void me.refetch()} />;
   if (!me.data) return <p>{t("profile.signInFirst")}</p>;
   return <ProfileForm profile={me.data} onSaved={onSaved} />;
 }

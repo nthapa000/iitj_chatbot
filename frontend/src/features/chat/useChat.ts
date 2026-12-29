@@ -2,15 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useReducer, useRef } from "react";
 import { ME } from "../account/account";
 import { mergeCohort, type Cohort } from "../account/cohort";
+import { errorText } from "../api/Failure";
 import { i18next, type Language } from "../i18n/i18n";
-import { ChatApiError, streamChat, type ChatRequest } from "./chatClient";
+import { streamChat, type ChatRequest } from "./chatClient";
 import { chatReducer, initialChatState } from "./chatReducer";
-
-// Plain-language text for a failed call; the server's own message when we have one.
-function errorText(error: unknown): string {
-  if (error instanceof ChatApiError) return error.message;
-  return i18next.t("chat.errorGeneric");
-}
 
 // The request for one question; an empty batch is not sent.
 function requestFor(question: string, conversationId: string | null, cohort: Cohort) {

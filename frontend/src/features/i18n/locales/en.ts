@@ -30,6 +30,7 @@ export const en = {
   "nav.profile": "Profile",
   "nav.signIn": "Sign in",
   "nav.signOut": "Sign out",
+  "nav.signOutFailed": "Sign out failed. You are still signed in.",
   "profile.title": "Your batch",
   "profile.noticeLead": "Before you go on:",
   "profile.program": "Programme",

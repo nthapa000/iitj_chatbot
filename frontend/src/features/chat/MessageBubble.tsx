@@ -7,7 +7,7 @@ import { Sources } from "./Sources";
 interface Props {
   message: Message;
   signedIn: boolean;
-  onRetry: () => void;
+  onRetry?: () => void; // only under the newest answer
   onChoose?: Answered; // only under the newest answer
 }
 
@@ -24,7 +24,7 @@ export function MessageBubble({ message, signedIn, onRetry, onChoose }: Props) {
       {answered && signedIn && message.answerId && <Feedback answerId={message.answerId} />}
       {message.error && (
         <p className="note note-error" role="alert">
-          {message.error} <button onClick={onRetry}>{t("chat.retry")}</button>
+          {message.error} {onRetry && <button onClick={onRetry}>{t("chat.retry")}</button>}
         </p>
       )}
     </div>

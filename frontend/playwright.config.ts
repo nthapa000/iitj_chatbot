@@ -13,6 +13,7 @@ const fakeProviders = {
   RERANK_PROVIDER: "fake",
   EVAL_JUDGE_PROVIDER: "fake",
   REDIS_URL: "redis://127.0.0.1:1/0",
+  GUEST_RATE_PER_MIN: "100", // a repeated run asks more than a guest may in a minute
   DATABASE_URL: process.env.E2E_DATABASE_URL ?? DATABASE_URL,
 };
 

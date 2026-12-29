@@ -65,7 +65,7 @@ export function ChatPage({ chat }: { chat: Chat }) {
             key={message.id}
             message={message}
             signedIn={Boolean(me.data)}
-            onRetry={chat.retry}
+            onRetry={message === newest ? chat.retry : undefined}
             onChoose={message === newest ? chat.send : undefined}
           />
         ))}

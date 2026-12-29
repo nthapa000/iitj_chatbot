@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { Failure } from "../api/Failure";
 import { call } from "../api/http";
 
 const REASONS = ["wrong", "outdated", "incomplete", "other"] as const;
@@ -65,11 +66,7 @@ export function Feedback({ answerId }: { answerId: string }) {
         👎 {t("feedback.down")}
       </button>
       {reporting && <Report onSend={send.mutate} />}
-      {send.error && (
-        <p className="note note-error" role="alert">
-          {send.error.message}
-        </p>
-      )}
+      {send.error && <Failure error={send.error} />}
     </div>
   );
 }

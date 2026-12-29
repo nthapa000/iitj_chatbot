@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMe } from "../account/account";
+import { Failure } from "../api/Failure";
 import { call } from "../api/http";
 import { Feedback } from "../chat/Feedback";
 import type { Message as ChatMessage } from "../chat/chatReducer";
@@ -10,14 +11,10 @@ import { Sources } from "../chat/Sources";
 import { conversationPath, fetchConversation, fetchConversations, shownDate } from "./history";
 
 // Loading and failure, shown the same way on both pages.
-function Waiting({ error }: { error: Error | null }) {
+function Waiting({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
   const { t } = useTranslation();
   if (!error) return <p>{t("app.loading")}</p>;
-  return (
-    <p className="note note-error" role="alert">
-      {error.message}
-    </p>
-  );
+  return <Failure error={error} onRetry={onRetry} />;
 }
 
 // The student's conversations, newest first.
@@ -25,15 +22,16 @@ export function HistoryPage() {
   const { t, i18n } = useTranslation();
   const me = useMe();
   const list = useInfiniteQuery({
-    queryKey: ["conversations"],
+    queryKey: ["conversations", me.data?.user_id],
     queryFn: ({ pageParam }) => fetchConversations(pageParam),
     initialPageParam: "",
     getNextPageParam: (page) => page.next_cursor,
     enabled: Boolean(me.data),
+    retry: false, // the student is told at once and can try again
     staleTime: 0,
   });
   if (!me.data) return <p>{t("history.signIn")}</p>;
-  if (!list.data) return <Waiting error={list.error} />;
+  if (!list.data) return <Waiting error={list.error} onRetry={() => void list.refetch()} />;
   const items = list.data.pages.flatMap((page) => page.items);
   return (
     <div className="panel">
@@ -49,6 +47,7 @@ export function HistoryPage() {
           </li>
         ))}
       </ul>
+      {list.isFetchNextPageError && <Failure error={list.error} />}
       {list.hasNextPage && (
         <button onClick={() => void list.fetchNextPage()}>{t("history.more")}</button>
       )}
@@ -64,7 +63,7 @@ function DeleteButton({ id, onDeleted }: { id: string; onDeleted: (id: string) =
   const remove = useMutation({
     mutationFn: () => call("DELETE", conversationPath(id)),
     onSuccess: () => {
-      queries.removeQueries({ queryKey: ["conversation", id] });
+      queries.removeQueries({ queryKey: ["conversation"] });
       queries.removeQueries({ queryKey: ["conversations"] });
       onDeleted(id);
       void navigate("/history");
@@ -75,7 +74,7 @@ function DeleteButton({ id, onDeleted }: { id: string; onDeleted: (id: string) =
       <button onClick={() => window.confirm(t("history.confirmDelete")) && remove.mutate()}>
         {t("history.delete")}
       </button>
-      {remove.error && <Waiting error={remove.error} />}
+      {remove.error && <Failure error={remove.error} />}
     </>
   );
 }
@@ -110,13 +109,23 @@ function OldMessage({ message }: { message: Stored }) {
 export function ConversationPage({ onDeleted }: { onDeleted: (id: string) => void }) {
   const { t } = useTranslation();
   const { id = "" } = useParams();
+  const me = useMe();
   const read = useQuery({
-    queryKey: ["conversation", id],
+    queryKey: ["conversation", me.data?.user_id, id],
     queryFn: () => fetchConversation(id),
+    enabled: Boolean(me.data),
     retry: false,
     staleTime: 0,
   });
-  if (!read.data) return <Waiting error={read.error} />;
+  // What was read earlier is not shown once the session has ended.
+  if (!me.data) return <p>{t("history.signIn")}</p>;
+  if (!read.data)
+    return (
+      <div className="panel">
+        <Link to="/history">{t("history.back")}</Link>
+        <Waiting error={read.error} onRetry={() => void read.refetch()} />
+      </div>
+    );
   return (
     <div className="panel">
       <p>

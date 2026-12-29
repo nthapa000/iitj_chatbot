@@ -1,8 +1,9 @@
 import { Link, Outlet } from "react-router";
 import { useTranslation } from "react-i18next";
-import { SIGN_IN_URL, signOut, useMe } from "../features/account/account";
+import { SIGN_IN_URL, useMe } from "../features/account/account";
 import { CohortChip } from "../features/account/CohortChip";
 import { mergeCohort } from "../features/account/cohort";
+import { SignOutButton } from "../features/account/SignOutButton";
 import type { Chat } from "../features/chat/useChat";
 import { LanguageSwitch } from "../features/i18n/LanguageSwitch";
 
@@ -19,7 +20,7 @@ function Nav({ onNewChat }: { onNewChat: () => void }) {
         <>
           <Link to="/history">{t("nav.history")}</Link>
           <Link to="/profile">{t("nav.profile")}</Link>
-          <button onClick={() => void signOut()}>{t("nav.signOut")}</button>
+          <SignOutButton />
         </>
       ) : (
         // A full page load: the server, not the app, answers this address.

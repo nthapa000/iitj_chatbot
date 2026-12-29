@@ -1,6 +1,7 @@
 import { Outlet, Route, Routes, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { signOut, useMe } from "../features/account/account";
+import { useMe } from "../features/account/account";
+import { AccountFailed } from "../features/account/AccountFailed";
 import { ProfilePage } from "../features/account/ProfilePage";
 import { ChatPage } from "../features/chat/ChatPage";
 import { useChat } from "../features/chat/useChat";
@@ -20,13 +21,7 @@ function NeedsConsent({ onSaved }: { onSaved: () => void }) {
   const me = useMe();
   if (me.isPending) return <p>{t("app.loading")}</p>;
   if (me.isError && me.data === undefined)
-    return (
-      <div className="panel" role="alert">
-        <p>{t("app.loadFailed")}</p>
-        <button onClick={() => void me.refetch()}>{t("chat.retry")}</button>
-        <button onClick={() => void signOut()}>{t("nav.signOut")}</button>
-      </div>
-    );
+    return <AccountFailed onRetry={() => void me.refetch()} />;
   if (me.data && !me.data.consented) return <ProfilePage onSaved={onSaved} />;
   return <Outlet />;
 }

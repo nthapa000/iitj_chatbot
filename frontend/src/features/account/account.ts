@@ -49,8 +49,10 @@ export function useSaveProfile() {
   });
 }
 
-// Sign out and start again, so that nothing of this student stays on the screen.
+// Sign out and start again. The page is emptied before it is left, so that the Back button
+// cannot show this student's words to the next person.
 export async function signOut(): Promise<void> {
   await call("POST", "/auth/logout");
-  window.location.assign("/");
+  document.body.replaceChildren();
+  window.location.replace("/");
 }
