@@ -17,6 +17,7 @@ dependencies = [
     "pyyaml>=6.0.5",
     "pymupdf<2",
     "selectolax>=1.0.2",
+    "pyjwt[crypto]>=2.15.1",
 ]
 
 [dependency-groups]
