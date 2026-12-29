@@ -24,9 +24,14 @@ def in_season(season: dict, day: date) -> bool:
 
 
 # The questions of the season first, then the ones for any time.
-def suggest(lang: str) -> list[str]:
+def all_questions(lang: str) -> list[str]:
     language = "hi" if lang == "hi" else "en"
     day = today()
     seasonal = [s[language] for s in calendar()["seasons"] if in_season(s, day)]
     questions = [question for group in seasonal for question in group]
-    return (questions + calendar()["always"][language])[:MOST]
+    return questions + calendar()["always"][language]
+
+
+# As many as fit on an empty chat.
+def suggest(lang: str) -> list[str]:
+    return all_questions(lang)[:MOST]

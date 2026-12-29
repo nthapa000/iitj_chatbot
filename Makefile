@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace replay golden-check label eval eval-baseline
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace replay prewarm golden-check label eval eval-baseline
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -86,6 +86,10 @@ trace:
 # Show a logged answer and what the same question finds now.
 replay:
 	cd backend && PYTHONPATH=. uv run python scripts/replay.py $(id)
+
+# Answers to the season's questions, kept before a deadline: cohorts="MTech,regular,202507 ..."
+prewarm:
+	cd backend && PYTHONPATH=. uv run python scripts/prewarm.py $(foreach c,$(cohorts),--cohort $(c)) $(if $(hindi),--lang en --lang hi) $(if $(paid),--paid)
 
 golden-check:
 	cd backend && PYTHONPATH=. uv run python scripts/golden_check.py $(if $(db),--db)

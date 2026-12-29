@@ -47,7 +47,7 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 | retrieval | `backend/app/retrieval/` | `index_versions`, `index_points` (the search index) | C9, C10 |
 | generation | `backend/app/generation/` | nothing stored | C11 |
 | guardrails | `backend/app/guardrails/` | nothing stored | C12 |
-| cache | `backend/app/cache/` | Redis `cache:*`, `tag:*`; `semcache` table | C13 |
+| cache | `backend/app/cache/` | Redis `cache:*`; `semcache` table | C13 |
 | llm_gateway | `backend/app/llm_gateway/` | every hosted model call: chat, embeddings, rerank | C11 gateway |
 | corpus | `backend/app/corpus/` | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides`, `list_rows` | C3 data |
 | ingestion | `backend/ingestion/<stage>/` | `jobs`, `ocr_requests`; writes the index through `retrieval`; Blob `raw/`, `ocr/`, `parsed/` | C0 to C6 |

@@ -1,12 +1,13 @@
 """A passage, a memory that records and a reader of the event stream, for the chat tests."""
 
+import asyncio
 import json
 from datetime import date
 from uuid import UUID
 
 from fastapi.testclient import TestClient
 
-from app.corpus.public import Context
+from app.corpus.public import Context, RuleSet
 from app.memory.public import Memory
 
 PASSAGE = Context(
@@ -61,3 +62,24 @@ def read_events(client: TestClient, body: dict) -> tuple[list[tuple[str, dict]],
         name, data = block.split("\n", 1)
         events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
     return events, response
+
+
+class Index:
+    """What the cache asks of the index and the corpus: its state and the passages that remain."""
+
+    def __init__(self) -> None:
+        self.state: str | None = "v1.1"
+        self.gone = False
+        self.rules: RuleSet | None = None
+        self.stalled = False
+
+    async def live_state(self, engine) -> str | None:
+        return self.state
+
+    async def rules_for(self, engine, cohort) -> RuleSet | None:
+        return self.rules
+
+    async def get_contexts(self, engine, ids, max_tokens):
+        if self.stalled:
+            await asyncio.sleep(5)
+        return [] if self.gone else [PASSAGE]

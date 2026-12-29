@@ -1,10 +1,10 @@
 """Fixtures for the chat tests: scripted model replies, set passages and a memory that records."""
 
 import pytest
-from chat_fakes import PASSAGE, Remembered, read_events
+from chat_fakes import PASSAGE, Index, Remembered, read_events
 from fastapi.testclient import TestClient
 
-from app.chat import access, pipeline
+from app.chat import access, cached, pipeline
 from app.corpus.public import Context
 from app.llm_gateway import gateway
 from app.llm_gateway.providers import FakeProvider
@@ -25,6 +25,25 @@ def remembered(monkeypatch) -> Remembered:
         monkeypatch.setattr(pipeline, name, getattr(memory, name))
     monkeypatch.setattr(access, "owner_of", memory.owner_of)
     return memory
+
+
+# Without a state of the index nothing is cached: only the cache tests give one.
+@pytest.fixture(autouse=True)
+def no_cache(monkeypatch) -> None:
+    async def no_state(engine):
+        return None
+
+    monkeypatch.setattr(cached, "live_state", no_state)
+
+
+# An index with a state, for the tests of the caches.
+@pytest.fixture
+def index(monkeypatch, found) -> Index:
+    fake = Index()
+    monkeypatch.setattr(cached, "live_state", fake.live_state)
+    monkeypatch.setattr(cached, "get_contexts", fake.get_contexts)
+    monkeypatch.setattr(cached, "rules_for", fake.rules_for)
+    return fake
 
 
 # What the search and rerank stages hand to the answer; empty means nothing was found.

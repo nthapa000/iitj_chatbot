@@ -771,3 +771,15 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Limits:** 10 an hour and 30 a day for a person, 100 a day for one address. A lookup costs no model tokens.
 - **The answer is plain text** with the official address, which the app turns into a link for iitj.ac.in only. No new event field, so old conversations keep the address too.
 - **No retrieval or answer eval was run:** the golden set has no verified cases and the models are fake. The lookup is code and is covered by tests.
+
+### D-097 · PR 7.1 · by the agent (caches; plan mode skipped on the owner's standing instruction)
+- **An index revision replaces the tag purge.** `index_versions.revision` goes up in the same transaction as every write or delete of points, and the live build's name and revision are part of every cache key. A retire, a new or removed document and a rebuild all make older entries unfindable at once. Tags would miss a newly added document and need a purge that can fail half way. The cost: one change anywhere empties all caches, which is cheap while the crawl runs once a night.
+- **A cached answer is checked again when it is given:** every passage must still be current. So a retire holds even between the status change and the removal from the index.
+- **The key holds** the normalised question, reply language, cohort, index state, the cohort's resolved rules, chat model, prompt version and day. The rules, because `make sources` changes them without touching a passage (found in review). The day, because rules start and notices close on a date.
+- **Only a first question with nothing personal is kept:** no earlier turns or summary, no masked number, and not "I/my/mera" together with a number. Only answered and verified replies from a search that was not degraded.
+- **The semantic cache is built and switched off** (`SEMCACHE_ENABLED=false`). The threshold has not been measured (E9 needs real embeddings and checked pairs), and a wrong hit is a wrong answer. Its entity check is strict: every word that is not filler, in order.
+- **Semantic lookups use no vector index:** one scope holds few rows.
+- **The retrieval cache keeps passage ids only;** the text is read from the corpus again.
+- **DESIGN §21 Q2 is taken as read:** the four caches are exact, semantic, retrieval and the provider's prefix cache.
+- **Pre-warm asks the season's suggested questions,** or a file of them; there is no list of the "top 200" until real questions have been logged.
+

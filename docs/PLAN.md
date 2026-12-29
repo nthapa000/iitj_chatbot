@@ -493,11 +493,11 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 7.1.1 | Exact answer cache with cohort and index version in the key | `feat(cache): add exact answer cache` | two cohorts never share an entry | [ ] |
-| 7.1.2 | Semantic cache in the `semcache` table with the entity check; experiment E9 | `feat(cache): add semantic cache with entity check` | "add a course" vs "drop a course" misses | [ ] |
-| 7.1.3 | Retrieval cache | `feat(cache): cache retrieval results` | a new index version misses | [ ] |
-| 7.1.4 | Tag purge on chunk change and retire; never-cache rules | `feat(cache): purge answers when cited chunks change` | retire, then cache miss | [ ] |
-| 7.1.5 | Measure provider prefix caching; `make prewarm` for deadline days | `feat(cache): add pre-warm for deadline days` | hit rate in a report | [ ] |
+| 7.1.1 | Exact answer cache with cohort and index version in the key | `feat(cache): add exact answer cache` | two cohorts never share an entry | [x] |
+| 7.1.2 | Semantic cache in the `semcache` table with the entity check; experiment E9 | `feat(cache): add semantic cache with entity check` | "add a course" vs "drop a course" misses | [x] built, off until E9 runs with real embeddings |
+| 7.1.3 | Retrieval cache | `feat(cache): cache retrieval results` | a new index version misses | [x] |
+| 7.1.4 | Tag purge on chunk change and retire; never-cache rules | `feat(cache): purge answers when cited chunks change` | retire, then cache miss | [x] by index revision, not tags (D-097) |
+| 7.1.5 | Measure provider prefix caching; `make prewarm` for deadline days | `feat(cache): add pre-warm for deadline days` | hit rate in a report | [x] pre-warm; prefix caching not yet measured (needs a real provider) |
 
 ### PR 7.2 · Latency, load and degradation · M
 - **Branch:** `p7/7.2-load`

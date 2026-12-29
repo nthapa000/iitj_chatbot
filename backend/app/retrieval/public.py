@@ -4,13 +4,14 @@ from app.retrieval.builds import (
     drop_old_builds,
     live_build,
     live_model,
+    live_state,
     roll_back,
     start_build,
     swap_builds,
     writable_builds,
 )
 from app.retrieval.filters import Cohort
-from app.retrieval.hybrid import Found, search, student_where
+from app.retrieval.hybrid import Found, rules_for, search, student_where
 from app.retrieval.points import (
     Point,
     VersionFacts,
@@ -38,8 +39,10 @@ __all__ = [
     "input_sha",
     "live_build",
     "live_model",
+    "live_state",
     "point_hashes",
     "rerank",
+    "rules_for",
     "roll_back",
     "search",
     "search_dense",
