@@ -54,7 +54,21 @@ async def load(conversation_id: str) -> Memory:
     return Memory(turns, summary or "")
 
 
-# Add one exchange and return how many there have been, or None when it could not be stored.
+# Every key that holds words of a conversation.
+def keys_of(conversation_id: str) -> tuple[str, str, str]:
+    key = f"mem:{conversation_id}"
+    return key, f"{key}:summary", f"{key}:count"
+
+
+# Run after every write: an answer or a summary may finish after its conversation was deleted.
+async def drop_if_forgotten(conversation_id: str) -> bool:
+    if not await get_redis().exists(f"mem:{conversation_id}:gone"):
+        return False
+    await get_redis().delete(*keys_of(conversation_id))
+    return True
+
+
+# Add one exchange and return how many there have been, or None when it was not kept.
 async def store_turn(conversation_id: str, turn: Turn) -> int | None:
     turns, counted = f"mem:{conversation_id}", f"mem:{conversation_id}:count"
     try:
@@ -67,6 +81,8 @@ async def store_turn(conversation_id: str, turn: Turn) -> int | None:
                 for key in (turns, counted, f"mem:{conversation_id}:summary"):
                     pipe.expire(key, TTL_SECONDS)
                 count = (await pipe.execute())[2]
+            if await drop_if_forgotten(conversation_id):
+                return None
     except REDIS_FAILURES:
         log.warning("chat memory unreachable")
         return None
@@ -106,15 +122,19 @@ async def keep_summary(conversation_id: str, summary: str) -> None:
         async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
             key = f"mem:{conversation_id}:summary"
             await get_redis().set(key, summary, ex=TTL_SECONDS)
+            await drop_if_forgotten(conversation_id)
     except REDIS_FAILURES:
         log.warning("chat memory unreachable")
 
 
-# Drop everything remembered of a conversation the student deleted.
+# Drop everything remembered of a conversation the student deleted, and mark it as gone for as
+# long as a late write could still arrive.
 async def forget(conversation_id: str) -> None:
-    key = f"mem:{conversation_id}"
     try:
         async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
-            await get_redis().delete(key, f"{key}:summary", f"{key}:count")
+            async with get_redis().pipeline(transaction=True) as pipe:
+                pipe.set(f"mem:{conversation_id}:gone", "1", ex=TTL_SECONDS)
+                pipe.delete(*keys_of(conversation_id))
+                await pipe.execute()
     except REDIS_FAILURES:
         log.warning("chat memory unreachable")  # it expires within two hours anyway

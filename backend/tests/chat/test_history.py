@@ -1,6 +1,7 @@
 """A student's conversations: listing, reading, deleting, feedback and sources (PR 6.2)."""
 
 # ruff: noqa: F811 -- the engine fixture is imported and then named by each test
+import asyncio
 import json
 from uuid import uuid4
 
@@ -10,7 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from test_answers_end_to_end import engine, index_one_passage  # noqa: F401
 
-from app.chat import api, pipeline
+from app.chat import api, history, pipeline
 from app.chat import log as message_log
 from app.chat.log import Exchange
 from app.identity.session import COOKIE
@@ -109,6 +110,7 @@ async def test_delete_removes_the_words_and_keeps_the_id_closed(engine, forgotte
     conversation = "c_" + "a" * 32
 
     async with client_for(ME) as client:
+        await client.post("/v1/feedback", json={"answer_id": "ans_1", "rating": -1})
         removed = await client.delete(f"/v1/conversations/{conversation}")
         listed = (await client.get("/v1/conversations")).json()["items"]
         read = await client.get(f"/v1/conversations/{conversation}")
@@ -120,7 +122,10 @@ async def test_delete_removes_the_words_and_keeps_the_id_closed(engine, forgotte
     assert again.status_code == 404 and forgotten == [conversation]
     async with engine.connect() as connection:
         left = await connection.scalar(
-            text("select (select count(*) from messages) + (select count(*) from citations)")
+            text(
+                "select (select count(*) from messages) + (select count(*) from citations)"
+                " + (select count(*) from feedback)"
+            )
         )
     assert left == 0
 
@@ -191,6 +196,24 @@ async def test_a_source_gives_the_passage_and_the_official_page(engine) -> None:
     assert source["official_url"].endswith("/hostel") and source["page"] == 1
     assert "laundry" in source["text"] and source["file_url"] is None, json.dumps(source)
     assert (retired.status_code, unknown.status_code, nonsense.status_code) == (404, 404, 422)
+
+
+# A thumb sent while the conversation is being deleted must not leave its comment behind.
+async def test_feedback_waits_for_a_delete_in_progress(engine) -> None:
+    await logged(engine, "c_1", "ans_1")
+    given = history.Feedback("ans_1", -1, comment="my words")
+
+    async with engine.begin() as deleting:
+        owned = {"id": "c_1", "user_id": "u_1"}
+        await deleting.execute(text(history.CLOSE), owned)
+        for statement in history.ERASE:
+            await deleting.execute(text(statement), {"id": "c_1"})
+        rating = asyncio.create_task(history.keep_feedback(engine, "u_1", given))
+        await asyncio.sleep(0.3)  # long enough for it to reach the locked row
+
+    assert await rating is False
+    async with engine.connect() as connection:
+        assert await connection.scalar(text("select count(*) from feedback")) == 0
 
 
 # The migration creates the months ahead, so that rows do not pile up in the default partition.

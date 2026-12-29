@@ -38,7 +38,7 @@ SOURCE = SourceEntry(
 async def engine(migrated_database_url: str, monkeypatch):
     engine = create_async_engine(migrated_database_url)
     async with engine.begin() as connection:
-        tables = "sources, index_versions, audit_log, conversations, messages, citations"
+        tables = "sources, index_versions, audit_log, conversations, messages, citations, feedback"
         await connection.execute(text(f"truncate {tables} cascade"))
     monkeypatch.setattr(pipeline, "get_engine", lambda: engine)
     yield engine

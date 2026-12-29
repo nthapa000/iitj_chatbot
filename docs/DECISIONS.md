@@ -738,7 +738,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Not checked against real Google** until the owner makes an OAuth client. Behind Vercel, two things are unproven until then: the host name used in the redirect address, and that `x-forwarded-for` holds the student's address and not a proxy's.
 
 ### D-093 · PR 6.2 · by the agent (history, feedback, sources, suggestions)
-- **Delete erases at once**: messages, citations, feedback and the short memory go in the same request; only an empty, marked conversation row stays. No purge job is needed, and "delete my history" means what it says.
+- **Delete erases at once**: messages, citations, feedback and the short memory go in the same request; only an empty, marked conversation row stays. An answer or summary that finishes later is dropped by a 2-hour mark in Redis, and a thumb waits for a delete in progress. No purge job is needed, and "delete my history" means what it says.
 - **No file link for sources.** DESIGN §17 says the stored copies are never shown (their student lists are only removed from the text). A source gives the cleaned passage, the page, the box and the official address; PR 6.4 decides how the viewer opens a PDF.
 - **A retired document's sources are 404**; a superseded one stays readable for old answers.
 - **One feedback per answer**; the later one replaces the earlier. A thumbs down is marked `open` for review. Guests cannot give feedback.

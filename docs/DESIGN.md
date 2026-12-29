@@ -206,7 +206,7 @@ docs/
 | `GET /v1/conversations/{id}` | user | messages of one own conversation | 6.2 |
 | `DELETE /v1/conversations/{id}` | user | delete own history (FR9) | 6.2 |
 | `POST /v1/feedback` | user | `answer_id`, `rating` (+1 or -1), `reason`, `comment` | 6.2 |
-| `GET /v1/sources/{chunk_id}` | user, guest | short-lived URL to the stored PDF, page, highlight boxes, official URL (FR6) | 6.2, 6.4 |
+| `GET /v1/sources/{chunk_id}` | user, guest | the cited passage, page, highlight boxes, official URL (FR6); the stored file is not linked (D-093) | 6.2, 6.4 |
 | `GET /v1/me` and `PUT /v1/me/profile` | user | profile with `program`, `mode`, `joined` | 6.1 |
 | `GET /v1/suggestions` | all | seasonal suggested questions (FR10) | 6.2 |
 | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout` | all | Google OIDC sign-in (FR8) | 6.1 |
@@ -300,6 +300,7 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 |---|---|---|---|
 | `rl:{who}:{seconds}:{window}` and `rl:{who}:tokens:{day}`, `who` being `u:<user id>` or `ip:<hash of the address>` | questions in the window; tokens used that day | window | identity |
 | `mem:{conversation_id}` (and `:summary`, `:count`) | last 4 turns (list), their summary, how many there were | 2 h | memory |
+| `mem:{conversation_id}:gone` | the conversation was deleted: a write that finishes later is dropped | 2 h | memory |
 | `cache:exact:{sha256(normalised question, cohort_key, index_version)}` | answer payload | 24 h | cache |
 | `cache:ret:{sha256(standalone, filters, index_version)}` | top 6 chunk ids and scores | 24 h | cache |
 | `tag:{chunk_id}` | set of cache keys citing it | 24 h | cache |

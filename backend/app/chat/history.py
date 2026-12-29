@@ -50,10 +50,12 @@ ERASE = [
        (select message_id from messages where conversation_id = :id)""",
     "delete from messages where conversation_id = :id",
 ]
+# The lock makes a thumb and a delete take turns: after a delete there is no answer to rate.
 ANSWERED = """
     select 1 from messages m join conversations c on c.conversation_id = m.conversation_id
     where m.message_id = :id and m.role = 'assistant' and c.user_id = :user_id
       and c.deleted_at is null
+    for share of c
 """
 KEEP_FEEDBACK = """
     insert into feedback (feedback_id, message_id, rating, reason, comment, review_status)

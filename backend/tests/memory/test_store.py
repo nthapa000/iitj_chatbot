@@ -4,7 +4,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisDown
 
 from app.llm_gateway import gateway
-from app.memory.public import Memory, Turn, append, forget, load
+from app.memory.public import Memory, Turn, append, forget, keep_summary, load
 
 
 class FakeRedis:
@@ -35,6 +35,9 @@ class FakeRedis:
 
     async def expire(self, key, seconds):
         self.ttl[key] = seconds
+
+    async def exists(self, *keys):
+        return sum(key in self.data for key in keys)
 
     async def delete(self, *keys):
         for key in keys:
@@ -170,9 +173,36 @@ async def test_no_summary_is_written_when_the_turns_cannot_be_read(redis, monkey
     assert provider.calls == [] and redis.data["mem:c_1:summary"] == "good"
 
 
+# What is left of a forgotten conversation: the mark that it is gone, and none of its words.
+def kept_of(redis, conversation_id: str) -> list[str]:
+    return [key for key in redis.data if key.startswith(f"mem:{conversation_id}")]
+
+
 async def test_forgetting_a_conversation_removes_every_key(redis) -> None:
     await append("c1", "q", "a")
+    await keep_summary("c1", "a summary")
 
     await forget("c1")
 
-    assert not [key for key in redis.data if key.startswith("mem:c1")]
+    assert kept_of(redis, "c1") == ["mem:c1:gone"]
+
+
+async def test_an_answer_finishing_after_the_delete_is_not_remembered(redis) -> None:
+    await forget("c1")
+
+    await append("c1", "q", "a")
+    await keep_summary("c1", "a summary")
+
+    assert kept_of(redis, "c1") == ["mem:c1:gone"]
+
+
+async def test_a_summary_finishing_after_the_delete_is_not_kept(redis, monkeypatch) -> None:
+    async def deleted_meanwhile(previous, turns):
+        await forget("c_1")
+        return "what was said"
+
+    monkeypatch.setattr("app.memory.store.summarise", deleted_meanwhile)
+    for number in range(1, 5):
+        await append("c_1", f"question {number}", "answer")
+
+    assert kept_of(redis, "c_1") == ["mem:c_1:gone"]

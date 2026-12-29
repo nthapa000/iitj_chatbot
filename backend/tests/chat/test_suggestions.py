@@ -29,6 +29,7 @@ def test_a_season_may_run_over_the_new_year(on) -> None:
     december = suggestions.suggest("en")
     on(date(2027, 1, 3))
 
+    assert "When does the next semester begin?" in december
     assert suggestions.suggest("en") == december
 
 
