@@ -184,7 +184,8 @@ All four read the ranked list of chunk ids returned for a case and compare it wi
 ## 8. Running evals
 ```bash
 make golden-check                               # schema, duplicates, split counts (PR 3.1)
-make eval s=retrieval split=dev                 # recall, hit, MRR, nDCG per slice (PR 3.2)
+make eval s=retrieval split=dev                 # recall, hit, MRR, nDCG per slice (PR 3.2); hybrid, filters on
+make eval s=retrieval search=dense filters=off  # one part alone (also search=sparse)
 make eval s=answer split=dev                    # correctness, faithfulness, citations, refusal, clarify, parity (PR 5.4)
 make eval s=adversarial                         # injection, personal, off-topic (PR 5.4)
 make eval s=all split=dev
