@@ -672,3 +672,18 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The web app lists the sources** under an answer already (ahead of 6.2), or the citations would point at nothing.
 - **Test changes:** the tests of the stub stream are replaced by tests of the real flow.
 - **After the review:** a table row is always in its passage, and a table is sent once per question. The language of the message wins over the one the web app sends, which only settles an English question. Time limits: 5 s to reach the database (a sleeping Neon one has to wake) and 12 s for search and rerank together. No statement timeout as a startup option, because pooled Neon connections refuse those.
+
+### D-087 · PR 5.2b · by the agent (fallback, breaker, budget)
+- **`LLM_FALLBACK_PROVIDER=fake` means no fallback**, so a real setup can never answer from the test stand-in.
+- **The breaker needs at least 4 calls** in the window before it opens; one failed call of one is not a 50% failure rate. It lives in each instance's memory and guards chat calls only: embedding and rerank already have short time limits and fall back to keyword and fused order.
+- **Changed in review:** one breaker per role and model, because a wrong small-model name was stopping the healthy answer model. It also opens after 5 failures in a row: timed-out calls take about 16 s, so a 30 s window never held four of them.
+- **The daily budget is counted in Redis** (`llm:spend:{date}`), with what the process itself spent as the floor when Redis is down. Stand-in providers cost nothing. A spent budget gives the passages without a written answer.
+- **Per-user daily tokens wait for sign-in (PR 6.1):** without an identity a new conversation would reset them.
+
+### D-088 · PR 5.2b · by the agent (message log and replay)
+- **The log and the memory are written at the same time and shielded from a disconnect** (review), so a follow-up sent at once still has the earlier turn.
+- **Every exchange is logged** after its answer is sent: question, standalone question, answer (all masked), status, cohort, index, prompt and model versions, tokens, cost and the passages. A log that cannot be written is only an error line; the answer is not affected.
+- **`messages` is partitioned by month with one default partition** for now; the monthly partitions come with the 180-day deletion job.
+- **`citations` keeps all passages with a `cited` flag**, not only the cited ones, so that a replay compares like with like. The rerank score of DESIGN 9.1 is not stored: the stage that reads the passages does not carry it.
+- **Memory is read back from the log** when Redis has forgotten a conversation the client names. The rolling summary is not kept in the log.
+- **`make replay id=ans_...`** runs the search of a logged answer again and shows both lists and both index versions. It does not ask the model again.

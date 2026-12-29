@@ -12,7 +12,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 
 from app.config import DatabaseSettings, Settings
-from app.llm_gateway import gateway
+from app.llm_gateway import budget, gateway
 
 
 # Turn the .env file off for every test, so results are the same on every machine.
@@ -22,15 +22,39 @@ def ignore_local_env_file(monkeypatch) -> None:
         monkeypatch.setitem(settings_class.model_config, "env_file", None)
 
 
+class NoSpend:
+    """Stands in for Redis behind the spend counter: no test may count in a real one."""
+
+    async def get(self, key):
+        return None
+
+    async def incrbyfloat(self, key, amount):
+        return None
+
+    async def expire(self, key, seconds):
+        return None
+
+
 # The gateway caches settings and providers; clear them so each test starts clean.
 @pytest.fixture(autouse=True)
 def fresh_gateway(monkeypatch):
-    for name in ("LLM_PROVIDER", "EMBED_PROVIDER", "RERANK_PROVIDER", "EMBED_DIM"):
+    for name in (
+        "LLM_PROVIDER",
+        "LLM_FALLBACK_PROVIDER",
+        "LLM_DAILY_BUDGET_USD",
+        "EMBED_PROVIDER",
+        "RERANK_PROVIDER",
+        "EMBED_DIM",
+    ):
         monkeypatch.delenv(name, raising=False)
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()
     gateway.get_embed_provider.cache_clear()
     gateway.get_rerank_provider.cache_clear()
+    gateway.get_fallback_provider.cache_clear()
+    gateway.breakers.clear()
+    budget.spent_here.clear()
+    monkeypatch.setattr(budget, "get_redis", NoSpend)
     yield
     gateway.get_settings.cache_clear()
     gateway.get_provider.cache_clear()

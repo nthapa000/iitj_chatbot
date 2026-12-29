@@ -37,6 +37,12 @@ class Remembered:
     async def keep_summary(self, conversation_id: str, summary: str) -> None:
         return None
 
+    async def recent_turns(self, conversation_id: str) -> list:
+        return []
+
+    async def record_exchange(self, exchange) -> None:
+        return None
+
 
 # Read one streamed response and split it into (event name, parsed data) pairs.
 def read_events(client: TestClient, body: dict) -> tuple[list[tuple[str, dict]], object]:

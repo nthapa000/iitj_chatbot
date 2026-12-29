@@ -273,7 +273,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `users`: `user_id` PK, `email_hash`, `role` (student, admin), `program`, `mode`, `joined`, `cohort_source` (self, erp), `consent_at`, `created_at`.
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
 - `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `created_at`.
-- `citations`: `message_id`, `n`, `chunk_id`, `rerank_score`.
+- `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
 - `feedback`: `feedback_id` PK, `message_id`, `rating`, `reason`, `comment`, `review_status`, `reviewer`, `fixed_chunk_id`, `created_at`.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 
@@ -295,6 +295,7 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 | `cache:ret:{sha256(standalone, filters, index_version)}` | top 6 chunk ids and scores | 24 h | cache |
 | `tag:{chunk_id}` | set of cache keys citing it | 24 h | cache |
 | `ops:degrade_level` | 0 to 4 | none | shared |
+| `llm:spend:{date}` | US dollars spent on chat models that day (Asia/Kolkata) | 48 h | llm_gateway |
 Redis is a performance layer, never the only copy (p69).
 
 ### 9.4 Vercel Blob
@@ -390,7 +391,7 @@ Use a model only in these places; plain code everywhere else.
 | Rate limits | user 20/min and 300/day; guest 5/min per IP | p48 | deck default |
 | Latency budget (p95) | gateway 20 ms, cache 15, rewrite 300, embed 20, search 30, rerank 120, prompt 5, LLM TTFT 600; total ~1.1 s | p20 | **re-set in PR 7.2** for API calls |
 | Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
-| Circuit breaker | open at 50% failures in 30 s; half-open after 30 s | p77 | deck default |
+| Circuit breaker | open at 50% failures in 30 s, of at least 4 calls, or after 5 failures in a row; half-open after 30 s; one per chat role (main, fallback) and model | p77 | D-087 |
 
 ## 14. Caching (C13, p59, p60)
 | Cache | Store | Key | Invalidated when |

@@ -5,7 +5,7 @@ screen (DESIGN section 8.2). The number and date check joins here in PR 5.3.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from app.generation.messages import say
 from app.llm_gateway.public import ChatMessage, complete
@@ -23,6 +23,10 @@ class Written:
     status: str  # answered, not_found or could_not_verify
     text: str
     cited: list[int]
+    # What wrote it, for the message log; nothing when no model answered.
+    model: str | None = None
+    tokens: dict = field(default_factory=dict)
+    cost_usd: float = 0.0
 
 
 # The passage numbers a text cites, each once, in the order they appear.
@@ -41,10 +45,16 @@ async def write_answer(messages: list[ChatMessage], passages: int, lang: str) ->
     try:
         reply = await complete(messages, prompt_name="answer", prompt_version="v1")
     except AppError as error:
-        if error.code != ErrorCode.UPSTREAM_UNAVAILABLE:
+        if error.code not in (ErrorCode.UPSTREAM_UNAVAILABLE, ErrorCode.BUDGET_EXCEEDED):
             raise
         return withheld("no_model", lang, passages)
-    words = reply.text.strip()
+    used = {"in": reply.tokens_in, "out": reply.tokens_out, "cached": reply.cached_tokens}
+    written = judge(reply.text.strip(), passages, lang)
+    return replace(written, model=reply.model, tokens=used, cost_usd=reply.cost_usd)
+
+
+# What may be shown of a model's reply.
+def judge(words: str, passages: int, lang: str) -> Written:
     if words.upper().startswith(NOT_FOUND):
         return Written("not_found", "", [])
     cited = cited_numbers(words)

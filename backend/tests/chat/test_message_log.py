@@ -1,0 +1,133 @@
+"""Each exchange is logged with its versions, can be replayed, and outlives Redis (PR 5.2.5)."""
+
+import asyncio
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from chat_fakes import Remembered
+from sqlalchemy import text
+from test_answers_end_to_end import engine, events_of, index_one_passage  # noqa: F401
+
+from app.chat import log as message_log
+from app.chat import pipeline
+from app.chat.public import replay
+from app.llm_gateway import gateway
+from app.llm_gateway.providers import FakeProvider
+from app.memory.public import Memory
+from app.retrieval.public import Cohort
+
+CITED = "A vendor does the hostel laundry twice a week [1]."
+# An invented roll number: it ends in 999.
+QUESTION = "hostel laundry vendor for m25csa999"
+
+
+# The folder's fixture also stands in for the log; here the log is the thing under test.
+@pytest.fixture
+def remembered(monkeypatch) -> Remembered:
+    memory = Remembered()
+    for name in ("load", "append", "keep_summary"):
+        monkeypatch.setattr(pipeline, name, getattr(memory, name))
+    return memory
+
+
+def scripted(monkeypatch, *replies: str) -> FakeProvider:
+    provider = FakeProvider(list(replies))
+    monkeypatch.setitem(gateway.PROVIDERS, "fake", lambda: provider)
+    return provider
+
+
+async def rows(engine, query: str) -> list:  # noqa: F811
+    async with engine.connect() as connection:
+        return (await connection.execute(text(query))).mappings().all()
+
+
+async def test_an_exchange_is_logged_masked_with_its_versions(engine, monkeypatch) -> None:  # noqa: F811
+    await index_one_passage(engine)
+    scripted(monkeypatch, "not json", "not json", CITED)
+
+    events = await events_of(QUESTION)
+
+    asked, answered = await rows(engine, "select * from messages order by role desc")
+    assert "m25csa999" not in asked["text_masked"] and "m25csa999" not in asked["rewritten"]
+    assert (asked["role"], answered["role"]) == ("user", "assistant")
+    assert answered["message_id"] == events["final"]["answer_id"]
+    assert (answered["status"], answered["text_masked"]) == ("answered", CITED)
+    assert (answered["model"], answered["prompt_version"]) == ("fake-main", "answer.v1")
+    assert answered["index_version"].startswith("idx_") and answered["tokens"]["out"] > 0
+    (citation,) = await rows(engine, "select * from citations")
+    assert (citation["n"], citation["cited"]) == (1, True)
+    assert str(citation["chunk_id"]) == events["final"]["citations"][0]["chunk_id"]
+
+
+async def test_replay_finds_the_same_passages(engine, monkeypatch) -> None:  # noqa: F811
+    await index_one_passage(engine)
+    scripted(monkeypatch, "not json", "not json", CITED)
+    events = await events_of("hostel laundry vendor")
+
+    replayed = await replay(events["final"]["answer_id"])
+
+    assert replayed.then == replayed.now == [events["final"]["citations"][0]["chunk_id"]]
+    assert replayed.index_then == replayed.index_now and replayed.answer == CITED
+    assert await replay(f"ans_{uuid4().hex[:12]}") is None
+
+
+# Redis keeps the chat for two hours; after that, or when it is down, the log still has it.
+async def test_an_old_conversation_is_read_back_from_the_log(engine, monkeypatch) -> None:  # noqa: F811
+    async def forgotten(conversation_id: str) -> Memory:
+        return Memory([], "")
+
+    monkeypatch.setattr(pipeline, "load", forgotten)
+    await index_one_passage(engine)
+    model = scripted(monkeypatch, "not json", "not json", CITED)
+    first = await events_of("hostel laundry vendor")
+
+    await events_of("and for girls?", conversation_id=first["meta"]["conversation_id"])
+
+    rewrite_prompt = model.calls[3][0].content  # after two rewrite tries and an answer
+    assert "hostel laundry vendor" in rewrite_prompt and CITED in rewrite_prompt
+
+
+async def test_a_failing_log_does_not_cost_the_student_the_answer(engine, monkeypatch) -> None:  # noqa: F811
+    async def broken(*args, **kwargs):
+        raise OSError("no room")
+
+    monkeypatch.setattr(message_log, "insert", broken)
+    await index_one_passage(engine)
+    scripted(monkeypatch, "not json", "not json", CITED)
+
+    events = await events_of("hostel laundry vendor")
+
+    assert events["final"]["status"] == "answered"
+
+
+# A question nothing was found for is the one worth replaying: a new document may answer it now.
+async def test_replay_searches_again_after_a_not_found(engine) -> None:  # noqa: F811
+    events = await events_of("hostel laundry vendor")
+    assert events["final"]["status"] == "not_found", events
+    await index_one_passage(engine)
+
+    replayed = await replay(events["final"]["answer_id"])
+
+    assert replayed.then == [] and len(replayed.now) == 1
+
+
+# The web app lets the next question go as soon as the answer is complete, and may leave.
+async def test_a_slow_log_neither_delays_nor_loses_the_memory(monkeypatch, remembered) -> None:
+    logged: list = []
+
+    async def slow(exchange) -> None:
+        await asyncio.sleep(0.2)
+        logged.append(exchange.answer_id)
+
+    monkeypatch.setattr(pipeline, "record_exchange", slow)
+    understood = SimpleNamespace(intent="rules", standalone="q", cohort=Cohort())
+    prepared = pipeline.Prepared("c_1", "q", understood, "en")
+    kept = asyncio.create_task(pipeline.remember(prepared, pipeline.Reply("answered", "a"), "x", 1))
+
+    await asyncio.sleep(0.05)
+    assert remembered.stored == [("q", "a")] and logged == []
+
+    kept.cancel()  # the client closed the connection
+    await asyncio.sleep(0.3)
+    assert logged == ["x"]

@@ -376,8 +376,8 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 | 5.2.1 | Answer prompt v1 and builder: stable prefix, fenced passages, cohort line, small-to-big expansion | `feat(generation): build the answer prompt` | snapshot test of the layout | [x] |
 | 5.2.2 | Orchestrator: understand, search, rerank, prompt, stream, final event; early `sources` event | `feat(chat): answer questions end to end over sse` | contract tests for every status with fakes | [x] |
 | 5.2.3 | NOT_FOUND office card from `contacts.yaml`, content-gap log, citations resolved by code | `feat(generation): handle not found and resolve citations` | tests | [x] |
-| 5.2.4 | Fallback provider, circuit breaker, per-user tokens, daily budget | `feat(llm_gateway): add provider fallback, circuit breaker and budgets` | breaker opens at 50% failures in 30 s (clock-driven test) | [ ] |
-| 5.2.5 | Message log with index, prompt and model versions; `make replay id=` | `feat(chat): log answer versions and add replay` | replay reproduces the cited chunks | [ ] |
+| 5.2.4 | Fallback provider, circuit breaker, per-user tokens, daily budget | `feat(llm_gateway): add provider fallback, circuit breaker and budgets` | breaker opens at 50% failures in 30 s (clock-driven test) | [x] per-user tokens move to 6.1 |
+| 5.2.5 | Message log with index, prompt and model versions; `make replay id=` | `feat(chat): log answer versions and add replay` | replay reproduces the cited chunks | [x] |
 - **Delivery:** 5.2a is 5.2.1 to 5.2.3, 5.2b is 5.2.4 and 5.2.5 (D-086). The answer suite moves to PR 5.4, which builds its judge.
 - **Eval:** answer suite runs and is recorded (gates switch on in 5.4); experiments E7 and E10 start here.
 

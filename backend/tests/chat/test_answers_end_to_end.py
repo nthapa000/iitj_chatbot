@@ -38,7 +38,8 @@ SOURCE = SourceEntry(
 async def engine(migrated_database_url: str, monkeypatch):
     engine = create_async_engine(migrated_database_url)
     async with engine.begin() as connection:
-        await connection.execute(text("truncate sources, index_versions, audit_log cascade"))
+        tables = "sources, index_versions, audit_log, conversations, messages, citations"
+        await connection.execute(text(f"truncate {tables} cascade"))
     monkeypatch.setattr(pipeline, "get_engine", lambda: engine)
     yield engine
     await engine.dispose()
@@ -59,10 +60,10 @@ async def index_one_passage(engine) -> None:
     await write_points(engine, index, facts, [point])
 
 
-async def events_of(question: str) -> dict[str, dict]:
+async def events_of(question: str, **body) -> dict[str, dict]:
     transport = ASGITransport(app=create_app())
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/v1/chat", json={"message": question})
+        response = await client.post("/v1/chat", json={"message": question, **body})
     blocks = [block.split("\n", 1) for block in response.text.split("\n\n") if block]
     return {name[7:]: json.loads(data[6:]) for name, data in blocks}
 

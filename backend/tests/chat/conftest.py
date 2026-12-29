@@ -20,7 +20,8 @@ def client() -> TestClient:
 @pytest.fixture(autouse=True)
 def remembered(monkeypatch) -> Remembered:
     memory = Remembered()
-    for name in ("load", "append", "keep_summary"):
+    # The message log has its own tests on a real database; here nothing is written.
+    for name in ("load", "append", "keep_summary", "recent_turns", "record_exchange"):
         monkeypatch.setattr(pipeline, name, getattr(memory, name))
     return memory
 

@@ -2,6 +2,7 @@
 
 import logging
 import re
+import time
 from collections.abc import AsyncIterator
 from typing import Literal
 
@@ -20,7 +21,7 @@ from app.chat.events import (
     TokenEvent,
     sse,
 )
-from app.chat.pipeline import Prepared, citation, finish, prepare, remember
+from app.chat.pipeline import Prepared, citation, elapsed_ms, finish, prepare, remember
 from app.corpus.public import Mode, Program
 from app.retrieval.public import Cohort
 from app.shared.public import AppError, ErrorCode, get_request_id
@@ -74,6 +75,7 @@ async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str
     yield sse("meta", meta)
     if prepared.passages:
         yield sse("sources", sources_of(prepared))
+    started = time.monotonic()
     try:
         reply = await finish(prepared)
     except AppError as error:
@@ -94,7 +96,7 @@ async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str
         erp_link=reply.erp_link,
     )
     yield sse("final", final)
-    await remember(prepared, reply)
+    await remember(prepared, reply, final.answer_id, elapsed_ms(started))
 
 
 @router.post("/chat")

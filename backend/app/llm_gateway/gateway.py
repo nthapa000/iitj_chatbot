@@ -6,9 +6,11 @@ from collections.abc import AsyncIterator
 from functools import lru_cache
 
 from app.config import Settings
+from app.llm_gateway import budget
+from app.llm_gateway.breaker import Breaker
 from app.llm_gateway.models import ChatMessage, Completion, Tier, Usage
 from app.llm_gateway.openai_compat import OpenAICompatProvider
-from app.llm_gateway.providers import DownProvider, FakeProvider, Provider
+from app.llm_gateway.providers import DownProvider, FakeProvider, Provider, unavailable
 from app.llm_gateway.rerankers import VENDORS, HostedReranker
 from app.shared.public import AppError, mask
 
@@ -16,6 +18,10 @@ logger = logging.getLogger("askiitj.llm")
 
 # Passages sent to the embedding service in one request.
 EMBED_BATCH = 64
+# Stand-ins whose calls cost nothing.
+FREE_PROVIDERS = ("fake", "down")
+# One per role and model (main, fallback), for the life of the process.
+breakers: dict[str, Breaker] = {}
 
 
 # Build the real provider from settings; a missing base URL is a configuration error.
@@ -104,7 +110,80 @@ def log_call(
     )
 
 
-# Ask the chat model for a full answer.
+# The fallback chat service has its own address and key.
+@lru_cache
+def get_fallback_provider(name: str) -> Provider:
+    if name != "openai_compat":
+        return get_provider(name)
+    settings = get_settings()
+    if not settings.llm_fallback_base_url:
+        raise ValueError("LLM_FALLBACK_PROVIDER=openai_compat needs LLM_FALLBACK_BASE_URL.")
+    key = settings.llm_fallback_api_key.get_secret_value()
+    url = settings.llm_fallback_base_url
+    return OpenAICompatProvider(url, key, settings.llm_timeout_seconds)
+
+
+# The services to try for a chat call, as (role, provider, model). "fake", the default of
+# LLM_FALLBACK_PROVIDER, means there is no fallback.
+def chat_routes(tier: Tier) -> list[tuple[str, Provider, str]]:
+    settings = get_settings()
+    routes = [("main", get_provider(settings.llm_provider), model_for(tier))]
+    spare = settings.llm_fallback_provider
+    if spare and spare != "fake":
+        routes.append(("fallback", get_fallback_provider(spare), settings.llm_fallback_model))
+    return routes
+
+
+# The small and the main model share a service but fail on their own.
+def breaker_of(role: str, model: str) -> Breaker:
+    return breakers.setdefault(f"{role}:{model}", Breaker())
+
+
+# Count a call's cost against the day, unless the provider is a stand-in.
+async def charge(provider: Provider, usage: Usage) -> None:
+    if provider.name not in FREE_PROVIDERS:
+        await budget.add(cost_of(usage))
+
+
+# One service's answer, or None when it cannot give one.
+async def attempt(
+    route: tuple[str, Provider, str],
+    messages: list[ChatMessage],
+    prompt: tuple[str, str],
+    max_tokens: int,
+) -> Completion | None:
+    role, provider, model = route
+    started = time.monotonic()
+    called = {"kind": "chat", "prompt": prompt, "provider": provider.name, "model": model}
+    try:
+        text, usage = await provider.complete(messages, model, max_tokens)
+    except AppError:
+        breaker_of(role, model).record(False)
+        log_call(**called, usage=Usage(), ms=elapsed_ms(started), outcome="error")
+        return None
+    breaker_of(role, model).record(True)
+    await charge(provider, usage)
+    ms = elapsed_ms(started)
+    outcome = "ok" if role == "main" else "fallback"
+    log_call(**called, usage=usage, ms=ms, outcome=outcome)
+    return Completion(
+        text=text,
+        model=model,
+        provider=provider.name,
+        latency_ms=ms,
+        cost_usd=cost_of(usage),
+        outcome=outcome,
+        **usage.model_dump(),
+    )
+
+
+# Stand-ins cost nothing, so they are not held back by the budget.
+async def check_budget(providers: list[Provider]) -> None:
+    if any(provider.name not in FREE_PROVIDERS for provider in providers):
+        await budget.check(get_settings().llm_daily_budget_usd)
+
+
+# Ask the chat model for a full answer: the main service, else the fallback.
 async def complete(
     messages: list[ChatMessage],
     *,
@@ -114,43 +193,17 @@ async def complete(
     max_tokens: int | None = None,
 ) -> Completion:
     settings = get_settings()
-    provider = get_provider(settings.llm_provider)
-    model = model_for(tier)
-    prompt = (prompt_name, prompt_version)
-    started = time.monotonic()
-    try:
-        text, usage = await provider.complete(
-            mask_messages(messages), model, max_tokens or settings.llm_max_output_tokens
-        )
-    except AppError:
-        log_call(
-            kind="chat",
-            prompt=prompt,
-            provider=provider.name,
-            model=model,
-            usage=Usage(),
-            ms=elapsed_ms(started),
-            outcome="error",
-        )
-        raise
-    ms = elapsed_ms(started)
-    log_call(
-        kind="chat",
-        prompt=prompt,
-        provider=provider.name,
-        model=model,
-        usage=usage,
-        ms=ms,
-        outcome="ok",
-    )
-    return Completion(
-        text=text,
-        model=model,
-        provider=provider.name,
-        latency_ms=ms,
-        cost_usd=cost_of(usage),
-        **usage.model_dump(),
-    )
+    routes = chat_routes(tier)
+    await check_budget([provider for _, provider, _ in routes])
+    masked = mask_messages(messages)
+    for route in routes:
+        role, _, model = route
+        if not breaker_of(role, model).allows():
+            continue
+        limit = max_tokens or settings.llm_max_output_tokens
+        if found := await attempt(route, masked, (prompt_name, prompt_version), limit):
+            return found
+    raise unavailable()
 
 
 # Stream the answer token by token; the call is logged once, when the stream ends.
@@ -165,6 +218,7 @@ async def stream(
     settings = get_settings()
     provider = get_provider(settings.llm_provider)
     model = model_for(tier)
+    await check_budget([provider])
     started = time.monotonic()
     usage, outcome = Usage(), "aborted"
     try:
@@ -176,6 +230,7 @@ async def stream(
             else:
                 yield piece
         outcome = "ok"
+        await charge(provider, usage)
     except AppError:
         outcome = "error"
         raise
