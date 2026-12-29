@@ -119,6 +119,23 @@ async def point_hashes(engine: AsyncEngine, index_version: str, version_id: str)
         return dict((await connection.execute(query, keys)).all())
 
 
+# The vectors some build of the same model already has for these unchanged texts, by chunk id.
+async def stored_vectors(
+    engine: AsyncEngine, embed_model: str, wanted: dict[UUID, str]
+) -> dict[UUID, list[float]]:
+    query = text(
+        "select p.chunk_id, p.input_sha, cast(p.dense as real[]) as dense from index_points p "
+        "join index_versions v on v.index_version = p.index_version "
+        "where v.embed_model = :model and p.chunk_id = any(cast(:ids as uuid[]))"
+    )
+    values = {"model": embed_model, "ids": list(wanted)}
+    async with engine.connect() as connection:
+        rows = await connection.execute(query, values)
+        return {
+            row.chunk_id: list(row.dense) for row in rows if wanted[row.chunk_id] == row.input_sha
+        }
+
+
 # Remove these versions from every build; returns the number of points removed.
 async def delete_versions(engine: AsyncEngine, version_ids: list[str]) -> int:
     statement = text("delete from index_points where version_id = any(:version_ids)")

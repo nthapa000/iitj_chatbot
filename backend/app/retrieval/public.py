@@ -15,6 +15,7 @@ from app.retrieval.points import (
     indexed_versions,
     input_sha,
     point_hashes,
+    stored_vectors,
     write_points,
 )
 from app.retrieval.search import Hit, search_dense, search_sparse
@@ -33,6 +34,7 @@ __all__ = [
     "search_dense",
     "search_sparse",
     "start_build",
+    "stored_vectors",
     "swap_builds",
     "writable_builds",
     "write_points",

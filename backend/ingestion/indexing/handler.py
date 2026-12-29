@@ -1,6 +1,6 @@
 """The `index` stage of the worker: one job brings the index up to date for one version.
 
-Only chunks whose text changed are embedded again, so a job that runs twice costs nothing.
+Only text no build has a vector for is embedded, so running a job again or rebuilding costs nothing.
 """
 
 import logging
@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings
-from app.corpus.public import IndexEntry, get_index_entry, mark_indexed
+from app.corpus.public import IndexChunk, IndexEntry, get_index_entry, mark_indexed
 from app.llm_gateway.public import embed
 from app.retrieval.public import (
     Point,
@@ -17,6 +17,7 @@ from app.retrieval.public import (
     delete_versions,
     input_sha,
     point_hashes,
+    stored_vectors,
     writable_builds,
     write_points,
 )
@@ -55,13 +56,24 @@ async def missing_chunks(engine: AsyncEngine, builds: list[str], entry: IndexEnt
     return missing
 
 
+# A vector for every chunk some build lacks: copied if stored, else made now.
+async def vectors_for(
+    engine: AsyncEngine, model: str, chunks: list[IndexChunk]
+) -> tuple[dict, int]:
+    wanted = {c.chunk_id: input_sha(c.searched_text) for c in chunks}
+    dense = await stored_vectors(engine, model, wanted)
+    fresh = [c for c in chunks if c.chunk_id not in dense]
+    vectors = await embed([c.searched_text for c in fresh]) if fresh else []
+    dense |= {c.chunk_id: vector for c, vector in zip(fresh, vectors, strict=True)}
+    return dense, len(fresh)
+
+
 # Write the points of one version into every build; returns the number of new vectors.
-async def write_entry(engine: AsyncEngine, builds: list[str], entry: IndexEntry) -> int:
+async def write_entry(engine: AsyncEngine, builds: list[str], entry: IndexEntry, model: str) -> int:
     missing = await missing_chunks(engine, builds, entry)
     needed = set().union(*missing.values())
-    fresh = [c for c in entry.chunks if c.chunk_id in needed]
-    vectors = await embed([c.searched_text for c in fresh])
-    dense = {c.chunk_id: vector for c, vector in zip(fresh, vectors, strict=True)}
+    wanted = [c for c in entry.chunks if c.chunk_id in needed]
+    dense, embedded = await vectors_for(engine, model, wanted)
     for build in builds:
         points = [
             Point(
@@ -75,7 +87,7 @@ async def write_entry(engine: AsyncEngine, builds: list[str], entry: IndexEntry)
             for c in entry.chunks
         ]
         await write_points(engine, build, facts_of(entry), points)
-    return len(fresh)
+    return embedded
 
 
 # Bring the index up to date for one version: add, change or remove its points.
@@ -85,7 +97,7 @@ async def index_one(engine: AsyncEngine, version_id: str, embed_model: str) -> i
         await delete_versions(engine, [version_id])
         return 0
     builds = await writable_builds(engine, embed_model)
-    embedded = await write_entry(engine, builds, entry)
+    embedded = await write_entry(engine, builds, entry, embed_model)
     # Retired while we were working? The kill switch may not have seen our points.
     if await get_index_entry(engine, version_id) is None:
         await delete_versions(engine, [version_id])

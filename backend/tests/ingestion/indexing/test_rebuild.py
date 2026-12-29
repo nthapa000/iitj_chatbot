@@ -49,12 +49,12 @@ async def test_a_failed_rebuild_swaps_nothing_and_can_be_run_again(engine, corpu
 
     monkeypatch.setattr(handler, "embed", fail_second)
     with pytest.raises(RuntimeError):
-        await rebuild(engine, "fake-embed")
+        await rebuild(engine, "other-model")
     assert await live_build(engine) == old
-    monkeypatch.setattr(handler, "embed", real)
 
-    new = await rebuild(engine, "fake-embed")
+    new = await rebuild(engine, "other-model")
 
+    assert len(calls) == 3  # only the text that failed was asked for again
     assert await rows(engine, POINTS) == [(old, 2), (new, 2)]
 
 
@@ -84,3 +84,23 @@ async def test_the_first_build_is_written_once(engine, corpus):
     assert await live_build(engine) == name
     assert await rows(engine, POINTS) == [(name, 2)]
     assert await rows(engine, "select distinct index_version from chunks") == [(name,)]
+
+
+# A rebuild with the same model costs no embedding calls: the stored vectors are copied.
+async def test_a_rebuild_copies_the_vectors_it_already_has(engine, corpus, monkeypatch):
+    version_id = await corpus("fees", [chunk("one"), chunk("two")])
+    await index_one(engine, version_id, "fake-embed")
+    sent: list[str] = []
+
+    async def embed(texts: list[str]):
+        sent.extend(texts)
+        return []
+
+    monkeypatch.setattr(handler, "embed", embed)
+
+    new = await rebuild(engine, "fake-embed")
+
+    assert sent == []
+    copies = "select count(distinct cast(dense as text)), count(*) from index_points"
+    assert await rows(engine, copies) == [(2, 4)]
+    assert await live_build(engine) == new
