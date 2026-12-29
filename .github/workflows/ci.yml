@@ -37,7 +37,7 @@ jobs:
       - run: make lint
 
   # Backend tests with fake model providers. The corpus and ingestion tests need a real Postgres
-  # (SKIP LOCKED cannot be faked): the same user, password and port as the local container, so the
+  # (SKIP LOCKED and pgvector cannot be faked): the same user, password and port as the local container, so the
   # tests' default database URL works unchanged (D-025).
   backend-tests:
     runs-on: ubuntu-latest
@@ -45,7 +45,7 @@ jobs:
       LLM_PROVIDER: fake
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16-trixie
         env:
           POSTGRES_USER: askiitj
           POSTGRES_PASSWORD: askiitj

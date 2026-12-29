@@ -70,7 +70,7 @@
 | Tokens per question | ~3,000 input, ~300 output (400 system, 200 summary, 6 x 350 passages, 300 rewrite) | input tokens are the cost driver; reranking to 6 is a cost lever |
 | LLM cost | ~$750 per month at 50K with a small hosted model ($0.15 / $0.60 per M tokens, assumed) | re-check prices at PR 5.2 |
 | Corpus | 20K HTML pages + 10K PDFs, ~70K pages, ~25M tokens after cleaning, ~100K chunks | first crawl (PR 2.6) replaces these with counts |
-| Index | ~1 GB with HNSW, int8, sparse | check against the Qdrant Cloud tier |
+| Index | ~1 GB with HNSW, int8, sparse | measured: ~310 MB per build in Neon (half-precision vectors, D-072) |
 | Storage | raw files 25 GB with 3 versions; chat logs 7 GB per month | Blob and Neon tiers |
 **Takeaway (p12):** do not shard, do not buy a big vector DB; spend effort on data quality and versions.
 
@@ -79,12 +79,12 @@ The deck's answer stays the "production answer" for an institute-run deployment.
 
 | # | Deck | Build | Why | Record |
 |---|---|---|---|---|
-| 1 | Kubernetes, 3+ replicas, 2 zones, Nginx, Argo CD (p14, p80) | Vercel: Services (web + api) on Fluid compute, Neon Postgres, Upstash Redis, Qdrant Cloud, Vercel Blob | owner knows Vercel; managed HA; no cluster to run | ADR 0001 |
+| 1 | Kubernetes, 3+ replicas, 2 zones, Nginx, Argo CD (p14, p80) | Vercel: Services (web + api) on Fluid compute, Neon Postgres (with pgvector), Upstash Redis, Vercel Blob | owner knows Vercel; managed HA; no cluster to run | ADR 0001 |
 | 2 | bge-m3 embedder and bge-reranker-v2-m3 on our GPUs (p44, p53) | hosted embedding and rerank APIs behind `llm_gateway`, picked by a bake-off on the golden set | no GPUs available | ADR 0002, PR 4.2 |
-| 3 | Learned sparse vectors from bge-m3 (p51) | BM25-style sparse vectors computed in process, IDF applied by Qdrant, unless the chosen API returns sparse vectors | no GPU model to produce learned weights | ADR 0002 |
+| 3 | Learned sparse vectors from bge-m3 (p51) | BM25-style sparse vectors computed in process, IDF computed at query time, unless the chosen API returns sparse vectors | no GPU model to produce learned weights | ADR 0002 |
 | 4 | vLLM open 8B fallback on campus GPUs (p55) | a second hosted provider (for example Groq and OpenAI, or Vercel AI Gateway fallbacks), then search-only mode | no GPUs | §12, §15 |
 | 5 | Ingestion workers on Kubernetes (p34) | Vercel Daemon (beta, production only) polling the Postgres queue; Vercel Schedules (beta) enqueue crawls; AWS as fallback | keep one platform; Postgres queue as designed | ADR 0003 (Proposed) |
-| 6 | Semantic cache in Redis vector search (p59) | a Qdrant collection `semcache`; Redis keeps the exact and retrieval caches | Upstash Redis has no vector search | PR 7.1 |
+| 6 | Semantic cache in Redis vector search (p59) | a Postgres table `semcache` (pgvector); Redis keeps the exact and retrieval caches | Upstash Redis has no vector search | PR 7.1 |
 | 7 | Self-hosted Prometheus, Grafana, Tempo, Langfuse (p64, p66) | a managed OpenTelemetry backend plus Langfuse Cloud, with PII masked before export | nothing to self-host on Vercel | ADR at PR 8.1 |
 | 8 | Cohort from ERP lookup (p48) | student picks program, mode and batch once at first login (the deck allows this) | no ERP access | §7.2 |
 | 9 | Admin console (p18) | deferred to P10; CLI scripts meanwhile | owner's note on p6 | PLAN P10 |
@@ -102,7 +102,7 @@ The deck's answer stays the "production answer" for an institute-run deployment.
 | Worker | Python worker in a Docker image (no OCR engine: PDF layout OCR is MinerU, ADR 0004) as a Vercel Daemon | §4 row 5 | K8s workers |
 | Schedules | Vercel Schedules: notices every 15 min, pages daily, full weekly | §4 row 5 | scheduler service |
 | Database | Postgres 16 on Neon (Vercel Marketplace), SQLAlchemy 2 async + psycopg 3, Alembic | source of truth; branching per preview | Postgres 16 |
-| Vectors | Qdrant Cloud: named dense + sparse vectors, payload indexes, aliases | filter-aware HNSW, hybrid query with RRF | Qdrant |
+| Vectors | pgvector in Neon Postgres: half-precision dense vectors (HNSW) and sparse vectors in the same table as the filter fields; blue-green by index version | one store, no card, fits the free 1 GB (ADR 0005) | pgvector |
 | Cache and limits | Upstash Redis (Marketplace) | serverless-friendly Redis | Redis 7 |
 | Files | Vercel Blob (raw files by sha256, snapshots) | managed object store | S3 / MinIO |
 | Models | hosted chat, embedding and rerank APIs through one gateway; OpenAI-compatible chat API (OpenAI, Groq or Vercel AI Gateway) | no GPUs | bge-m3, bge-reranker, vLLM |
@@ -111,7 +111,7 @@ The deck's answer stays the "production answer" for an institute-run deployment.
 | Tooling | uv, ruff, import-linter, pre-commit, gitleaks, Prettier, ESLint | as secureShield | n/a |
 
 **Allowed libraries** (anything else is a `contract-change` PR):
-- Backend: fastapi, uvicorn, pydantic, pydantic-settings, pyyaml (prompt headers, source and gate files), sqlalchemy, psycopg, alembic, httpx, redis, qdrant-client, openai (inside `llm_gateway` only), pyjwt, google-auth, python-json-logger, opentelemetry-sdk and instrumentations, langfuse.
+- Backend: fastapi, uvicorn, pydantic, pydantic-settings, pyyaml (prompt headers, source and gate files), sqlalchemy, psycopg, alembic, httpx, redis, openai (inside `llm_gateway` only), pyjwt, google-auth, python-json-logger, opentelemetry-sdk and instrumentations, langfuse.
 - Ingestion: selectolax or beautifulsoup4, trafilatura (main text), pymupdf, datasketch. MinerU (GPU batch and hosted API, ADR 0004) is called as an external tool, not imported; pytesseract and docling are not used.
 - Tests and tools: pytest, pytest-asyncio, respx, locust, ruff, import-linter, pre-commit.
 - Frontend: react, react-dom, react-router, @tanstack/react-query, zod, i18next, react-i18next, pdfjs-dist, vite-plugin-pwa, vitest, @playwright/test, eslint, prettier.
@@ -139,7 +139,7 @@ backend/
     parser/                 # C2: document tree, OCR, Hindi fix
     clean/                  # C3: noise lines, skip reasons, text hash, labels, dates, PII scrub
     chunking/               # C4 chunks and C5 context headers
-    indexing/               # C6: embed, sparse, Qdrant, blue-green
+    indexing/               # C6: embed and write the index, blue-green
     jobs/                   # Postgres job queue and worker loop
   prompts/<feature>/<name>.v<n>.md
   evals/                    # runner, metrics, judge, gates.yaml, baselines/
@@ -158,13 +158,13 @@ docs/
 | chat | `conversations`, `messages`, `citations`, `feedback` | HTTP routes only | orchestrator |
 | understanding | none | `understand(history, message, cohort)` | C8 |
 | memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `summary()` | C14 |
-| retrieval | reads Qdrant `live` | `search(query, filters)`, `rerank(query, candidates)` | C9, C10 |
+| retrieval | `index_versions`, `index_points` (the search index) | `search(query, filters)`, `rerank(query, candidates)`, index reads and writes | C9, C10 |
 | generation | none | `build_prompt()`, `stream_answer()`, `resolve_citations()` | C11 |
 | guardrails | none | `guard_input()`, `verify_answer()` | C12 |
-| cache | Redis `cache:*`, `tag:*`; Qdrant `semcache` | `get()`, `put()`, `purge_chunks()` | C13 |
+| cache | Redis `cache:*`, `tag:*`; `semcache` table | `get()`, `put()`, `purge_chunks()` | C13 |
 | llm_gateway | none (cost log through telemetry) | `complete()`, `stream()`, `parse()`, `embed()`, `rerank()` | C11 gateway |
 | corpus | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides` | read and write functions used by ingestion and chat | C3 data |
-| ingestion | `jobs`; Qdrant writes; Blob `raw/` | `enqueue()`, worker entry point | C0 to C6 |
+| ingestion | `jobs`; writes the index through `retrieval`; Blob `raw/` | `enqueue()`, worker entry point | C0 to C6 |
 | evals | `data/golden/`, `backend/evals/baselines/` | `make eval` | C15 |
 - Modules import each other only through `public.py`; import-linter enforces it (PR 1.1).
 - References across modules are plain ids without foreign keys (for example `citations.chunk_id`).
@@ -173,8 +173,8 @@ docs/
 ### 7.1 Ids and versions
 - `doc_id`: stable family slug, for example `reg-pg`, `fee-regular`, `calendar-exec`.
 - `version_id`: `<doc_id>@<yyyy-mm>` from the effective or published month (p29), with `-2`, `-3` if a month has several versions.
-- `chunk_id`: UUID v5 of (`version_id`, chunk ordinal, sha1 of text). Same input gives the same id, so re-running a stage is idempotent. It is also the Qdrant point id (p67). Shown shortened in logs.
-- `index_version`: `idx_<yyyy_mm_dd>[_n]`, the Qdrant collection name; alias `live` points to the serving one.
+- `chunk_id`: UUID v5 of (`version_id`, chunk ordinal, sha1 of text). Same input gives the same id, so re-running a stage is idempotent. It is also the id of the point in the search index (p67). Shown shortened in logs.
+- `index_version`: `idx_<yyyy_mm_dd>[_n]`, one build of the search index; the build with status `live` is the one that answers.
 - `sha256` of the raw file is the change key: same hash means nothing to do; new hash means a new version (p34).
 
 ### 7.2 Cohort
@@ -210,7 +210,7 @@ docs/
 | `GET /v1/me` and `PUT /v1/me/profile` | user | profile with `program`, `mode`, `joined` | 6.1 |
 | `GET /v1/suggestions` | all | seasonal suggested questions (FR10) | 6.2 |
 | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout` | all | Google OIDC sign-in (FR8) | 6.1 |
-| `GET /healthz`, `GET /readyz` | ops | liveness; readiness of Postgres, Qdrant, Redis | 1.1 |
+| `GET /healthz`, `GET /readyz` | ops | liveness; readiness of Postgres, Redis | 1.1 |
 | `POST /internal/schedules/{plan}` | scheduler only | enqueue a crawl plan (`notices`, `pages`, `full`); protected, never public | 2.2 |
 | `/admin/v1/*` | office admin | sources, retire, pin, reviews, gaps, evals (FR11 to FR13) | P10 |
 JSON field names are `snake_case`, as in the deck.
@@ -273,12 +273,14 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `feedback`: `feedback_id` PK, `message_id`, `rating`, `reason`, `comment`, `review_status`, `reviewer`, `fixed_chunk_id`, `created_at`.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
 
-### 9.2 Qdrant
-- Collection `idx_<date>` per index version; alias `live` is what serving reads (blue-green, p44).
-- Named vectors: `dense` (dimension of the chosen embedding model; cosine; HNSW; int8 scalar quantisation with rescoring) and `sparse` (BM25-style term frequencies; Qdrant IDF modifier).
-- Point id = `chunk_id`. Payload copied from the version: `version_id`, `doc_id`, `doc_type`, `authority`, `status`, `lang`, `programs`, `mode`, `enrolled_from`, `enrolled_to`, `published`, `kind`, `section_path`, `page`, `title`.
-- Payload indexes: keyword on `status`, `doc_type`, `programs`, `mode`, `lang`; integer on `enrolled_from`, `enrolled_to`, `authority`; datetime on `published`.
-- Collection `semcache` (PR 7.1): one point per cached answer, vector of the standalone question, payload `cohort_key`, `index_version`, `cited_chunk_ids`, `entities`, `answer_ref`.
+### 9.2 Search index (pgvector in Neon, D-072, ADR 0005)
+Owned by `retrieval`; ingestion writes it through `retrieval.public`.
+- `index_versions`: `index_version` PK, `status` (`building`, `live`, `old`), `embed_model`, `created_at`, `retired_at`. At most one `live` and one `building`. A rebuild fills a new one and swaps the statuses in one transaction (blue-green, p44); the old one is kept 7 days, or until the next rebuild starts (the free plan holds two builds).
+- `index_points`, one row per chunk and build, PK (`index_version`, `chunk_id`): `dense` `halfvec(1024)` (cosine, HNSW), `sparse` `sparsevec` (BM25 term weights, token hashed to a dimension), `terms` `integer[]` (GIN, to find candidates and count document frequencies), `input_sha` (of the embedded text), and the facts copied from the version: `version_id`, `doc_id`, `doc_type`, `authority`, `status`, `lang`, `programs`, `mode`, `enrolled_from`, `enrolled_to`, `published`, `kind`, `section_path`, `page`, `title`.
+- IDF is computed at query time from the points of the live build, so no statistics table can go stale.
+- The index holds only chunks of indexable versions (D-071); it can always be rebuilt from `chunks`.
+- `audit_log` (module `shared`) records every retire and pin.
+- `semcache` (PR 7.1): one row per cached answer, vector of the standalone question, `cohort_key`, `index_version`, `cited_chunk_ids`, `entities`, `answer_ref`.
 
 ### 9.3 Redis (Upstash)
 | Key | Value | TTL | Owner |
@@ -295,7 +297,6 @@ Redis is a performance layer, never the only copy (p69).
 - `raw/{sha256}.{ext}`: every fetched file, immutable.
 - `ocr/{sha256}.{engine}.json`: what a layout OCR engine returned for one file (for example `mineru-3.4.5`), written once and never changed, so a new chunking or a new check never re-runs the OCR (D-055).
 - `parsed/{sha256}.{method}.json`: the document tree of one file (C2), one per parse method; writing the same bytes with the same method gives the same key.
-- `snapshots/qdrant/{index_version}`: optional collection snapshots.
 - Private store; the API hands out short-lived access for the source viewer.
 
 ## 10. Flows
@@ -315,7 +316,7 @@ Redis is a performance layer, never the only copy (p69).
 
 **F3 feedback to golden set:** thumbs down or report, then the review script shows it with its trace, then the owner marks it correct or wrong and attaches the right source, then a verified golden case is added (PR 9.2).
 
-**F4 retire or pin (kill switch, FR12):** `make retire doc=<id> reason="..."`, then version status `retired`, points deleted from `live`, cached answers citing them purged, audit log row. Target: gone from answers in under 1 minute.
+**F4 retire or pin (kill switch, FR12):** `make retire doc=<id> reason="..."`, then version status `retired`, points deleted from every build, cached answers citing them purged, audit log row. A retired text does not come back with a later crawl or another address, and neither does the Hindi copy of a retired English page. Target: gone from answers in under 1 minute.
 
 **F5 blue-green re-index (p44):** build `idx_NEW` in the background, run the retrieval eval on it, swap alias `live` only if it is not worse than `idx_OLD`, keep `idx_OLD` 7 days for instant rollback.
 
@@ -371,6 +372,9 @@ Use a model only in these places; plain code everywhere else.
 | Passages to the LLM | 6, max 2 per document | p53 | deck default |
 | Rerank min score | 0.3 | p53 (bge-reranker scale) | **calibrate in PR 4.2**: hosted rerankers use different score scales |
 | Authority and recency boost | small additive; never lets a newer notice hide a rule | p50 | set in PR 4.1 |
+| Keyword weights | BM25 with k1 1.2, b 0.75, average 165 words (fixed) | median chunk on 2026-12-29 | D-074: fixed, so a passage keeps its weights |
+| Embedding requests | 64 texts per request; 3 s for one question, 30 s for a batch; one retry | §13 timeouts | the batch limit of the provider is checked at the first real call |
+| Index housekeeping | an idle worker compares corpus and index at start and hourly; an old build is kept 7 days | our choice, D-073 | |
 | Metadata LLM confidence | >= 0.85 | p38 | deck default |
 | OCR quality to accept | >= 0.8, else fix-text queue | p27, p37 | deck default |
 | Hosted OCR API | 1,000 pages a day; an Office file counts as 10; 60 s per request, 300 s to send a file, 900 s to wait for a result; after a failure of the API itself (down, token, quota) it is left alone for 1,800 s | our choice: MinerU lowers the priority after 1,000 to 2,000 pages a day (its pages disagree) | tune after the first weeks of crawls |
@@ -381,14 +385,14 @@ Use a model only in these places; plain code everywhere else.
 | Answer length | <= 120 words | p55 | deck default |
 | Rate limits | user 20/min and 300/day; guest 5/min per IP | p48 | deck default |
 | Latency budget (p95) | gateway 20 ms, cache 15, rewrite 300, embed 20, search 30, rerank 120, prompt 5, LLM TTFT 600; total ~1.1 s | p20 | **re-set in PR 7.2** for API calls |
-| Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; Qdrant 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
+| Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
 | Circuit breaker | open at 50% failures in 30 s; half-open after 30 s | p77 | deck default |
 
 ## 14. Caching (C13, p59, p60)
 | Cache | Store | Key | Invalidated when |
 |---|---|---|---|
 | Exact answer | Redis | normalised question + cohort key + index version | index version changes; TTL 24 h; tag purge |
-| Semantic answer | Qdrant `semcache` | standalone-question vector, filtered by cohort key and index version | any cited chunk changes (tag purge); threshold 0.95 + entity match |
+| Semantic answer | Postgres `semcache` | standalone-question vector, filtered by cohort key and index version | any cited chunk changes (tag purge); threshold 0.95 + entity match |
 | Retrieval | Redis | standalone + filters + index version | index version changes |
 | Prompt prefix | provider side | fixed system block | prompt version changes |
 - Never cached: answers that failed verification, clarify prompts, personal intents, anything with personal context.
@@ -439,7 +443,7 @@ The full list and how to run them is in `docs/EVALS.md` §6 and `backend/evals/g
 ## 20. Configuration
 All variables are in `.env.example` with safe dev values. Groups:
 - App: `APP_ENV`, `CORS_ORIGINS`, `VITE_API_URL`, `DEGRADE_LEVEL`.
-- Stores: `DATABASE_URL`, `POSTGRES_*`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_ALIAS`, `REDIS_URL`, `BLOB_READ_WRITE_TOKEN`, `BLOB_LOCAL_DIR`.
+- Stores: `DATABASE_URL`, `POSTGRES_*`, `REDIS_URL`, `BLOB_READ_WRITE_TOKEN`, `BLOB_LOCAL_DIR`.
 - Models: `LLM_*` (provider, base URL, key, model, small model, fallback, prices, timeout, budgets), `EMBED_*`, `RERANK_*`, `EVAL_JUDGE_*`. Providers: `fake` (tests), `down` (fallback tests), `openai_compat` (OpenAI, Groq, Vercel AI Gateway), plus vendor-specific embed and rerank adapters added in PR 4.2.
 - Retrieval: `RETRIEVAL_TOP_K`, `RERANK_TOP_N`, `RERANK_MIN_SCORE`, `RERANK_MAX_PER_DOC`, `SEMCACHE_THRESHOLD`.
 - Identity: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `USER_RATE_*`, `GUEST_RATE_PER_MIN`, `LLM_USER_DAILY_TOKENS`.
@@ -466,9 +470,9 @@ All variables are in `.env.example` with safe dev values. Groups:
 - **Cross-encoder reranker:** reads question and passage together to score relevance (p54).
 - **Golden set:** verified questions with expected facts and gold sources; the exam the system must pass (p30).
 - **Faithfulness:** share of answer claims supported by the cited passages (p63).
-- **Index version / alias:** a Qdrant collection per build; `live` alias points to the serving one.
+- **Index version:** one build of the search index; the build marked `live` answers.
 - **TTFT:** time to first token (p56).
 - **Degradation ladder:** planned steps that drop features under load, never correctness (p76).
 
 ## 23. References
-Deck references p83 and p84 (papers, engineering write-ups, IIT Jodhpur pages). Key ones: RAG (Lewis 2020), BGE M3 (2024), contextual retrieval (Anthropic 2024), RRF (Cormack 2009), BM25 (Robertson 2009), HNSW (Malkov 2016), RAGAS (Es 2023), Lost in the Middle (Liu 2023), indirect prompt injection (Greshake 2023), OWASP Top 10 for LLM apps, Docling (2024), Qdrant hybrid queries, PostgreSQL SKIP LOCKED, CircuitBreaker (Fowler), Google SRE SLOs, DPDP Act 2023.
+Deck references p83 and p84 (papers, engineering write-ups, IIT Jodhpur pages). Key ones: RAG (Lewis 2020), BGE M3 (2024), contextual retrieval (Anthropic 2024), RRF (Cormack 2009), BM25 (Robertson 2009), HNSW (Malkov 2016), RAGAS (Es 2023), Lost in the Middle (Liu 2023), indirect prompt injection (Greshake 2023), OWASP Top 10 for LLM apps, Docling (2024), pgvector, PostgreSQL SKIP LOCKED, CircuitBreaker (Fowler), Google SRE SLOs, DPDP Act 2023.

@@ -113,3 +113,13 @@ async def heartbeat(engine: AsyncEngine, job_id: int) -> None:
     )
     async with engine.begin() as connection:
         await connection.execute(statement)
+
+
+# The jobs that died within these hours, as (stage, version_id).
+async def recently_dead(engine: AsyncEngine, hours: int) -> set[tuple[str, str]]:
+    since = func.now() - func.make_interval(0, 0, 0, 0, hours)
+    statement = select(jobs.c.stage, jobs.c.version_id).where(
+        jobs.c.status == "dead", jobs.c.updated_at > since
+    )
+    async with engine.connect() as connection:
+        return {(row.stage, row.version_id) for row in await connection.execute(statement)}

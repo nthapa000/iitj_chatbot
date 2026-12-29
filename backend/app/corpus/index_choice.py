@@ -68,16 +68,29 @@ SETTLE_STATUS = """
 # the plainest address. Of one address it is the version stored first, so that a page whose bytes
 # changed but not its text keeps its chunks.
 CHOICE = """
-    with usable as (
+    with gone as (
+        -- the texts an admin retired: no later crawl or other address brings them back (FR12)
+        select v.text_sha256
+        from retire_overrides o join document_versions v
+            on v.doc_id = o.doc_id and v.created_at <= o.created_at
+        where o.action = 'retire' and v.text_sha256 is not null
+    ),
+    usable as (
         select v.version_id, v.text_sha256, v.source_url, v.created_at,
                d.url_key, d.translation_key
         from document_versions v join documents d on d.doc_id = v.doc_id
         where v.status = 'current' and v.text_sha256 is not null and v.skip_reason is null
+            and v.text_sha256 not in (select text_sha256 from gone)
     )
     select distinct on (page.text_sha256) page.version_id
     from usable page
     where {only} not exists (
         select 1 from usable english where english.url_key = page.translation_key
+    ) and not exists (
+        -- the Hindi copy of a retired English page says the same, so it stays out too
+        select 1 from documents e join document_versions ev on ev.doc_id = e.doc_id
+        where e.url_key = page.translation_key
+            and ev.text_sha256 in (select text_sha256 from gone)
     )
     order by page.text_sha256, page.url_key not like 'iitj.ac.in%',
              substring(page.source_url from '/[0-9]{2}-([0-9]{4})/') desc nulls last,
@@ -88,7 +101,11 @@ CHOICE = """
 SAME_TEXT = """page.text_sha256 =
     (select text_sha256 from document_versions where version_id = :version_id) and"""
 INDEXABLE = CHOICE.replace("{only}", "")  # all versions that belong in the index
-INDEXABLE_COPIES = CHOICE.replace("{only}", SAME_TEXT)  # the choice among one text's copies
+# The choice among one text's copies. "not materialized" lets Postgres look at those copies only,
+# instead of building the list of all versions first (75 ms a call, against 3 ms).
+INDEXABLE_COPIES = CHOICE.replace("usable as (", "usable as not materialized (").replace(
+    "{only}", SAME_TEXT
+)
 
 
 @dataclass(frozen=True)

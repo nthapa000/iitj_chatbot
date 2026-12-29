@@ -3,7 +3,7 @@
 > Claude Code reads `CLAUDE.md`, which only imports this file. Other agents (Codex, Cursor, Antigravity...) read this file directly. Change rules here, nowhere else, and only through a `contract-change` PR.
 
 **Owner:** one person, `nthapa000`, building alone. There are no tracks: work is split into phases, PRs and sub-tasks in `docs/PLAN.md`.
-**Product:** AskIITJ, a RAG assistant that answers IIT Jodhpur students' questions from official documents, with citations, cohort-aware rules (program, mode, batch), in English, Hindi and Hinglish. **Stack:** Python 3.12 + FastAPI, React + Vite + TypeScript PWA, Postgres 16 (Neon), Qdrant Cloud, Redis (Upstash), Vercel Blob, hosted model APIs, deployed on Vercel (DESIGN §5). **Scope:** production grade end to end: ingestion, retrieval, answering, product, caching, observability, evaluation, deployment. Admin console, LoRA, ERP and AWS are optional (PLAN P10).
+**Product:** AskIITJ, a RAG assistant that answers IIT Jodhpur students' questions from official documents, with citations, cohort-aware rules (program, mode, batch), in English, Hindi and Hinglish. **Stack:** Python 3.12 + FastAPI, React + Vite + TypeScript PWA, Postgres 16 with pgvector (Neon), Redis (Upstash), Vercel Blob, hosted model APIs, deployed on Vercel (DESIGN §5). **Scope:** production grade end to end: ingestion, retrieval, answering, product, caching, observability, evaluation, deployment. Admin console, LoRA, ERP and AWS are optional (PLAN P10).
 
 Your job is to produce **correct, small, easy-to-understand** code for the current PR in `docs/PLAN.md`, one sub-task at a time, and to keep the plan, `docs/STATUS.md`, the eval baselines and the code in sync.
 
@@ -44,13 +44,13 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 | chat | `backend/app/chat/` | `conversations`, `messages`, `citations`, `feedback`; the orchestrator | API, flow p19 |
 | understanding | `backend/app/understanding/` | nothing stored | C8 |
 | memory | `backend/app/memory/` | Redis `mem:*` | C14 |
-| retrieval | `backend/app/retrieval/` | reads Qdrant `live` | C9, C10 |
+| retrieval | `backend/app/retrieval/` | `index_versions`, `index_points` (the search index) | C9, C10 |
 | generation | `backend/app/generation/` | nothing stored | C11 |
 | guardrails | `backend/app/guardrails/` | nothing stored | C12 |
-| cache | `backend/app/cache/` | Redis `cache:*`, `tag:*`; Qdrant `semcache` | C13 |
+| cache | `backend/app/cache/` | Redis `cache:*`, `tag:*`; `semcache` table | C13 |
 | llm_gateway | `backend/app/llm_gateway/` | every hosted model call: chat, embeddings, rerank | C11 gateway |
 | corpus | `backend/app/corpus/` | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides` | C3 data |
-| ingestion | `backend/ingestion/<stage>/` | `jobs`, `ocr_requests`; Qdrant writes; Blob `raw/`, `ocr/`, `parsed/` | C0 to C6 |
+| ingestion | `backend/ingestion/<stage>/` | `jobs`, `ocr_requests`; writes the index through `retrieval`; Blob `raw/`, `ocr/`, `parsed/` | C0 to C6 |
 | evals | `backend/evals/`, `data/golden/` | golden set, gates, baselines | C15 |
 | web | `frontend/src/` | UI | p16 to p18 |
 - A module reads and writes only its own tables and keys, and imports other modules only through their `public.py`. References across modules are plain ids without foreign keys. import-linter enforces it in CI (from PR 1.1).
@@ -143,7 +143,7 @@ Your job is to produce **correct, small, easy-to-understand** code for the curre
 ## 6. Commands
 ```bash
 cp .env.example .env                       # once; fake providers need no keys                 (PR 1.1)
-make up / make down / make logs            # local Postgres, Qdrant, Redis                     (PR 1.1)
+make up / make down / make logs            # local Postgres (pgvector), Redis                  (PR 1.1)
 make api / make web                        # run the API (8000) and the web app (5173)         (PR 1.1, 1.3)
 make migrate                               # alembic upgrade head (DATABASE_URL decides where)  (PR 1.1)
 make test / make test m=retrieval          # all tests / one module                            (PR 1.1)
@@ -154,7 +154,8 @@ make worker                                # run the ingestion worker locally   
 make crawl plan=notices|pages|full         # enqueue a crawl plan                              (PR 2.2)
 make parse-report                          # parse quality per document                        (PR 2.3)
 make reindex [rollback=1]                  # blue-green rebuild, or swap back                  (PR 2.6)
-make retire doc=<id> reason="..."          # kill switch; make pin doc=<id>                    (PR 2.6)
+make retire doc=<id> reason="..."          # kill switch; make pin doc=<id> reason="..."       (PR 2.6)
+make search q="..."                        # best passages in the index                        (PR 2.6)
 make golden-check / make label             # validate the golden set / labelling CLI           (PR 3.1)
 make eval s=retrieval|answer|adversarial|all split=dev                                        # (PR 3.2, 5.4)
 make eval-baseline s=<suite>               # write a new baseline (own commit)                 (PR 3.2)
@@ -163,7 +164,7 @@ make replay id=<message_id>                # replay a logged answer             
 make prewarm                               # fill caches before a deadline                     (PR 7.1)
 make load                                  # Locust load test                                  (PR 7.2)
 ```
-- API http://localhost:8000 (docs at `/docs`), web http://localhost:5173, Postgres 5432, Qdrant 6333, Redis 6379.
+- API http://localhost:8000 (docs at `/docs`), web http://localhost:5173, Postgres 5432, Redis 6379.
 - Windows: run `make` from Git Bash (install with `winget install GnuWin32.Make` or `choco install make`).
 
 ## 7. Commit messages (Conventional Commits)

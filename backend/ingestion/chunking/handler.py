@@ -27,7 +27,8 @@ def make_chunk_handler(
         if source:
             tree = DocumentTree.model_validate_json(store.get(source.parsed_uri))
             chunks = chunk_document(source, tree_for_index(tree, source.source_url))
-        await replace_chunks(engine, job.version_id, chunks)
+        await replace_chunks(engine, job.version_id, chunks, indexable=source is not None)
+        await queue.enqueue(engine, "index", version_id=job.version_id)
         logger.info("chunked", extra={"version": job.version_id, "chunks": len(chunks)})
 
     return handle

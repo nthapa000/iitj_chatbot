@@ -7,7 +7,7 @@
 |---|---|
 | one frontend | a frontend **and** a Python API, deployed together (Vercel Services) |
 | no secrets | API keys and database URLs, kept in Vercel environment variables |
-| no database | Postgres (Neon), Redis (Upstash), Qdrant Cloud, Vercel Blob |
+| no database | Postgres with pgvector (Neon), Redis (Upstash), Vercel Blob |
 | nothing runs in the background | an ingestion worker (Vercel Daemon) and schedules (Vercel Schedules) |
 | deploy = done | deploy, then a smoke test, with a rollback ready |
 The good news: the workflow you know (push, preview URL, merge, production) stays the same.
@@ -31,7 +31,6 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
 | Runs | `make up` (docker compose) + `make api` + `make web`, or `vercel dev` | every PR | `main` |
 | Postgres | local container | Neon (a branch per preview if enabled) | Neon main branch |
 | Redis | local container | Upstash | Upstash |
-| Qdrant | local container | Qdrant Cloud (read the prod index, or a small test collection) | Qdrant Cloud |
 | Files | `data/blob/` folder | Vercel Blob | Vercel Blob |
 | Models | `fake` by default | real keys, small budget | real keys, daily budget |
 | Worker | `make worker` | not run (Daemons are production only) | Vercel Daemon |
@@ -41,7 +40,7 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
 - One Vercel project with two Services: `web` (Vite static build) and `api` (FastAPI). The web calls the api on the same domain.
 - A Daemon `worker` (Docker image with Python; PDF layout OCR is MinerU, ADR 0004) polling the Postgres job queue (ADR 0003, decided in PR 2.6).
 - Schedules call the api's protected `/internal/schedules/{plan}` route, which only enqueues jobs.
-- External: Qdrant Cloud, model APIs (chat, embeddings, rerank), Langfuse Cloud, an OpenTelemetry backend.
+- External: model APIs (chat, embeddings, rerank), Langfuse Cloud, an OpenTelemetry backend.
 - Config lives in `vercel.json` or `vercel.ts` (PR 1.4), checked into Git.
 
 ## 4. One-time setup (PR 1.4)
@@ -50,12 +49,12 @@ The good news: the workflow you know (push, preview URL, merge, production) stay
 3. Link locally: `vercel link` (creates `.vercel/`, which is git-ignored).
 4. Add databases from the Marketplace (dashboard, Storage tab, or `vercel integration`): **Neon** (Postgres) and **Upstash** (Redis). They add `DATABASE_URL`-style variables; map them to our names in §14 if they differ.
 5. Add **Vercel Blob** (Storage tab). It adds `BLOB_READ_WRITE_TOKEN`.
-6. Create a **Qdrant Cloud** cluster (free tier to start; check its RAM against DESIGN §3). Copy its URL and API key.
+6. Nothing to create for search: the index lives in the Neon database (ADR 0005).
 7. Create keys for one chat provider (Groq or OpenAI, or use Vercel AI Gateway), and later the embedding and rerank vendors chosen in PR 4.2.
 8. Add each secret per environment, typing the value when asked (it never appears in shell history or files):
    ```bash
-   vercel env add QDRANT_API_KEY production
-   vercel env add QDRANT_API_KEY preview
+   vercel env add EMBED_API_KEY production
+   vercel env add EMBED_API_KEY preview
    vercel env ls                      # names only; check nothing is missing
    ```
 9. For local runs with real providers, put keys in your own `.env` (never committed, never read by agents).
@@ -71,9 +70,7 @@ The first deploy serves the fake stub chat, so it needs only the stores and two 
 | `SCHEDULE_SECRET` | a different random string | same guard |
 | `DATABASE_URL` | Neon URL, **starting `postgresql+psycopg://`** | the app uses the URL as given and needs the psycopg 3 driver name |
 | `REDIS_URL` | Upstash URL (`rediss://...`) | `/readyz` pings it |
-| `QDRANT_REQUIRED` | `false` | no vector store yet (D-021); `/readyz` skips Qdrant. Set to `true` before PR 4.2 |
 | `MINERU_API_TOKEN` | the token from the MinerU API page; valid 90 days, so note the date | only the worker (PR 2.6.7) uses it. Empty means the API is off: new text PDFs get the simpler PyMuPDF tree, scans and Office files wait in `needs_review`. `MINERU_DAILY_PAGES` keeps its default |
-| `QDRANT_URL`, `QDRANT_API_KEY` | not set for now | Qdrant Cloud's free tier needs a card; the vector store is decided before PR 4.2 |
 
 Do **not** set `VITE_API_URL` (empty means "same origin", which is what `vercel.json` gives), `LLM_PROVIDER` or any `LLM_*` key yet (rate limits and the daily budget come in PR 5.2.4; AGENTS §9.7).
 
@@ -133,7 +130,7 @@ Keep it short; `/deploy-check pre` walks through it.
 ## 9. Smoke test (after every production deploy)
 ```bash
 curl -s https://<prod-url>/healthz
-curl -s https://<prod-url>/readyz                   # postgres, qdrant, redis: ok
+curl -s https://<prod-url>/readyz                   # postgres, redis: ok
 curl -N -X POST https://<prod-url>/v1/chat -H 'content-type: application/json' \
      -d '{"message": "<a golden question with a known answer>"}'
                                                     # tokens, then final: answered, citations, verified true
@@ -149,12 +146,14 @@ Record the result in `docs/STATUS.md` (Deploys).
 |---|---|
 | The app (bad code or config) | Instant Rollback in the dashboard, or `vercel rollback`; then fix forward on a branch |
 | An env var | `vercel env rm` / `vercel env add` the right value, then redeploy |
-| The index (bad re-index) | point the Qdrant alias `live` back to the previous collection (`make reindex rollback=1`, PR 2.6) |
+| The index (bad re-index) | make the previous build of the index the live one again (`make reindex rollback=1`, PR 2.6) |
 | A prompt or model | revert the config or prompt version in a PR; the canary (PR 9.1) should catch it first |
 | A migration | no automatic down-migrations in production: ship a forward fix; expand-only migrations keep old code working |
 
+A new embedding model: give its `EMBED_*` settings to `make reindex` alone, and to the app and the worker only after the swap. Search refuses a question embedded with another model than the live build's, and so does a rollback.
+
 ## 11. Costs and limits
-- Start on free or hobby tiers: Vercel, Neon, Upstash, Qdrant Cloud, Langfuse. Read each pricing page when you set it up; limits change.
+- Start on free or hobby tiers: Vercel, Neon, Upstash, Langfuse. Read each pricing page when you set it up; limits change.
 - Model APIs cost real money from the first call: set `LLM_DAILY_BUDGET_USD` low, keep `fake` providers in tests, and estimate eval costs first (EVALS §8).
 - Daemons run continuously; check their pricing before PR 2.6.
 - Turn on spend alerts where the provider offers them.
@@ -176,9 +175,9 @@ Check the current Vercel docs when you reach PR 1.4 and PR 2.6; record what you 
 | Group | Names | Local | Preview | Production |
 |---|---|---|---|---|
 | App | `APP_ENV`, `CORS_ORIGINS`, `VITE_API_URL`, `DEGRADE_LEVEL` | yes | yes | yes |
-| Stores | `DATABASE_URL`, `REDIS_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_ALIAS`, `BLOB_READ_WRITE_TOKEN` | local values | yes | yes |
+| Stores | `DATABASE_URL`, `REDIS_URL`, `BLOB_READ_WRITE_TOKEN` | local values | yes | yes |
 | Chat model | `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_MODEL_SMALL`, `LLM_FALLBACK_*`, `LLM_PRICE_*`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_DAILY_BUDGET_USD`, `LLM_USER_DAILY_TOKENS` | fake | yes | yes |
-| Embed and rerank | `EMBED_*`, `RERANK_*`, `RETRIEVAL_TOP_K`, `SEMCACHE_THRESHOLD` | fake | yes | yes |
+| Embed and rerank | `EMBED_*` (hosted: `openai_compat` with Cloudflare `bge-m3`, `EMBED_DIM=1024`), `RERANK_*`, `RETRIEVAL_TOP_K`, `SEMCACHE_THRESHOLD` | fake | yes | yes |
 | Identity | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `USER_RATE_PER_MIN`, `USER_RATE_PER_DAY`, `GUEST_RATE_PER_MIN` | dev values | yes | yes |
 | Crawler | `CRAWLER_USER_AGENT`, `CRAWLER_CONTACT`, `CRAWLER_RATE_PER_SEC`, `CRAWLER_MAX_FILE_MB`, `SCHEDULE_SECRET` | yes | no | yes |
 | Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional | yes | yes |

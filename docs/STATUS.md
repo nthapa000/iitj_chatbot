@@ -13,7 +13,10 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.5 (chunking and context headers, branch `p2/2.5-chunking`): built, reviewed three times, PR open (D-068 to D-071); numbers in `docs/evidence/chunk-report.md`. 39,112 chunks, 74 MB in Postgres. For the vector store decision: vectors and their index come on top, so measure them against the Neon plan before PR 2.6.
+- PR 2.6a (the search index, branch `p2/2.6-index-worker`): 2.6.1 to 2.6.6 built (D-072 to D-078): pgvector in Postgres instead of Qdrant, embeddings in the gateway, keyword vectors, delta updates with an hourly check, rebuild and swap, retire and pin. No real model has been called. Reviewed by fresh agents (D-077, D-078); PR #18.
+- Known and left for later: keyword search takes 45 to 250 ms on the local data, over the 30 ms budget (PR 4.1); finished jobs are never deleted from `jobs`, which takes room on Neon (before the first load, 2.6.7); a job left `running` by a killed worker blocks that version (2.6.7); a first load that was interrupted and run again keeps the half-filled build as the rollback target until the next rebuild.
+- For the owner, before the first real embeddings (PR 4): a free Cloudflare account and a Workers AI token; in `.env` (the app does not read `.env.local`) set `EMBED_PROVIDER=openai_compat`, `EMBED_BASE_URL=https://api.cloudflare.com/client/v4/accounts/<account id>/ai/v1`, `EMBED_API_KEY`, `EMBED_MODEL=@cf/baai/bge-m3`. Do not add a card. The first real call is a single small one, to see the reply has the expected shape, and only after the owner says so.
+- PR 2.5 (chunking and context headers) is merged (#17, `5146533`, deployed), reviewed three times (D-068 to D-071); numbers in `docs/evidence/chunk-report.md`. 39,112 chunks, 74 MB in Postgres. For the vector store decision: vectors and their index come on top, so measure them against the Neon plan before PR 2.6.
 - PR 2.4c (labels and versions) is merged (#16, `4946e3c`, deployed): D-064 to D-067. For the owner, when there is time: tick the 54 draft labels in `docs/evidence/metadata-accuracy.md` and compare the rule register with the website before launch.
 - PR 2.4b (personal data) is merged (#15, `ab931e0`, deployed): reviewed twice and audited on the real documents (D-063); numbers in `docs/evidence/privacy-report.md`.
 - PR 2.4a (clean and copies) is merged (#14, `cec77b4`, deployed): reviewed twice (D-057 to D-062); numbers in `docs/evidence/clean-report.md`. Known: `test_many_writers_of_the_same_parsed_key_never_collide` sometimes fails on Windows (a file lock in `objectstore.py`, from PR 2.3a; Linux is fine).
@@ -29,8 +32,8 @@
 - PR 0.1: accounts (0.1.3) is still open (0.1.4, the crawl permission, is closed by D-027); 0.1.3 now also gates the real-key call. 0.1.2 is done: the `main` ruleset (pull request required, 0 approvals, force pushes and deletions blocked) is active; add required status checks after PR 1.4.
 
 ## Next
-- Migrations `0004` to `0007` and `make sources` (it fills the new table `rules`) must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
-- PR 2.6 (index) after 2.5. Decide the vector store (pgvector in Neon if the index fits, owner choice 2026-12-28) before PR 2.6. Housekeeping from PR 1.4 still open.
+- Migrations `0004` to `0008` and `make sources` (it fills the new table `rules`) must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
+- PR 2.6b (2.6.7): the worker in production; needs the Blob store (D-028), the MinerU token and the runtime choice of ADR 0003. Housekeeping from PR 1.4 still open.
 
 ## Blockers and open questions
 - My Mail (P11, D-053): not known yet whether IITJ's Google settings let an app ask for Gmail access, or whether IT would own an "Internal" app. The owner runs step A (`docs/my-mail-feasibility.md`); P11 does not start before that.
@@ -49,6 +52,7 @@
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #14 merge) | cec77b4 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. The clean stage does not run in production yet. Previous good deployment: `b63db44` |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #15 merge) | ab931e0 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. The clean stage does not run in production yet. Previous good deployment: `cec77b4` |
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #16 merge) | 4946e3c | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider). Logs not checked. Migrations `0006` and `0007` are not on Neon yet; the web app does not need them. Previous good deployment: `ab931e0` |
+| 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #17 merge) | 5146533 | PASS for everything that exists today: `/`, `/healthz`, `/readyz` 200 (Postgres, Redis ok), `POST /internal/schedules/notices` without the secret is 401, `POST /v1/chat` streams (stub, fake provider), CI on `main` green. Logs not checked. |
 
 ## Decisions
 See `docs/DECISIONS.md`.

@@ -1,4 +1,4 @@
-"""Chat provider for any OpenAI-compatible API (OpenAI, Groq, Vercel AI Gateway) via base URL."""
+"""Chat and embeddings for any OpenAI-compatible API (OpenAI, Groq, Cloudflare) via base URL."""
 
 import json
 import logging
@@ -15,6 +15,9 @@ RETRIES = 1  # one retry, then give up (AGENTS.md section 3 rule 9)
 RETRY_STATUS = {429}  # plus every 5xx; other 4xx will not fix themselves
 TEMPERATURE = 0  # factual answers: as little randomness as the vendor allows
 RETRYABLE_ERRORS = (httpx.TimeoutException, httpx.TransportError)
+# DESIGN section 13: a question is embedded within 3 s; a batch of passages gets longer.
+EMBED_QUERY_TIMEOUT_SECONDS = 3.0
+EMBED_BATCH_TIMEOUT_SECONDS = 30.0
 
 
 # Raised inside the provider to ask the retry loop for another attempt.
@@ -42,6 +45,21 @@ def parse_completion(response: httpx.Response) -> tuple[str, Usage]:
         raise unavailable() from error
 
 
+# Vectors in the order of the texts; a reply with another shape, count or size is never stored.
+def parse_embeddings(response: httpx.Response, count: int, dim: int) -> tuple[list, int]:
+    try:
+        data = response.json()
+        items = sorted(data["data"], key=lambda item: item["index"])
+        vectors = [item["embedding"] for item in items]
+        fits = [item["index"] for item in items] == list(range(count))
+        if not fits or any(len(vector) != dim for vector in vectors):
+            logger.error("embedding reply does not fit", extra={"wanted": count, "dim": dim})
+            raise unavailable()
+        return vectors, usage_from(data).tokens_in
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        raise unavailable() from error
+
+
 # Read one "data: {...}" line of a stream: (token or None, usage or None).
 def parse_stream_line(line: str) -> tuple[str | None, Usage | None]:
     data = line.removeprefix("data:").strip()
@@ -56,12 +74,13 @@ def parse_stream_line(line: str) -> tuple[str | None, Usage | None]:
         raise unavailable() from error
 
 
-# Talks to POST {base_url}/chat/completions with a bearer key, a timeout and one retry.
+# Talks to {base_url}/chat/completions and /embeddings with a bearer key, a timeout and one retry.
 class OpenAICompatProvider:
     name = "openai_compat"
 
     def __init__(self, base_url: str, api_key: str, timeout_seconds: float) -> None:
         self._url = base_url.rstrip("/") + "/chat/completions"
+        self._embed_url = base_url.rstrip("/") + "/embeddings"
         headers = {"Authorization": f"Bearer {api_key}"}
         self._client = httpx.AsyncClient(timeout=timeout_seconds, headers=headers)
 
@@ -131,8 +150,18 @@ class OpenAICompatProvider:
                 logger.warning("model stream failed, may retry", extra={"provider": self.name})
         raise unavailable()
 
-    async def embed(self, texts: list[str], dim: int) -> list[list[float]]:
-        raise ValueError("Embeddings with openai_compat arrive in PR 4.2; use the fake provider.")
+    # One batch of texts to vectors, with one retry.
+    async def embed(self, texts: list[str], model: str, dim: int) -> tuple[list, int]:
+        timeout = EMBED_QUERY_TIMEOUT_SECONDS if len(texts) == 1 else EMBED_BATCH_TIMEOUT_SECONDS
+        payload = {"model": model, "input": texts}
+        for _ in range(RETRIES + 1):
+            try:
+                response = await self._client.post(self._embed_url, json=payload, timeout=timeout)
+                self._check_status(response.status_code)
+                return parse_embeddings(response, len(texts), dim)
+            except (*RETRYABLE_ERRORS, RetryableStatusError):
+                logger.warning("embedding call failed, may retry", extra={"provider": self.name})
+        raise unavailable()
 
     async def rerank(self, query: str, passages: list[str]) -> list[float]:
         raise ValueError("Rerank with openai_compat arrives in PR 4.2; use the fake provider.")

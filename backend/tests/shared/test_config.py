@@ -67,11 +67,11 @@ def test_vercel_development_may_use_the_default_secrets() -> None:
 
 # A repr, log line or traceback of Settings must never show a secret (AGENTS.md section 3 rule 12).
 def test_secrets_never_appear_in_repr_str_or_dump() -> None:
-    secrets = ["s3cret-jwt", "s3cret-qdrant", "p4ssw0rd-db", "s3cret-redis", "s3cret-llm"]
+    secrets = ["s3cret-jwt", "s3cret-embed", "p4ssw0rd-db", "s3cret-redis", "s3cret-llm"]
     settings = Settings(
         _env_file=None,
         jwt_secret=secrets[0],
-        qdrant_api_key=secrets[1],
+        embed_api_key=secrets[1],
         database_url=f"postgresql+psycopg://user:{secrets[2]}@host/db",
         redis_url=f"redis://:{secrets[3]}@host:6379/0",
         llm_api_key=secrets[4],

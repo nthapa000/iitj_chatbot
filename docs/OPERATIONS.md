@@ -73,8 +73,8 @@ Each runbook: symptom, check, fix, verify. Drill R1, R2, R3 and R6 in PR 8.2.
 |---|---|---|---|---|---|
 | R1 | LLM API slow or down | timeouts, 5xx, breaker open | breaker opens, fallback provider; then ladder level 3 to 4 | check vendor status; raise level if the fallback also fails | slightly slower answers, or sources only |
 | R2 | Rerank API down | errors, breaker | skip rerank, use RRF top 6, stricter verification | check vendor; switch rerank provider in config | answers, rarely "could not verify" |
-| R3 | Qdrant Cloud unreachable | `/readyz`, search errors | cached answers only; others get "temporarily unavailable" with office contacts | check Qdrant status; restore from snapshot or rebuild from Postgres (`make reindex`) | cached answers or an apology |
-| R4 | Index broken or empty (bad re-index) | NOT_FOUND spike, chunk count drop | none | swap alias `live` back (DEPLOYMENT §10) | wrong "not found" until swapped |
+| R3 | Search index broken or empty | search errors, many `not_found` | cached answers only; others get "temporarily unavailable" with office contacts | check `index_versions`; swap back (`make reindex rollback=1`) or rebuild from the chunks (`make reindex`) | cached answers or an apology |
+| R4 | Index broken or empty (bad re-index) | NOT_FOUND spike, chunk count drop | none | `make reindex rollback=1` (DEPLOYMENT §10) | wrong "not found" until swapped |
 | R5 | Bad crawl or parse (empty PDF, site change) | chunk count drop, quality score, dead jobs | version not activated; old version stays live | read the parse report; fix the parser or retire the doc | nothing |
 | R6 | Redis down | Upstash errors | run without caches; in-process rate limits; memory reloaded from Postgres | check Upstash status | slower answers |
 | R7 | Bad prompt or model release | verify failures, thumbs-down spike, canary metrics | canary rollback (PR 9.1) | roll back; compare with `/eval` | nothing (canary 5%) |

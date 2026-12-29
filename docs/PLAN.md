@@ -20,7 +20,7 @@
 |---|---|---|---|---|
 | P0 Setup | rules, docs, plan | 0.1 | this repo | how the repo is organised |
 | P1 Walking skeleton | a stub chat streaming end to end, deployed on Vercel | 1.1 to 1.4 | a public URL streaming a fake answer | FastAPI, SSE, Vercel previews, env vars, Marketplace DBs, CI |
-| P2 Corpus and ingestion | official documents crawled, parsed, versioned, chunked and indexed | 2.1 to 2.6 | search the real index from a CLI | crawling etiquette, PDF and OCR parsing, versions, Postgres queues, Qdrant |
+| P2 Corpus and ingestion | official documents crawled, parsed, versioned, chunked and indexed | 2.1 to 2.6 | search the real index from a CLI | crawling etiquette, PDF and OCR parsing, versions, Postgres queues, pgvector |
 | P3 Evaluation foundation | golden set v0 and retrieval metrics with a baseline | 3.1, 3.2 | a report you can explain case by case | golden sets, recall, MRR, nDCG, splits |
 | P4 Retrieval | hybrid search, cohort filters, rerank, vendors chosen by data | 4.1, 4.2 | recall@10 >= 90% on dev | BM25, RRF, filters, cross-encoders, ablations |
 | P5 Answering | cited, verified answers with honest fallbacks | 5.1 to 5.4 | real answers with citations and a "verified" tick | prompting, structured output, fallbacks, faithfulness, LLM judges |
@@ -106,7 +106,7 @@ Every requirement and component, and the PRs that build it.
 |---|---|---|---|---|
 | 0.1.1 | Write AGENTS.md, CLAUDE.md, `.claude/`, `.github/` templates, docs, ADRs, empty layout | `chore: add project plan, agent rules and templates` | `python -m json.tool .claude/settings.json`; `head -1 CLAUDE.md` is `@AGENTS.md` | [x] |
 | 0.1.2 | Create the GitHub repo, push `main`, protect `main` (PR required; CI required after PR 1.4) | no commit | `gh repo view` | [x] |
-| 0.1.3 | Accounts ready: Vercel, Qdrant Cloud, one LLM provider (Groq or OpenAI). Keys stay in a password manager, never in files | no commit | you can sign in to each | [ ] |
+| 0.1.3 | Accounts ready: Vercel, an embedding provider, one LLM provider (Groq or OpenAI). Keys stay in a password manager, never in files | no commit | you can sign in to each | [ ] |
 | 0.1.4 | Ask the institute's web team about crawling (DESIGN §21 Q1); meanwhile crawl politely for development only | no commit | reply logged in STATUS.md (owner decided no permission is needed, D-027) | [x] |
 - **Done when:** the first commit is on GitHub and `/sync` works.
 
@@ -263,6 +263,7 @@ Every requirement and component, and the PRs that build it.
 | 2.5.5 | Chunk stats report: token distribution, kinds, chunks per document | `feat(chunking): add chunk stats report` | outliers reviewed and logged | [x] |
 
 ### PR 2.6 · Embed, index and run the worker in production · L
+Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (the worker in production), which needs the owner's accounts and tokens.
 - **Branch:** `p2/2.6-index-worker`
 - **Goal:** a searchable index that updates itself on schedule, with a kill switch.
 - **Covers:** C6, FR5, FR12, NFR5. **Depends on:** 2.5, 1.2.
@@ -270,12 +271,12 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 2.6.1 | Embeddings in the gateway: fake (deterministic), hosted provider by config, batches of 64 | `feat(llm_gateway): add embeddings with batching` | fake is deterministic; respx tests | [ ] |
-| 2.6.2 | Sparse vectors: tokenizer for en, hi, Hinglish; term frequencies; Qdrant IDF modifier | `feat(indexing): add bm25-style sparse vectors` | "M.Des." stays one token; Hindi tokens kept | [ ] |
-| 2.6.3 | Qdrant collection: named dense (HNSW, int8 with rescoring) and sparse vectors, payload indexes | `feat(indexing): create qdrant collection with payload indexes` | collection info matches DESIGN §9.2 | [ ] |
-| 2.6.4 | Delta upserts and deletes; `index_version` on chunks; only chunks of `indexable_versions`, and a chunk job for every indexable version without chunks (D-071) | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [ ] |
-| 2.6.5 | Blue-green rebuild: build, check, swap alias `live`, keep the old one 7 days; `make reindex` | `feat(indexing): add blue-green rebuild with alias swap` | swap and swap back locally | [ ] |
-| 2.6.6 | Kill switch: `make retire doc=`, `make pin doc=`, audit row, gone from `live` in under 1 minute | `feat(corpus): add retire and pin commands` | retire, then search finds nothing from it | [ ] |
+| 2.6.1 | Embeddings in the gateway: fake (deterministic), hosted provider by config, batches of 64 | `feat(llm_gateway): add embeddings with batching` | fake is deterministic; respx tests | [x] |
+| 2.6.2 | Sparse vectors: tokenizer for en, hi, Hinglish; term frequencies; IDF at query time | `feat(indexing): add bm25-style sparse vectors` | "M.Des." stays one token; Hindi tokens kept | [x] |
+| 2.6.3 | Index tables: `index_versions`, `index_points` (halfvec with HNSW, sparsevec, filter fields) and `audit_log` (D-072, ADR 0005) | `feat(retrieval): keep the search index in postgres with pgvector` | migration up and down; columns match DESIGN §9.2 | [x] |
+| 2.6.4 | Delta upserts and deletes; `index_version` on chunks; only chunks of `indexable_versions`, and a chunk job for every indexable version without chunks (D-071) | `feat(indexing): upsert changed chunks and remove retired ones` | running twice keeps the same point count | [x] |
+| 2.6.5 | Blue-green rebuild: build, check, swap alias `live`, keep the old one 7 days; `make reindex` | `feat(indexing): add blue-green rebuild with alias swap` | swap and swap back locally | [x] |
+| 2.6.6 | Kill switch: `make retire doc=`, `make pin doc=`, audit row, gone from `live` in under 1 minute | `feat(corpus): add retire and pin commands` | retire, then search finds nothing from it | [x] |
 | 2.6.7 | Worker image on the runtime ADR 0003 picks (Python; OCR runs on the college GPU or the MinerU API, so no OCR engine in the image unless the 2.3.4 ADR keeps one); `MINERU_API_TOKEN` added to Vercel by the owner; first full crawl; measured inventory | `build(ingestion): add worker image and production runtime` | DATASET §3 "Measured" column filled; ADR 0003 Accepted | [ ] |
 - **Done when:** P2 demo: production ingests on schedule, a changed notice is searchable within the hour, and `make trace` style search works from a CLI.
 
@@ -325,7 +326,7 @@ Every requirement and component, and the PRs that build it.
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
 | 4.1.1 | Filter builder (pure): status, programs, mode, enrolment range or generic | `feat(retrieval): build cohort filters` | table tests for July 2021 vs July 2025 M.Tech | [ ] |
-| 4.1.2 | Hybrid query: dense top 50 + sparse top 50, RRF in Qdrant, top 30 | `feat(retrieval): add hybrid search with rrf` | RRF unit test with the p52 table (order A, C, B, D) | [ ] |
+| 4.1.2 | Hybrid query: dense top 50 + sparse top 50, RRF, top 30 | `feat(retrieval): add hybrid search with rrf` | RRF unit test with the p52 table (order A, C, B, D) | [ ] |
 | 4.1.3 | Boosts (authority 1; recency for notices only); zero results retry with generic only, then NOT_FOUND | `feat(retrieval): add authority and recency boost` | a newer notice never outranks a rule | [ ] |
 | 4.1.4 | `make trace q=... cohort=...` (the retrieval part of `/trace-answer`) | `feat(scripts): add retrieval trace cli` | prints dense, sparse and fused lists | [ ] |
 | 4.1.5 | Experiments E1 (dense vs sparse vs hybrid) and E2 (filters on vs off) | `test(evals): record retrieval ablation` | `docs/evidence/ablation-retrieval.md` | [ ] |
@@ -342,7 +343,7 @@ Every requirement and component, and the PRs that build it.
 | 4.2.1 | Rerank in the gateway: fake and 2 hosted adapters by config, timeout, fallback to RRF top 6 | `feat(llm_gateway): add rerank providers with fallback` | `down` provider returns RRF order | [ ] |
 | 4.2.2 | Rerank stage: top 6, max 2 per document, min score, NOT_FOUND signal, content-gap log | `feat(retrieval): rerank to six passages` | diversity cap and threshold tests | [ ] |
 | 4.2.3 | E3 threshold sweep: recall@6 vs refusal recall vs false refusals; pick per vendor | `test(evals): sweep rerank threshold` | curve table in evidence; decision logged | [ ] |
-| 4.2.4 | E4 bake-off: 2 to 3 embedders x 2 rerankers on dev, Hindi slice, latency, cost | `docs(adr): choose embedding and rerank providers` | ADR 0005 Accepted | [ ] |
+| 4.2.4 | E4 bake-off: 2 to 3 embedders x 2 rerankers on dev, Hindi slice, latency, cost | `docs(adr): choose embedding and rerank providers` | the ADR Accepted | [ ] |
 | 4.2.5 | E5 header ablation; switch the recall@10 gate on | `test(evals): record header ablation and enable recall gate` | `gates.yaml` recall gate active | [ ] |
 - **Done when:** P4 demo: recall@10 >= 0.90 on dev, or a logged decision with the gap and the plan to close it.
 
@@ -492,7 +493,7 @@ Every requirement and component, and the PRs that build it.
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
 | 7.1.1 | Exact answer cache with cohort and index version in the key | `feat(cache): add exact answer cache` | two cohorts never share an entry | [ ] |
-| 7.1.2 | Semantic cache in Qdrant `semcache` with the entity check; experiment E9 | `feat(cache): add semantic cache with entity check` | "add a course" vs "drop a course" misses | [ ] |
+| 7.1.2 | Semantic cache in the `semcache` table with the entity check; experiment E9 | `feat(cache): add semantic cache with entity check` | "add a course" vs "drop a course" misses | [ ] |
 | 7.1.3 | Retrieval cache | `feat(cache): cache retrieval results` | a new index version misses | [ ] |
 | 7.1.4 | Tag purge on chunk change and retire; never-cache rules | `feat(cache): purge answers when cited chunks change` | retire, then cache miss | [ ] |
 | 7.1.5 | Measure provider prefix caching; `make prewarm` for deadline days | `feat(cache): add pre-warm for deadline days` | hit rate in a report | [ ] |
@@ -538,7 +539,7 @@ Every requirement and component, and the PRs that build it.
 | 8.2.1 | Alerts from OPERATIONS §4 | `feat(ops): add alerts` | each alert test-fired once | [ ] |
 | 8.2.2 | Synthetic probe every minute; SLO and error budget | `feat(ops): add synthetic probe and slo` | budget chart visible | [ ] |
 | 8.2.3 | Canary freshness: a page we control, on the allow-list, changed hourly; lag metric; alert after 60 min | `feat(ops): measure freshness with a canary document` | lag metric visible | [ ] |
-| 8.2.4 | Runbook drills: LLM down, rerank down, Qdrant down, Redis down | `docs(ops): verify runbooks with drills` | OPERATIONS §6 updated with results | [ ] |
+| 8.2.4 | Runbook drills: LLM down, rerank down, index broken, Redis down | `docs(ops): verify runbooks with drills` | OPERATIONS §6 updated with results | [ ] |
 
 ### PR 8.3 · Privacy and security · M
 - **Branch:** `p8/8.3-privacy-security`
@@ -635,7 +636,7 @@ Every requirement and component, and the PRs that build it.
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 11.1.1 | ADR 0007: live search instead of copying mail, token in a cookie, launch route, step A results | `docs(adr): choose live mailbox search without storing mail` | ADR Accepted | [ ] |
+| 11.1.1 | ADR: live search instead of copying mail, token in a cookie, launch route, step A results | `docs(adr): choose live mailbox search without storing mail` | ADR Accepted | [ ] |
 | 11.1.2 | DESIGN: scope, FR14, FR15, C17, endpoints, tables, flow, guarantee "a mail is never stored, cached or logged; only a short masked title, date, kind and mail id of a deadline is kept", AI row, parameters, caching, security, privacy, configuration. AGENTS: module map, a narrow exception to §3 rules 1 and 3, `mailbox` added to rule 13 | `docs(design): add the mailbox contracts` | every name used in 11.2 to 11.5 is defined | [ ] |
 | 11.1.3 | `cryptography` library; `MAIL_PROVIDER` (`off`, `fake`, `gmail`; `off` by default and the kill switch), `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `MAIL_COOKIE_KEY`; import-linter contract | `build(mailbox): add settings and import contract` | `make lint` | [ ] |
 

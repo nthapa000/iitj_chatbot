@@ -13,6 +13,9 @@ from app.shared.public import AppError, mask
 
 logger = logging.getLogger("askiitj.llm")
 
+# Passages sent to the embedding service in one request.
+EMBED_BATCH = 64
+
 
 # Build the real provider from settings; a missing base URL is a configuration error.
 def make_openai_compat() -> OpenAICompatProvider:
@@ -80,6 +83,7 @@ def log_call(
     usage: Usage,
     ms: int,
     outcome: str,
+    cost_usd: float | None = None,
 ) -> None:
     logger.info(
         "model call",
@@ -92,7 +96,7 @@ def log_call(
             "tokens_in": usage.tokens_in,
             "tokens_out": usage.tokens_out,
             "cached_tokens": usage.cached_tokens,
-            "cost_usd": cost_of(usage),
+            "cost_usd": cost_of(usage) if cost_usd is None else cost_usd,
             "latency_ms": ms,
             "outcome": outcome,
         },
@@ -186,21 +190,39 @@ async def stream(
         )
 
 
-# Turn texts into vectors (masked first). Real embedding providers arrive in PR 4.2.
+# The embedding service has its own address and key, apart from the chat model's.
+@lru_cache
+def get_embed_provider(name: str) -> Provider:
+    if name != "openai_compat":
+        return get_provider(name)
+    settings = get_settings()
+    if not settings.embed_base_url:
+        raise ValueError("EMBED_PROVIDER=openai_compat needs EMBED_BASE_URL (and EMBED_API_KEY).")
+    key = settings.embed_api_key.get_secret_value()
+    return OpenAICompatProvider(settings.embed_base_url, key, settings.llm_timeout_seconds)
+
+
+# Turn texts into vectors, masked first and sent a batch at a time.
 async def embed(texts: list[str]) -> list[list[float]]:
     settings = get_settings()
-    provider = get_provider(settings.embed_provider)
-    started = time.monotonic()
-    vectors = await provider.embed([mask(text) for text in texts], settings.embed_dim)
-    log_call(
-        kind="embed",
-        prompt=("embed", "-"),
-        provider=provider.name,
-        model=settings.embed_model,
-        usage=Usage(tokens_in=sum(len(t.split()) for t in texts)),
-        ms=elapsed_ms(started),
-        outcome="ok",
-    )
+    provider = get_embed_provider(settings.embed_provider)
+    model, dim = settings.embed_model, settings.embed_dim
+    vectors: list[list[float]] = []
+    for start in range(0, len(texts), EMBED_BATCH):
+        batch = [mask(text) for text in texts[start : start + EMBED_BATCH]]
+        started = time.monotonic()
+        found, tokens = await provider.embed(batch, model, dim)
+        vectors += found
+        log_call(
+            kind="embed",
+            prompt=("embed", "-"),
+            provider=provider.name,
+            model=model,
+            usage=Usage(tokens_in=tokens),
+            ms=elapsed_ms(started),
+            outcome="ok",
+            cost_usd=0.0,
+        )
     return vectors
 
 

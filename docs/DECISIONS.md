@@ -576,3 +576,38 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 ### D-071 · PR 2.5 · by the agent (which versions have chunks)
 - **Decision:** only a version that belongs in the index is cut; the chunk job of any other version removes its chunks. The clean stage queues a chunk job for every version.
 - **Known limits, both for PR 2.6.4:** (1) when a newer copy takes the place of an older one, the older one keeps its chunks, so the index must only take chunks of `indexable_versions`. (2) The other way round, a copy that becomes the chosen one later (the first one changed or was retired, or a Hindi page lost its English page) has no chunks yet: the index stage must queue a chunk job for every indexable version without chunks. Cutting every usable version instead would store six times as much.
+
+### D-072 · PR 2.6 · by the owner's rule, applied by the agent (where the index lives)
+- **Decision:** the search index is in Postgres with pgvector (ADR 0005), not in Qdrant. The owner said: pgvector if the index fits Neon's storage. It does: about 440 MB of 1,024 MB, 750 MB during a rebuild (`docs/evidence/index-sizing-and-providers.md`). Qdrant's free cluster needs a card.
+- **What changes (contract change):** tables `index_versions`, `index_points` and `audit_log` (migration 0008); `QDRANT_*` settings and the `/readyz` Qdrant check are gone, with their readiness tests; the local and CI database image is `pgvector/pgvector:pg16-trixie` (same Debian release as before, so the data volume fits); `retrieval` owns the index and ingestion writes it through `retrieval.public`.
+- **Also:** the tokenizer and the sparse vectors live in `app/retrieval`, not in `ingestion/indexing`: a question and a passage must be cut into the same tokens.
+
+### D-073 · PR 2.6a · by the agent (how the index follows the corpus)
+- **Decision:** the chunk job queues an `index` job. It embeds only chunks whose text is new (a sha1 of the embedded text is kept on the point), updates the facts of the others and removes points of vanished chunks. `chunks.index_version` marks what the live build has. The queue drops a second job while one is running for the same version, and a copy can become the chosen one without any job, so an idle worker compares corpus and index at start and hourly, queues what is missing and removes what left.
+- **Kill switch race:** the index job asks again after writing whether the version still belongs; if not, it removes its points. Retiring saves the status before it empties the index, so one of the two always sees the other.
+- **Rebuild:** `make reindex` fills a second build while the live one answers and swaps only if nothing searchable is missing; `rollback=1` goes back. Before there is any index, the first build is filled directly. A rollback forgets all marks, so the next check compares every chunk again. A rebuild with the same model copies the stored vectors and asks the embedding service only for new text: on a free daily quota, the first load takes two days and must not be paid twice.
+
+### D-074 · PR 2.6a · by the agent (keyword search)
+- **Decision:** BM25 weights in a `sparsevec`, tokens hashed to 10^9 dimensions, IDF counted at query time with a GIN index on the term ids. Average passage length is fixed at 165 words. Degree names in any spelling are one token (`M. Tech.`, `M-Tech`, `MTech`); Hindi words keep their vowel signs; numbers keep their parts and lose thousands commas. No stop words and no stemming ("fee" does not find "fees" by keywords; the dense side covers it; PR 4.1 measures).
+- **Where:** `app/retrieval/sparse.py`, because a question and a passage must be cut alike.
+- **Tests changed:** "embeddings are not supported with this provider yet" became the same test for rerank, since embeddings are now supported.
+
+### D-075 · PR 2.6a · by the agent (retire and pin)
+- **Decision:** `make retire` retires all versions of the document and every stored copy of their text, writes `retire_overrides` and `audit_log`, then removes the points from every build. There is no un-retire command: rows are kept, so a mistake is repaired by hand. A later upload of new content at the same address is a new version and is indexed again.
+- **Pin:** only recorded; retrieval starts to read pins in PR 4.1.
+
+### D-076 · PR 2.6 · by the agent (two pull requests)
+- **Decision:** 2.6a is the index (2.6.1 to 2.6.6), 2.6b the worker in production (2.6.7). 2.6b waits for the owner's Blob store and tokens; the index does not.
+
+### D-077 · PR 2.6a · by the agent (fixes from the fresh-eyes review)
+- **Retired stays retired:** the choice of what to index leaves out every text a retired document had at the time, whatever bytes or address it comes back with, and the Hindi copy of a retired English page. Corrected text of the same page is indexed as before.
+- **Index follows the corpus:** the hourly check also queues versions that have chunks but no points in the live build. After a swap, as after a rollback, all marks are forgotten, so every version is compared again (stored vectors are copied).
+- **Outages:** the worker waits 60 seconds after a model service did not answer, and a job that died is queued again only after 6 hours.
+- **Fake vectors:** `make reindex` refuses to replace a real index when the model is the fake one, which is what a shell without the `EMBED_*` settings has.
+- **Tests changed:** after a swap the chunk marks are now empty, not moved to the new build.
+
+### D-078 · PR 2.6a · by the agent (fixes from the review of search and database)
+- **Room:** a new rebuild deletes older builds first, because one build is about 230 MB and Neon's free project holds 1 GB (checked on Neon's pricing page, updated 2026-12-23). A check that finds no new facts rewrites no row.
+- **One model per index:** meaning search and rollback refuse a build made with another embedding model than the configured one.
+- **Keyword search:** the small words of a question (English, Hinglish, Hindi) are not searched; passages keep them, so no rebuild is needed to change the list. A doubled Hindi vowel sign is read once and other dashes as "-".
+- **Left as nits:** a comma list of numbers ("5,10,15") can be read as one number.
