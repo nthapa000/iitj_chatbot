@@ -652,4 +652,7 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **The model may only ask** that the cohort is needed; the clarifying question and its answers are built by code, in English for now.
 - **A turn is one question with its answer.** The summary is renewed every fourth turn and is dropped when a question shares no word with the chat so far (`Understood.new_topic`).
 - **Reload from Postgres waits** for the message log (PR 5.2.5): the conversation tables do not exist yet.
-- **For PR 5.2:** memory is keyed by the conversation id alone, so the chat must only accept ids the server issued, long enough not to be guessed.
+- **For PR 5.2:** memory is keyed by the conversation id alone, so the chat must only accept ids the server issued, long enough not to be guessed. `Understood.standalone` is not masked when no model ran, so the chat masks it before storing.
+- **After the review:** "personal" needs a question about the student's own value and no sign of a rule or procedure, because a personal question is never searched. "regular" and "executive" count only next to a word such as programme or M.Tech. A joining year counts only after "joined", "batch" or similar, and a range such as 2022-2026 means the first year. The clarify answers are January and July of the last four years that have come; an earlier date is typed.
+- **The model is asked for four fields only.** The deck's `filters`, `cohort_override` and `keywords` were unused, and a wrong shape in one of them threw away a good rewrite.
+- **Test changes:** "mera result kab aayega" is now a rule question (it asks when), "can a BTech student take MTech courses" now records the programme BTech, and the clarify test expects the new options.

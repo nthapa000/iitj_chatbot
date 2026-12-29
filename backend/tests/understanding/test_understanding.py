@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from app.llm_gateway import gateway
 from app.memory.public import Turn
 from app.retrieval.public import Cohort
@@ -94,3 +96,40 @@ async def test_a_new_subject_is_noticed() -> None:
     same = await understand("aur PhD walon ke liye?", BEFORE, ABOUT_FEES, KNOWN)
 
     assert found.new_topic and not same.new_topic
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "attendance kam ho toh exam allowed",
+        "exam dena allowed agar attendance low ho",
+        "fees bharne last date",
+        "kripya hostel fees bataiye",
+        "can I sit in the exam with low attendance",  # about the student: the model reads it
+    ],
+)
+async def test_these_are_not_clear_enough_to_skip_the_model(message: str) -> None:
+    provider = recorded("phd_follow_up")
+
+    await understand(message, [], "", KNOWN)
+
+    assert len(provider.calls) == 1
+
+
+# Fields we do not use must not cost us the rewrite.
+async def test_odd_extra_fields_do_not_lose_the_rewrite() -> None:
+    reply = (
+        '{"standalone": "Hostel fee for PhD students?", "lang": "en", "intent": "fee",'
+        ' "filters": null, "keywords": "fee"}'
+    )
+    gateway.get_provider("fake").replies = [reply]
+
+    found = await understand("and for PhD?", BEFORE, "", KNOWN)
+
+    assert found.standalone == "Hostel fee for PhD students?" and not found.fallback
+
+
+async def test_the_summary_is_kept_when_no_model_could_read_the_message() -> None:
+    found = await understand("Is it refundable?", BEFORE, ABOUT_FEES, KNOWN)
+
+    assert found.fallback and not found.new_topic

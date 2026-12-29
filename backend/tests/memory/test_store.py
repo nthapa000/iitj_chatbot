@@ -36,6 +36,32 @@ class FakeRedis:
     async def expire(self, key, seconds):
         self.ttl[key] = seconds
 
+    def pipeline(self, transaction=True):
+        return FakePipeline(self)
+
+
+class FakePipeline:
+    """Queues the commands and runs them together, as one round trip."""
+
+    def __init__(self, redis: FakeRedis) -> None:
+        self.redis, self.queued = redis, []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args) -> None:
+        return None
+
+    def __getattr__(self, name: str):
+        def queue(*args, **kwargs):
+            self.queued.append((getattr(self.redis, name), args, kwargs))
+            return self
+
+        return queue
+
+    async def execute(self) -> list:
+        return [await command(*args, **kwargs) for command, args, kwargs in self.queued]
+
 
 @pytest.fixture
 def redis(monkeypatch) -> FakeRedis:
@@ -105,6 +131,9 @@ async def test_redis_being_down_means_no_memory_and_no_error(monkeypatch) -> Non
             async def rpush(self, *args):
                 raise RedisDown("down")
 
+            async def get(self, *args):
+                raise RedisDown("down")
+
         return Down()
 
     monkeypatch.setattr("app.memory.store.get_redis", down)
@@ -113,3 +142,25 @@ async def test_redis_being_down_means_no_memory_and_no_error(monkeypatch) -> Non
 
     assert await load("c_1") == Memory([], "")
     assert Turn("q", "a").answer == "a"
+
+
+@pytest.mark.parametrize("stored", ["garbage", '{"question": "a"}', "[1]"])
+async def test_stored_data_of_another_shape_means_no_memory(redis, stored: str) -> None:
+    redis.data["mem:c_1"] = [stored]
+
+    assert await load("c_1") == Memory([], "")
+
+
+# A summary written from nothing would replace a good one with invented text.
+async def test_no_summary_is_written_when_the_turns_cannot_be_read(redis, monkeypatch) -> None:
+    provider = summaries("invented")
+    redis.data["mem:c_1:summary"] = "good"
+
+    async def unreadable(conversation_id):
+        return Memory([], "")
+
+    monkeypatch.setattr("app.memory.store.load", unreadable)
+    for number in range(1, 5):
+        await append("c_1", f"question {number}", "answer")
+
+    assert provider.calls == [] and redis.data["mem:c_1:summary"] == "good"

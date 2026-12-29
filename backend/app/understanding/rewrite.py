@@ -13,14 +13,11 @@ Lang = Literal["en", "hi", "hi-Latn"]
 
 
 class RewriteOutput(BaseModel):
-    """What the small model returns (DESIGN section 12)."""
+    """What the small model returns (DESIGN section 12). Keys we do not ask for are ignored."""
 
     standalone: str = Field(min_length=1, max_length=500)
     lang: Lang = "en"
     intent: Intent
-    filters: dict[str, str | int] = {}
-    cohort_override: bool = False
-    keywords: list[str] = []
     needs_clarification: bool = False
 
 

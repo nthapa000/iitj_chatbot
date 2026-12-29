@@ -11,8 +11,9 @@ from app.understanding.intent import Intent, is_chit_chat, is_personal, rule_int
 from app.understanding.rewrite import Lang, rewrite
 
 HINGLISH = re.compile(
-    r"\b(kya|hai|hain|kab|kitna|kitni|kitne|kaise|ka|ki|ke|mera|meri|chahiye|hota|hoti|batao"
-    r"|aur|mein|liye|wale|walon|nahi|kaun)\b",
+    r"\b(kya|hai|hain|kab|kitna|kitni|kitne|kaise|ka|ki|ke|mera|meri|chahiye|chahie|hota|hoti"
+    r"|batao|bataiye|bataye|kripya|aur|mein|liye|wale|walon|nahi|nahin|nhi|kaun|ho|hu|hoon|toh"
+    r"|agar|kam|sakta|sakte|sakti|dena|karna|karne|bharna|bharne|lena)\b",
     re.IGNORECASE,
 )
 # A message like this leans on what was said before.
@@ -20,10 +21,17 @@ LEANS_BACK = re.compile(
     r"^\s*(and|also|then|same|what about|how about)\b|\b(it|its|that|this|those|these|they|them)\b",
     re.IGNORECASE,
 )
+# A question about oneself needs a reader that can tell a record from a rule.
+ABOUT_SELF = re.compile(r"\b(i|my|me|mine)\b", re.IGNORECASE)
 CLEAR_WORDS = 4
 # Intents whose answer can differ by programme or batch.
 COHORT_INTENTS = ("rule", "fee", "date")
 WORD = re.compile(r"\w{4,}")
+# Words too common to show that two questions are about the same thing.
+COMMON = {
+    "what", "when", "where", "which", "have", "does", "about", "with", "that", "this", "from",
+    "there", "they", "their", "will", "your", "much", "many", "asked",
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -51,14 +59,15 @@ def lang_of(message: str) -> Lang:
 def is_clear(message: str, turns: list[Turn], summary: str, cohort: Cohort) -> bool:
     if turns or summary or not (cohort.program and cohort.joined):
         return False
-    stands_alone = len(message.split()) >= CLEAR_WORDS and not LEANS_BACK.search(message)
+    leans = LEANS_BACK.search(message) or ABOUT_SELF.search(message)
+    stands_alone = len(message.split()) >= CLEAR_WORDS and not leans
     return stands_alone and lang_of(message) == "en"
 
 
 # Whether the question shares no word of substance with the chat so far.
 def changes_topic(question: str, turns: list[Turn], summary: str) -> bool:
     before = " ".join([summary, *(turn.question for turn in turns)]).lower()
-    words = set(WORD.findall(question.lower()))
+    words = set(WORD.findall(question.lower())) - COMMON
     return bool(summary and words) and not words & set(WORD.findall(before))
 
 
@@ -75,12 +84,14 @@ async def understand(message: str, turns: list[Turn], summary: str, cohort: Coho
     earlier = [turn.question for turn in turns]
     cohort = replace(cohort, **override(message, standalone, earlier))
     ask = read and read.needs_clarification and intent in COHORT_INTENTS
+    failed = needed and read is None
     return Understood(
         standalone,
         read.lang if read else lang_of(message),
         intent,
         cohort,
         clarify=clarify_for(cohort, today()) if ask else None,
-        new_topic=changes_topic(standalone, turns, summary),
-        fallback=needed and read is None,
+        # Without the rewrite a follow-up looks like a new subject, so nothing is dropped then.
+        new_topic=not failed and changes_topic(standalone, turns, summary),
+        fallback=failed,
     )

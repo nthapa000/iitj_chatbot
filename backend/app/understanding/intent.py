@@ -5,12 +5,22 @@ from typing import Literal
 
 Intent = Literal["rule", "fee", "date", "contact", "personal", "off_topic", "chit_chat"]
 
-# "my attendance" is a record in the ERP; "my attendance requirement" is a rule we can quote.
+# The student's own record, which lives in the ERP: "my end sem marks", "do I owe".
 OWN_RECORD = re.compile(
-    r"\b(my|mera|meri|mere)\s+(current\s+)?"
-    r"(attendance|cgpa|sgpa|grades?|results?|marks|fee dues|dues|roll number|hostel room"
-    r"|transcript|application status|registration status)\b"
-    r"(?!\s+(requirement|rule|criteria|policy|re-?evaluation))",
+    r"\b(my|mera|meri|mere)\s+(\w+\s+){0,2}?"
+    r"(attendance|cgpa|sgpa|grades?|results?|marks|dues|fee status|pending fees?|roll (no|number)"
+    r"|hostel room|transcript|application status|registration status)\b"
+    r"|\bdo i owe\b"
+    r"|(मेरा|मेरी|मेरे)\s+(\S+\s+){0,2}?(उपस्थिति|परिणाम|अंक|सीजीपीए|बकाया)",
+    re.IGNORECASE,
+)
+# The same words in a question about a rule or a procedure, which the documents answer. A wrong
+# "personal" is never searched, so any of these sends the message on.
+ASKS_ABOUT_RULES = re.compile(
+    r"\b(can|could|may|should|will|shall|eligible|eligibility|below|above|less|kam|if|agar|toh"
+    r"|how (to|do|can|is|are)|apply|process|procedure|kaise|when|kab|rules?|criteria|requirement"
+    r"|polic\w*|appeal|wrong|fine|penalty|happens|minimum|calculat\w*|deadline|last date"
+    r"|re-?evaluation)\b|कैसे|कब|नियम|कम|अगर",
     re.IGNORECASE,
 )
 CHIT_CHAT = re.compile(
@@ -27,7 +37,7 @@ TOPICS: tuple[tuple[Intent, re.Pattern], ...] = (
 
 
 def is_personal(message: str) -> bool:
-    return bool(OWN_RECORD.search(message))
+    return bool(OWN_RECORD.search(message)) and not ASKS_ABOUT_RULES.search(message)
 
 
 def is_chit_chat(message: str) -> bool:

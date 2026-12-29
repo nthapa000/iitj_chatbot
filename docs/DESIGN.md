@@ -350,7 +350,7 @@ Use a model only in these places; plain code everywhere else.
 | Layout OCR of PDFs (not a prompt, not the gateway) | C2 | MinerU, GPU batch and hosted API (ADR 0004) | none | `content_list.json` imported into the document tree | PyMuPDF tree, or `needs_review` | number cross-check in both directions; parse report |
 | Golden drafts (offline) | C15 | main | `prompts/golden/draft.v1.md` | JSON draft cases | none (manual) | human verification |
 
-**RewriteOutput (p49):** `{"standalone": str, "lang": "en|hi|hi-Latn", "intent": "rule|fee|date|contact|personal|off_topic|chit_chat", "filters": {"program"?: str, "year"?: str}, "cohort_override": bool, "keywords": [str], "needs_clarification": bool}`.
+**RewriteOutput (p49):** `{"standalone": str, "lang": "en|hi|hi-Latn", "intent": "rule|fee|date|contact|personal|off_topic|chit_chat", "needs_clarification": bool}`. The deck's `filters`, `cohort_override` and `keywords` are not asked for: the cohort is read by code (D-084).
 
 **MetadataGuess:** `{"doc_type": str, "applies_to": {"programs": [str], "mode": [str], "enrolled_from": int|null, "enrolled_to": int|null}, "published": date|null, "supersedes_title": str|null, "confidence": float}`. Used only when `confidence >= 0.85`; otherwise generic plus review flag (p38). The LLM never has the final say on `applies_to`.
 

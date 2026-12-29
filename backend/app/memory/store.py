@@ -43,26 +43,30 @@ class Memory:
 async def load(conversation_id: str) -> Memory:
     try:
         async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
-            redis = get_redis()
-            stored = await redis.lrange(f"mem:{conversation_id}", 0, -1)
-            summary = await redis.get(f"mem:{conversation_id}:summary")
-    except REDIS_FAILURES:
-        log.warning("chat memory unreachable")
+            async with get_redis().pipeline(transaction=True) as pipe:
+                pipe.lrange(f"mem:{conversation_id}", 0, -1)
+                pipe.get(f"mem:{conversation_id}:summary")
+                stored, summary = await pipe.execute()
+        turns = [Turn(**json.loads(item)) for item in stored]
+    except (*REDIS_FAILURES, ValueError, TypeError):  # unreachable, or not what we stored
+        log.warning("chat memory unreadable")
         return Memory([], "")
-    return Memory([Turn(**json.loads(item)) for item in stored], summary or "")
+    return Memory(turns, summary or "")
 
 
 # Add one exchange and return how many there have been, or None when it could not be stored.
 async def store_turn(conversation_id: str, turn: Turn) -> int | None:
     turns, counted = f"mem:{conversation_id}", f"mem:{conversation_id}:count"
     try:
+        # One transaction: a slow Redis can never leave a key that does not expire.
         async with asyncio.timeout(REDIS_TIMEOUT_SECONDS):
-            redis = get_redis()
-            await redis.rpush(turns, json.dumps(asdict(turn), ensure_ascii=False))
-            await redis.ltrim(turns, -KEPT_TURNS, -1)
-            count = await redis.incr(counted)
-            for key in (turns, counted, f"mem:{conversation_id}:summary"):
-                await redis.expire(key, TTL_SECONDS)
+            async with get_redis().pipeline(transaction=True) as pipe:
+                pipe.rpush(turns, json.dumps(asdict(turn), ensure_ascii=False))
+                pipe.ltrim(turns, -KEPT_TURNS, -1)
+                pipe.incr(counted)
+                for key in (turns, counted, f"mem:{conversation_id}:summary"):
+                    pipe.expire(key, TTL_SECONDS)
+                count = (await pipe.execute())[2]
     except REDIS_FAILURES:
         log.warning("chat memory unreachable")
         return None
@@ -89,6 +93,8 @@ async def append(conversation_id: str, question: str, answer: str) -> None:
     if not count or count % SUMMARY_EVERY:
         return
     memory = await load(conversation_id)
+    if not memory.turns:
+        return
     summary = await summarise(memory.summary, memory.turns)
     if summary:
         await keep_summary(conversation_id, mask(summary))
