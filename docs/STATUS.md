@@ -28,7 +28,8 @@
 - PR 7.2 (branch `p7/7.2-load`): stage timings, a load test (Postgres is the bottleneck), the degradation ladder and `make spend` (D-098). Merged (#36), live check passed.
 - PR 8.1 (branch `p8/8.1-telemetry`): a span per stage, masked model traces for Langfuse, dashboards as queries (`make metrics`), ADR 0007 (D-099). Merged (#37), live check passed. For the owner: a collector address and Langfuse keys.
 - PR 8.2 (branch `p8/8.2-alerts`): alerts checked every 15 minutes, a probe of the live site from GitHub, `make slo`, runbook drills (D-100). Merged (#38), live check passed. Open: the canary page. For the owner: an `ALERT_WEBHOOK_URL`, and `SCHEDULE_SECRET` equal to `CRON_SECRET` in Vercel.
-- PR 8.3 (branch `p8/8.3-privacy`): daily retention, delete all my data, a privacy page, red-team tests, security headers (D-101). For the owner: a grievance contact (`VITE_GRIEVANCE_CONTACT`) and one firewall rule (DEPLOYMENT).
+- PR 8.3 (branch `p8/8.3-privacy`): daily retention, delete all my data, a privacy page, red-team tests, security headers (D-101). Merged (#39), live check passed. For the owner: a grievance contact (`VITE_GRIEVANCE_CONTACT`) and one firewall rule (DEPLOYMENT).
+- PR 9.1 (branch `p9/9.1-release-gate`): the eval runs on every pull request (9.1.1). Deferred: real evals, canary, shadow mode (D-102). Production still needs its migrations (now up to 0016).
 - For the owner, to switch sign-in on: a Google OAuth client (DEPLOYMENT §4 step 10), Neon migrated to 0011, a `JWT_SECRET` of at least 32 characters. Decide before launch whether the guest limit (5 a minute per address) is enough for a campus behind one address, and name a grievance contact for the consent notice.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
@@ -86,6 +87,7 @@
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #36 merge) | 0c4c006 | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `POST /v1/chat` ends `not_found`. Previous good deployment: `afddace` |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #37 merge) | 77bb308 | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `POST /v1/chat` ends `not_found`. Previous good deployment: PR #36 |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #38 merge) | 58c5645 | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `/internal/alerts` 401 without the secret, `POST /v1/chat` ends `not_found`, probe job green. Previous good deployment: PR #37 |
+| 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #39 merge) | 74d278e | PASS: `/`, `/healthz`, `/readyz`, `/privacy` 200, `/v1/me` 401, `DELETE /v1/me` and `/internal/retention` 401, security headers on web and API, `POST /v1/chat` ends `not_found`. Previous good deployment: PR #38 |
 
 ## Decisions
 See `docs/DECISIONS.md`.

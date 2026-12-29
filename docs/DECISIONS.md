@@ -820,3 +820,9 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Red team:** the existing guards already withstood every case added. One visible order in a page takes its whole passage out of the index, as before.
 - **Headers in `vercel.json`,** one rule for all responses. Checked with the built app in a browser: nothing blocked.
 - **From the PR review:** a rating now names its student (migration 0016), because it outlives its answer; deletion takes a few set-based statements; a mark stops a late write from storing words again (the 2 h memory of an answer in flight just expires); limits are counted by a hash of the Google id in the session, so a new account gives no new allowance; the notice says what else is kept and sent.
+
+### D-102 · PR 9.1 · by the agent (release gate; three sub-tasks deferred)
+- **Every pull request runs the three eval suites** with fake models on an empty index. Quality numbers mean nothing there; the job catches a broken eval and blocks on the gates that need no model.
+- **9.1.2 (real nightly and release evals) is deferred:** there is no model key, no golden case is verified, CI has no corpus, and a nightly paid run would spend money without asking.
+- **9.1.3 (canary) is not available:** Vercel's Rolling Releases are on the Pro and Enterprise plans, and the owner keeps the free plan. Releases go to 100% at once; the way back is Instant Rollback (`/deploy-check`), which the owner runs as the drill.
+- **9.1.4 (shadow mode) is deferred:** with no real model and one prompt version there is nothing to compare, and it would double the model calls.
