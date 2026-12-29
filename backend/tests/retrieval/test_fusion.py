@@ -50,3 +50,12 @@ def test_a_boost_cannot_lift_a_far_weaker_passage() -> None:
     weak = candidate("weak", 0.016)
 
     assert [item.chunk_id for item in boost([weak, strong], TODAY)] == ["strong", "weak"]
+
+
+# The boosts reorder near neighbours; being official must not beat being found far more often.
+def test_authority_cannot_carry_a_passage_from_deep_in_a_list_to_the_top() -> None:
+    fused = rrf([list(range(1, 31))])
+    first = candidate("first", fused[1], doc_type="faq", authority=3)
+    deep = candidate("deep", fused[30])
+
+    assert [item.chunk_id for item in boost([deep, first], TODAY)] == ["first", "deep"]

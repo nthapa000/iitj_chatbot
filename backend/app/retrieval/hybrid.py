@@ -40,6 +40,11 @@ async def rule_versions(engine: AsyncEngine, cohort: Cohort | None) -> list[str]
     return [rule.version_id for rule in followed if rule and rule.version_id]
 
 
+# What may answer this student, as the condition the two plain searches take.
+async def student_where(engine: AsyncEngine, cohort: Cohort | None) -> tuple[str, dict]:
+    return student_filter(cohort, await rule_versions(engine, cohort))
+
+
 # Meaning search, or None when the embedding service cannot answer.
 async def by_meaning(
     engine: AsyncEngine, question: str, embed_model: str, where: tuple[str, dict]
@@ -70,7 +75,7 @@ async def search(
     embed_model: str,
     limit: int = TOP_FUSED,
 ) -> Found:
-    where = student_filter(cohort, await rule_versions(engine, cohort))
+    where = await student_where(engine, cohort)
     dense, sparse = await asyncio.gather(
         by_meaning(engine, question, embed_model, where),
         search_sparse(engine, question, TOP_EACH, where),

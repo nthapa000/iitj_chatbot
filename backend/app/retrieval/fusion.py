@@ -7,9 +7,10 @@ from app.retrieval.search import Hit
 
 # The usual RRF constant (DESIGN section 13).
 RRF_K = 60
-# Added to the fused score. Both are far below one rank step at the top (about 0.016 per list), so
-# they settle near ties only. A notice's recency counts for less than a rule's authority, so a new
-# notice never passes a rule on boosts alone.
+# Added to the fused score. One place near the top is worth about 0.00026 (1/61 - 1/62), so these
+# move a passage up about eight places and four places, and never from deep in one list to the top.
+# A notice's recency counts for less than a rule's authority, so a new notice never passes a rule
+# on boosts alone. Measured on keyword results of the dev drafts (D-082).
 AUTHORITY_BOOST = 0.002
 RECENT_NOTICE_BOOST = 0.001
 RECENT = timedelta(days=90)
