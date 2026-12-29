@@ -292,10 +292,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 3.1.1 | Case schema (Pydantic) and `make golden-check` (schema, duplicates, split counts, expiry) | `feat(evals): add golden case schema and checker` | an invalid case is rejected | [ ] |
-| 3.1.2 | Labelling CLI: search, show top 10, pick gold spans, propose must_contain | `feat(evals): add labelling cli` | label 5 cases end to end | [ ] |
-| 3.1.3 | Synthetic drafts per key document (`golden/draft.v1.md`), saved as `draft` | `feat(evals): draft golden cases from documents` | drafts appear, none counted | [ ] |
-| 3.1.4 | Hash split, expiry on supersede, gold span resolver | `feat(evals): add hash split, expiry and span resolution` | split stable across runs; unresolved spans reported | [ ] |
+| 3.1.1 | Case schema (Pydantic) and `make golden-check` (schema, duplicates, split counts, expiry) | `feat(evals): add golden case schema and checker` | an invalid case is rejected | [x] |
+| 3.1.2 | Labelling CLI: search, show top 10, pick gold spans, propose must_contain | `feat(evals): add labelling cli` | label 5 cases end to end | [x] |
+| 3.1.3 | Synthetic drafts per key document (`golden/draft.v1.md`), saved as `draft` | `feat(evals): draft golden cases from documents` | drafts appear, none counted | [x] |
+| 3.1.4 | Hash split, expiry on supersede, gold span resolver | `feat(evals): add hash split, expiry and span resolution` | split stable across runs; unresolved spans reported | [x] |
 | 3.1.5 | v0 content: about 150 verified cases + 30 adversarial in the p30 proportions | `test(golden): add golden set v0` | `make golden-check` green; counts per category | [ ] |
 
 ### PR 3.2 · Eval harness and retrieval metrics · M
