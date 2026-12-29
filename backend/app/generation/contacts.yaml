@@ -34,3 +34,13 @@
   source_url: https://iitj.ac.in/office-of-executive-education/en/contact
   verified: false
   note: The page writes the address as office_eep[at]iitj[dot]ac[dot]in.
+
+- office: counselling
+  name: Student Counsellor
+  topics: [counselling, mental health, distress]
+  emails:
+    - label: general
+      address: studentcounsellor@iitj.ac.in
+  source_url: https://iitj.ac.in/iswc/en/counselling-team
+  verified: false
+  note: Named in the safe reply to a student in trouble.

@@ -89,6 +89,7 @@ async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str
         yield sse("token", TokenEvent(text=piece))
     final = FinalEvent(
         status=reply.status,
+        verified=reply.verified,
         citations=reply.citations,
         cohort_used=used,
         clarify=reply.clarify,

@@ -18,12 +18,22 @@ from app.chat.events import Citation
 from app.chat.log import Exchange
 from app.config import Settings
 from app.corpus.public import Context, RuleSet, RulesNotLoadedError, get_contexts
-from app.generation.public import build_messages, office_for, say, student_line, write_answer
+from app.generation.public import (
+    Source,
+    build_messages,
+    contact_of,
+    known_facts,
+    office_for,
+    say,
+    student_line,
+    write_answer,
+)
+from app.guardrails.public import Guarded, guard_input
 from app.llm_gateway.public import ChatMessage
 from app.memory.public import Memory, Turn, append, keep_summary, load
 from app.retrieval.public import Cohort, rerank, search
 from app.shared.public import AppError, ErrorCode, get_engine, today
-from app.understanding.public import Understood, understand
+from app.understanding.public import Understood, lang_of, understand
 
 ERP_LINK = "https://erp.iitj.ac.in"
 CONTEXT_MAX_TOKENS = 1200  # DESIGN section 13, small to big
@@ -34,6 +44,8 @@ SERVER_ID = re.compile(r"c_[A-Za-z0-9_-]{32}")
 LANGUAGES = {"en": "English", "hi": "Hindi", "hi-Latn": "Hinglish"}
 # Exchanges a follow-up cannot lean on.
 NOT_REMEMBERED = ("chit_chat", "personal", "off_topic")
+# What a student in trouble wrote is not stored.
+NOT_KEPT = "[not kept]"
 
 log = logging.getLogger("askiitj.chat")
 
@@ -52,6 +64,8 @@ class Reply:
     model: str | None = None
     tokens: dict = field(default_factory=dict)
     cost_usd: float = 0.0
+    verified: bool = False  # every citation, number and date was checked (G1)
+    draft: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +80,8 @@ class Prepared:
     messages: list[ChatMessage] = field(default_factory=list)
     reply: Reply | None = None  # set when no answer has to be written
     prepare_ms: int = 0
+    given: str = ""  # what code knows about the student, which an answer may repeat
+    signal: str | None = None  # why the input guard stopped the message
 
 
 # Messages that are never searched for.
@@ -137,16 +153,39 @@ def elapsed_ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
 
 
+# What the student wrote decides; the language of the screen settles an English question.
+def reply_language(written: str, screen: str | None) -> str:
+    return written if written != "en" else screen or "en"
+
+
+# The fixed reply to a message the input guard stopped: no search and no model (C12).
+def stopped(conversation: str, guarded: Guarded, screen: str | None, cohort: Cohort) -> Prepared:
+    written = lang_of(guarded.text)
+    lang = reply_language(written, screen)
+    if guarded.signal == "injection":
+        reply = Reply("blocked", say("blocked", lang))
+    else:
+        counsellor, students = contact_of("counselling"), contact_of("students")
+        words = say(guarded.signal, lang, counsellor=counsellor["email"], office=students["email"])
+        reply = Reply("answered", words, office=counsellor)
+    understood = Understood(guarded.text, written, "off_topic", cohort)
+    known = (conversation, guarded.text, understood, lang)
+    return Prepared(*known, reply=reply, signal=guarded.signal)
+
+
 # Understand the message and, when it needs an answer, find the passages and build the prompt.
 async def prepare(
     message: str, conversation_id: str | None, lang: str | None, cohort: Cohort
 ) -> Prepared:
     started = time.monotonic()
     conversation = conversation_of(conversation_id)
+    guarded = guard_input(message)
+    if guarded.signal:
+        return stopped(conversation, guarded, lang, cohort)
+    message = guarded.text
     memory = await memory_of(conversation, conversation_id)
     understood = await understand(message, memory.turns, memory.summary, cohort)
-    # What the student wrote decides; the language of the screen settles an English question.
-    lang = understood.lang if understood.lang != "en" else lang or "en"
+    lang = reply_language(understood.lang, lang)
     summary = "" if understood.new_topic else memory.summary
     if understood.new_topic:
         await keep_summary(conversation, "")
@@ -159,7 +198,8 @@ async def prepare(
         return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
     messages = build_messages(understood.standalone, student, summary, passages)
-    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started))
+    given = "\n".join(known_facts(understood.cohort, rules))
+    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), given=given)
 
 
 # A citation is made by code from the passage, never by the model (AGENTS 3.3).
@@ -175,17 +215,25 @@ def citation(number: int, passage: Context) -> Citation:
     )
 
 
+# Everything a passage states, as the model was shown it: its heading, its text and its date.
+def source_of(passage: Context) -> Source:
+    words = "\n".join(filter(None, (passage.title, passage.section, passage.text)))
+    return Source(words, passage.published.isoformat() if passage.published else "")
+
+
 # The reply to a prepared question; the model is asked here.
 async def finish(prepared: Prepared) -> Reply:
     if prepared.reply:
         return prepared.reply
-    written = await write_answer(prepared.messages, len(prepared.passages), prepared.lang)
+    sources = [source_of(passage) for passage in prepared.passages]
+    written = await write_answer(prepared.messages, sources, prepared.given, prepared.lang)
     made = {"model": written.model, "tokens": written.tokens, "cost_usd": written.cost_usd}
     if written.status == "not_found":
         log.info("content gap", extra={"reason": "model", "passages": len(prepared.passages)})
         return replace(not_found(prepared.understood, prepared.lang), **made)
     citations = [citation(n, prepared.passages[n - 1]) for n in written.cited]
-    return Reply(written.status, written.text, citations, **made)
+    checked = {"verified": written.verified, "draft": written.draft}
+    return Reply(written.status, written.text, citations, **made, **checked)
 
 
 # The exchange as the message log keeps it.
@@ -194,13 +242,14 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
     # A withheld answer lists its sources without having cited them.
     cited = {item.n for item in reply.citations} if reply.status == "answered" else set()
     numbered = enumerate(prepared.passages, 1)
+    private = prepared.signal in ("distress", "abuse")
     return Exchange(
         prepared.conversation_id,
         answer_id,
-        prepared.question,
-        understood.standalone,
+        NOT_KEPT if private else prepared.question,
+        NOT_KEPT if private else understood.standalone,
         reply.text,
-        understood.intent,
+        prepared.signal or understood.intent,
         prepared.lang,
         reply.status,
         asdict(understood.cohort),
@@ -210,6 +259,8 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
         reply.tokens,
         reply.cost_usd,
         {"prepare": prepared.prepare_ms, "answer": answer_ms},
+        verified=reply.verified,
+        draft=reply.draft,
     )
 
 

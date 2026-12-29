@@ -7,7 +7,8 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings
-from app.corpus.public import get_chunk_source, replace_chunks
+from app.corpus.public import Chunk, ChunkSource, get_chunk_source, replace_chunks
+from app.guardrails.public import instructs_the_assistant
 from ingestion.chunking.chunker import chunk_document
 from ingestion.clean.privacy import tree_for_index
 from ingestion.jobs import queue
@@ -15,6 +16,16 @@ from ingestion.objectstore import LocalObjectStore
 from ingestion.parser.tree import DocumentTree
 
 logger = logging.getLogger("askiitj.chunk")
+
+
+# The chunks of a document, without any that tries to give the model orders (DESIGN section 16).
+def safe_chunks(source: ChunkSource, tree: DocumentTree) -> list[Chunk]:
+    chunks = chunk_document(source, tree_for_index(tree, source.source_url))
+    safe = [c for c in chunks if not instructs_the_assistant(f"{c.context_header}\n{c.text}")]
+    if len(safe) < len(chunks):
+        left_out = [str(c.chunk_id) for c in chunks if c not in safe]
+        logger.warning("chunks left out", extra={"version": source.version_id, "ids": left_out})
+    return safe
 
 
 # Build the handler: a version that belongs in the index gets its chunks, any other one has none.
@@ -26,7 +37,7 @@ def make_chunk_handler(
         chunks = []
         if source:
             tree = DocumentTree.model_validate_json(store.get(source.parsed_uri))
-            chunks = chunk_document(source, tree_for_index(tree, source.source_url))
+            chunks = safe_chunks(source, tree)
         await replace_chunks(engine, job.version_id, chunks, indexable=source is not None)
         await queue.enqueue(engine, "index", version_id=job.version_id)
         logger.info("chunked", extra={"version": job.version_id, "chunks": len(chunks)})

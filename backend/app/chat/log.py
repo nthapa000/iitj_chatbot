@@ -26,10 +26,10 @@ ADD_CONVERSATION = """
 ADD_MESSAGE = """
     insert into messages (message_id, conversation_id, role, text_masked, rewritten, intent, lang,
                           cohort_used, status, verified, index_version, prompt_version, model,
-                          latency_ms, tokens, cost_usd)
+                          latency_ms, tokens, cost_usd, draft_masked)
     values (:message_id, :conversation_id, :role, :text_masked, :rewritten, :intent, :lang,
             cast(:cohort_used as jsonb), :status, :verified, :index_version, :prompt_version,
-            :model, cast(:latency_ms as jsonb), cast(:tokens as jsonb), :cost_usd)
+            :model, cast(:latency_ms as jsonb), cast(:tokens as jsonb), :cost_usd, :draft_masked)
 """
 ADD_CITATION = """
     insert into citations (message_id, n, chunk_id, cited)
@@ -40,7 +40,7 @@ RECENT = """
     select q.text_masked as question, a.text_masked as answer
     from messages a join messages q on q.message_id = a.message_id || '_q'
     where a.conversation_id = :id and a.role = 'assistant'
-      and a.intent not in ('chit_chat', 'personal', 'off_topic')
+      and a.intent not in ('chit_chat', 'personal', 'off_topic', 'injection', 'distress', 'abuse')
     order by a.created_at desc limit :kept
 """
 EXCHANGE = """
@@ -71,6 +71,8 @@ class Exchange:
     tokens: dict = field(default_factory=dict)
     cost_usd: float = 0.0
     latency_ms: dict = field(default_factory=dict)
+    verified: bool = False
+    draft: str | None = None  # the model's text when it was withheld
 
 
 # The two rows of an exchange: the question is `<answer id>_q`.
@@ -83,7 +85,7 @@ def message_rows(exchange: Exchange, index_version: str | None) -> list[dict]:
     }
     empty = dict.fromkeys(
         ("rewritten", "status", "verified", "index_version", "prompt_version", "model")
-    ) | {"latency_ms": None, "tokens": None, "cost_usd": None}
+    ) | dict.fromkeys(("latency_ms", "tokens", "cost_usd", "draft_masked"))
     question = shared | empty | {
         "message_id": f"{exchange.answer_id}_q",
         "role": "user",
@@ -95,7 +97,8 @@ def message_rows(exchange: Exchange, index_version: str | None) -> list[dict]:
         "role": "assistant",
         "text_masked": mask(exchange.answer),
         "status": exchange.status,
-        "verified": False,  # the number and date check is PR 5.3
+        "verified": exchange.verified,
+        "draft_masked": mask(exchange.draft) if exchange.draft else None,
         "index_version": index_version,
         "prompt_version": exchange.prompt_version,
         "model": exchange.model,

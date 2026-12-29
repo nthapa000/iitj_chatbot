@@ -30,6 +30,12 @@ def office_of(question: str, cohort: Cohort) -> str:
     return "executive-education" if online or EXECUTIVE.search(question) else "academics"
 
 
+# The card of one office by its name.
+def contact_of(office: str) -> dict:
+    found = offices()[office]
+    return {"name": found.name, "email": found.emails[0].address}
+
+
 # Name and address for the card; an office with UG and PG addresses gives the student's.
 def office_for(question: str, cohort: Cohort) -> dict:
     office = offices()[office_of(question, cohort)]

@@ -27,8 +27,9 @@ def fenced(number: int, passage: Context) -> str:
     )
 
 
-# Who is asking, today's date, and the rules of theirs that no passage may show (D-058).
-def student_line(cohort: Cohort, rules: RuleSet | None, today: date) -> str:
+# What code itself knows: who is asking, and the rules of theirs that no passage may show (D-058).
+# An answer may repeat these without a passage that states them.
+def known_facts(cohort: Cohort, rules: RuleSet | None) -> list[str]:
     known = []
     if cohort.program:
         known.append(f"programme {cohort.program}")
@@ -36,13 +37,19 @@ def student_line(cohort: Cohort, rules: RuleSet | None, today: date) -> str:
         known.append(f"mode {cohort.mode}")
     if cohort.joined:
         known.append(f"joined {date(cohort.joined // 100, cohort.joined % 100, 1):%B %Y}")
-    lines = ["; ".join(known) or "not known", f"Today: {today.isoformat()}"]
+    lines = ["; ".join(known) or "not known"]
     if rules and rules.base:
         missing = "" if rules.base.version_id else " (its document is not available)"
         lines.append(f"Regulation followed: {rules.base.title}{missing}")
     for rule in rules.upcoming if rules else []:
         lines.append(f"Not yet in force: {rule.title} (from {rule.effective_from})")
-    return "\n".join(lines)
+    return lines
+
+
+# The same facts with today's date, as the model is told them.
+def student_line(cohort: Cohort, rules: RuleSet | None, today: date) -> str:
+    who, *rest = known_facts(cohort, rules)
+    return "\n".join([who, f"Today: {today.isoformat()}", *rest])
 
 
 # The system rules, then everything about this question as one user message.

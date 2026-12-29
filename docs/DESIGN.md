@@ -160,7 +160,7 @@ docs/
 | memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `keep_summary()` | C14 |
 | retrieval | `index_versions`, `index_points` (the search index) | `search(question, cohort)` (resolves the cohort's rules itself), `rerank(query, candidates)`, index reads and writes | C9, C10 |
 | generation | none | `build_prompt()`, `stream_answer()`, `resolve_citations()` | C11 |
-| guardrails | none | `guard_input()`, `verify_answer()` | C12 |
+| guardrails | none | `guard_input()`, `verify_answer()`, `instructs_the_assistant()` | C12 |
 | cache | Redis `cache:*`, `tag:*`; `semcache` table | `get()`, `put()`, `purge_chunks()` | C13 |
 | llm_gateway | none (cost log through telemetry) | `complete()`, `stream()`, `parse()`, `embed()`, `rerank()` | C11 gateway |
 | corpus | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides` | read and write functions used by ingestion and chat | C3 data |
@@ -272,7 +272,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 **Users and answers (modules `identity`, `chat`):**
 - `users`: `user_id` PK, `email_hash`, `role` (student, admin), `program`, `mode`, `joined`, `cohort_source` (self, erp), `consent_at`, `created_at`.
 - `conversations`: `conversation_id` PK, `user_id`, `title`, `summary`, `created_at`, `deleted_at`.
-- `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `created_at`.
+- `messages` (range-partitioned by month, p68): `message_id` PK, `conversation_id`, `role`, `text_masked`, `rewritten`, `intent`, `lang`, `cohort_used` JSONB, `status`, `verified`, `index_version`, `prompt_version`, `model`, `latency_ms` JSONB, `tokens` JSONB, `cost_usd`, `cache`, `degrade_level`, `draft_masked` (the model's text of a withheld answer, for review; the review queue is the rows with status `could_not_verify` and a draft), `created_at`.
 - `citations`: `message_id`, `n`, `chunk_id`, `cited`: every passage the answer was written from, and which it cites (D-088). The user message of an answer `ans_x` is `ans_x_q`.
 - `feedback`: `feedback_id` PK, `message_id`, `rating`, `reason`, `comment`, `review_status`, `reviewer`, `fixed_chunk_id`, `created_at`.
 - `audit_log` (module `shared`, append-only): `id`, `actor`, `action`, `target`, `before`, `after`, `at`.
@@ -411,7 +411,7 @@ Use a model only in these places; plain code everywhere else.
 ## 16. Security (p78)
 | Threat | Defence in this build |
 |---|---|
-| Prompt injection (direct and indirect) | allow-listed sources; hidden text stripped at parse; passages fenced as data; no tools in v1; number check; injection check on input and on new chunks |
+| Prompt injection (direct and indirect) | allow-listed sources; hidden text stripped at parse; passages fenced as data; no tools in v1; number check; injection check on input and on new chunks (rules only, D-090) |
 | Data leak across users | conversations owned by `user_id`; every query scoped by JWT `sub`; cache keys never include personal context |
 | PII to third parties | masking before any model call and telemetry export; vendor no-training and no-retention settings where offered |
 | Abuse and cost attack | SSO, token-bucket limits, per-user daily token budget, daily LLM budget, Vercel Firewall rules |

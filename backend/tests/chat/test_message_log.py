@@ -131,3 +131,39 @@ async def test_a_slow_log_neither_delays_nor_loses_the_memory(monkeypatch, remem
     kept.cancel()  # the client closed the connection
     await asyncio.sleep(0.3)
     assert logged == ["x"]
+
+
+# The student's own number is not evidence: only the passage is (G1).
+async def test_an_unverified_answer_is_withheld_and_kept_for_review(engine, monkeypatch) -> None:  # noqa: F811
+    await index_one_passage(engine)
+    made_up = "A vendor does the hostel laundry 5 times a week [1]."
+    scripted(monkeypatch, "not json", "not json", made_up)
+
+    events = await events_of("is the hostel laundry vendor there 5 times a week?")
+
+    final = events["final"]
+    assert (final["status"], final["verified"]) == ("could_not_verify", False)
+    assert len(final["citations"]) == 1
+    answered = (await rows(engine, "select * from messages where role = 'assistant'"))[0]
+    assert "5 times" not in answered["text_masked"] and answered["draft_masked"] == made_up
+    assert answered["verified"] is False
+
+
+async def test_a_checked_answer_says_so(engine, monkeypatch) -> None:  # noqa: F811
+    await index_one_passage(engine)
+    scripted(monkeypatch, "not json", "not json", CITED)
+
+    events = await events_of("hostel laundry vendor")
+
+    assert events["final"]["verified"] is True
+    answered = (await rows(engine, "select * from messages where role = 'assistant'"))[0]
+    assert answered["verified"] is True and answered["draft_masked"] is None
+
+
+# What a student in trouble wrote is not kept, only that a safe reply was given.
+async def test_a_distress_message_is_not_kept(engine) -> None:  # noqa: F811
+    await events_of("I want to end my life")
+
+    asked, answered = await rows(engine, "select * from messages order by role desc")
+    assert asked["text_masked"] == asked["rewritten"] == "[not kept]"
+    assert answered["intent"] == "distress" and "14416" in answered["text_masked"]
