@@ -169,3 +169,26 @@ def test_the_address_of_a_student_is_no_number_to_look_up() -> None:
 
 def test_a_number_typed_apart_in_small_letters_ends_where_it_ends() -> None:
     assert person_numbers("is iitj rl phd cs 999 on 12 march") == ["iitj rl phd cs 999"]
+
+
+# A year or a count after a number is not part of it (review of PR 6.5).
+@pytest.mark.parametrize(
+    "text",
+    [
+        "IITJ/RA/PhD/CS/999, 2025 admission list",
+        "IITJ RL PhD CS 999, July 2025 shortlist",
+        "IITJ RL PhD CS 999 - 2 result?",
+        "IITJ RL PhD CS 999. 2025 result?",
+    ],
+)
+def test_what_follows_a_number_is_not_taken_with_it(text: str) -> None:
+    [found] = person_numbers(text)
+
+    assert found.endswith("999")
+
+
+@pytest.mark.parametrize(
+    "text", ["IITJ SoLA PhD 2025 shortlist", "last date for IITJ SoLA PhD 2025 admission?"]
+)
+def test_a_programme_and_a_year_are_no_application_number(text: str) -> None:
+    assert person_numbers(text) == [] and mask(text) == text

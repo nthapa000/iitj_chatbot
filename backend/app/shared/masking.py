@@ -35,14 +35,15 @@ SPACED_ROLL = (  # short words are no department: "b26 to 100" is a range
 ROLL_NO = re.compile(rf"(?<![a-z0-9])(?:{ROLL_SHAPE}|{SPACED_ROLL})(?![a-z0-9])", re.IGNORECASE)
 # The portals also write IITJ_SoLA_25_MSc_CS_7, IITJ-Ph.D. SoLA - 7 and IITJ RL PhD CS 7: after
 # IITJ comes a year and a letter, or the name of a programme, and the number ends in digits. A
-# space counts only before digits or a code, so that the words after a number stay. Every
+# space counts only before digits or a code, so that the words after a number stay; after
+# digits only a close _ / - joins more to it, and a year at the end is no number. Every
 # repeat is atomic: a long text must not hang the worker.
 IITJ_NO = (
     r"\bIITJ(?:J?(?=\d{2}_?[a-z])|[\s_/.-]{0,2}+"
     r"(?=(?:RL|RA|VS|SoLA|Ph\.?\s?D\.?[\s_-]{0,3}SoLA)(?![a-z])))"
-    r"(?:(?>\s?[_/.,-]{1,2}\s?|(?<=[a-z.])\s(?=\d|(?:PhD|Ph\.D|SoLA)\b"
+    r"(?:(?>(?<=\d)[_/-]|(?<!\d)\s?[_/.,-]{1,2}\s?|(?<=[a-z.])\s(?=\d|(?:PhD|Ph\.D|SoLA)\b"
     rf"|(?!{SHORT_WORD})[a-z]{{2,5}}[\s_/.-]{{0,3}}\d))?+(?>[a-z]{{1,12}}+|\d{{1,5}}+))"
-    r"{1,10}(?<=\d)(?![a-z0-9])"
+    r"{1,10}(?<=\d)(?<! 20[2-3]\d)(?![a-z0-9])"
 )
 # 2025010100123 (also with the serial number of its row in front, or written in groups),
 # 25-999-2025010100, 25S99999999 and the forms above, from the admission portals.
