@@ -9,34 +9,30 @@ import logging
 import re
 import secrets
 import time
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, replace
 
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
+from app.chat import cached
 from app.chat import log as message_log
-from app.chat.events import Citation
 from app.chat.log import Exchange
+from app.chat.replies import Prepared, Reply, citation, not_found, source_of, without_search
 from app.config import Settings
 from app.corpus.public import Context, RuleSet, RulesNotLoadedError, get_contexts
 from app.generation.public import (
-    Source,
     build_messages,
     contact_of,
     known_facts,
-    office_for,
     say,
     student_line,
     write_answer,
 )
 from app.guardrails.public import Guarded, guard_input
-from app.llm_gateway.public import ChatMessage
 from app.memory.public import Memory, Turn, append, keep_summary, load
 from app.retrieval.public import Cohort, rerank, search
 from app.shared.public import AppError, ErrorCode, get_engine, today
 from app.understanding.public import Understood, lang_of, understand
 
-ERP_LINK = "https://erp.iitj.ac.in"
-CONTEXT_MAX_TOKENS = 1200  # DESIGN section 13, small to big
 # Embedding, search and rerank together; each model call has its own shorter limit.
 SEARCH_TIMEOUT_SECONDS = 12
 # The shape of the ids issued here: long enough that nobody can guess another student's.
@@ -51,63 +47,6 @@ STORED_AS = {"distress": NOT_KEPT, "abuse": NOT_KEPT, "list_lookup": "[list look
 log = logging.getLogger("askiitj.chat")
 
 
-@dataclass(frozen=True)
-class Reply:
-    """What the student is told, and what comes with it."""
-
-    status: str
-    text: str
-    citations: list[Citation] = field(default_factory=list)
-    clarify: dict | None = None
-    office: dict | None = None
-    erp_link: str | None = None
-    # What wrote the answer, for the message log.
-    model: str | None = None
-    tokens: dict = field(default_factory=dict)
-    cost_usd: float = 0.0
-    verified: bool = False  # every citation, number and date was checked (G1)
-    draft: str | None = None
-
-
-@dataclass(frozen=True)
-class Prepared:
-    """Everything known about one question before its answer is written."""
-
-    conversation_id: str
-    question: str
-    understood: Understood
-    lang: str
-    passages: list[Context] = field(default_factory=list)
-    messages: list[ChatMessage] = field(default_factory=list)
-    reply: Reply | None = None  # set when no answer has to be written
-    prepare_ms: int = 0
-    given: str = ""  # what code knows about the student, which an answer may repeat
-    signal: str | None = None  # why the input guard stopped the message
-    degraded: bool = False  # the search ran without meaning search or without the rerank
-    user_id: str | None = None  # None for a guest
-
-
-# Messages that are never searched for.
-def without_search(understood: Understood, lang: str) -> Reply | None:
-    if understood.intent == "chit_chat":
-        return Reply("answered", say("chit_chat", lang))
-    if understood.intent == "personal":
-        return Reply("personal", say("personal", lang), erp_link=ERP_LINK)
-    if understood.intent == "off_topic":
-        return Reply("blocked", say("off_topic", lang))
-    if understood.clarify:
-        return Reply("clarify", understood.clarify["question"], clarify=understood.clarify)
-    return None
-
-
-# The documents do not answer: say so and name the office that can.
-def not_found(understood: Understood, lang: str) -> Reply:
-    office = office_for(understood.standalone, understood.cohort)
-    name, email = office["name"], office["email"]
-    contact = f"{name} ({email})" if email else name
-    return Reply("not_found", say("not_found", lang, contact=contact), office=office)
-
-
 # Search, rerank and read around the best passages. No passages means not found. The last value
 # says that a part of the search could not run.
 async def find_passages(
@@ -120,7 +59,7 @@ async def find_passages(
             found = await search(engine, question, cohort, settings.embed_model)
             chosen = await rerank(engine, question, found.hits, settings)
             ids = [item.hit.chunk_id for item in chosen.passages]
-            contexts = await get_contexts(engine, ids, CONTEXT_MAX_TOKENS) if ids else []
+            contexts = await get_contexts(engine, ids, cached.CONTEXT_MAX_TOKENS) if ids else []
     except (ProgrammingError, RulesNotLoadedError) as error:
         # A database without the tables or the rules holds nothing that could be quoted.
         log.error("search index not ready", extra={"error_type": type(error).__name__})
@@ -205,34 +144,39 @@ async def prepare(
     known = (conversation, message, understood, lang)
     if reply := without_search(understood, lang):
         return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started))
-    passages, rules, degraded = await find_passages(understood.standalone, understood.cohort)
+    asked = None
+    if kept:  # an eval asks afresh every time
+        asked = await cached.question_for(get_engine(), message, memory, understood, lang)
+    if asked and (hit := await cached.recall(get_engine(), asked)):
+        return given_before(known, hit, elapsed_ms(started))
+    return await searched(known, summary, asked, kept, started)
+
+
+# Find the passages and build the prompt; with none, the answer is that there is no answer.
+async def searched(
+    known: tuple, summary: str, asked: cached.Asked | None, kept: bool, started: float
+) -> Prepared:
+    _, _, understood, lang = known
+    search_of = (understood.standalone, understood.cohort)
+    if kept:
+        found = await cached.passages_for(get_engine(), *search_of, find_passages)
+    else:
+        found = await find_passages(*search_of)
+    passages, rules, degraded = found
     if not passages:
         reply = not_found(understood, lang)
         return Prepared(*known, reply=reply, prepare_ms=elapsed_ms(started), degraded=degraded)
     student = f"{student_line(understood.cohort, rules, today())}\nReply in: {LANGUAGES[lang]}"
     messages = build_messages(understood.standalone, student, summary, passages)
-    given = "\n".join(known_facts(understood.cohort, rules))
-    searched = {"given": given, "degraded": degraded}
-    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), **searched)
+    made = {"given": "\n".join(known_facts(understood.cohort, rules)), "degraded": degraded}
+    return Prepared(*known, passages, messages, prepare_ms=elapsed_ms(started), asked=asked, **made)
 
 
-# A citation is made by code from the passage, never by the model (AGENTS 3.3).
-def citation(number: int, passage: Context) -> Citation:
-    return Citation(
-        n=number,
-        chunk_id=str(passage.chunk_id),
-        title=passage.title,
-        page=passage.page,
-        section=passage.section,
-        published=passage.published.isoformat() if passage.published else None,
-        official_url=passage.url,
-    )
-
-
-# Everything a passage states, as the model was shown it: its heading, its text and its date.
-def source_of(passage: Context) -> Source:
-    words = "\n".join(filter(None, (passage.title, passage.section, passage.text)))
-    return Source(words, passage.published.isoformat() if passage.published else "")
+# An answer given before: the same words and sources, and no model is asked.
+def given_before(known: tuple, hit: cached.Hit, prepare_ms: int) -> Prepared:
+    citations = [citation(n, hit.passages[n - 1]) for n in hit.cited]
+    reply = Reply("answered", hit.text, citations, verified=True)
+    return Prepared(*known, hit.passages, reply=reply, prepare_ms=prepare_ms, cache=hit.kind)
 
 
 # The reply to a prepared question; the model is asked here.
@@ -247,7 +191,17 @@ async def finish(prepared: Prepared) -> Reply:
         return replace(not_found(prepared.understood, prepared.lang), **made)
     citations = [citation(n, prepared.passages[n - 1]) for n in written.cited]
     checked = {"verified": written.verified, "draft": written.draft}
-    return Reply(written.status, written.text, citations, **made, **checked)
+    reply = Reply(written.status, written.text, citations, **made, **checked)
+    if prepared.asked and reply.status == "answered" and reply.verified:
+        await keep(prepared, reply)
+    return reply
+
+
+# Keep an answer for the next student of the same kind; never one from a weaker search.
+async def keep(prepared: Prepared, reply: Reply) -> None:
+    if not prepared.degraded:
+        cited = [item.n for item in reply.citations]
+        await cached.keep(get_engine(), prepared.asked, prepared.passages, reply.text, cited)
 
 
 # The exchange as the message log keeps it.
@@ -276,6 +230,7 @@ def exchange_of(prepared: Prepared, reply: Reply, answer_id: str, answer_ms: int
         verified=reply.verified,
         draft=reply.draft,
         user_id=prepared.user_id,
+        cache=prepared.cache,
     )
 
 

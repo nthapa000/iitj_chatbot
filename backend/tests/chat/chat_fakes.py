@@ -61,3 +61,17 @@ def read_events(client: TestClient, body: dict) -> tuple[list[tuple[str, dict]],
         name, data = block.split("\n", 1)
         events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
     return events, response
+
+
+class Index:
+    """What the cache asks of the index and the corpus: its state and the passages that remain."""
+
+    def __init__(self) -> None:
+        self.state: str | None = "v1.1"
+        self.gone = False
+
+    async def live_state(self, engine) -> str | None:
+        return self.state
+
+    async def get_contexts(self, engine, ids, max_tokens):
+        return [] if self.gone else [PASSAGE]

@@ -9,19 +9,27 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.chat import pipeline
+from app.chat import cached, pipeline
 from app.corpus.public import (
     Chunk,
     FetchedFile,
     SourceEntry,
     record_fetch,
     replace_chunks,
+    retire_document,
     upsert_sources,
 )
 from app.llm_gateway import gateway
 from app.llm_gateway.providers import FakeProvider
 from app.main import create_app
-from app.retrieval.public import Point, VersionFacts, writable_builds, write_points
+from app.retrieval.public import (
+    Point,
+    VersionFacts,
+    delete_versions,
+    live_state,
+    writable_builds,
+    write_points,
+)
 
 PASSAGE = "Hostel laundry is done by a vendor on campus twice a week."
 SOURCE = SourceEntry(
@@ -46,7 +54,7 @@ async def engine(migrated_database_url: str, monkeypatch):
 
 
 # One indexed passage, stored as the ingestion stages would store it.
-async def index_one_passage(engine) -> None:
+async def index_one_passage(engine) -> str:
     await upsert_sources(engine, [SOURCE])
     url = "https://iitj.ac.in/office-of-students/en/hostel"
     file = FetchedFile(url, url, "office_page", "a" * 64, "raw/a", *[None] * 3)
@@ -58,6 +66,7 @@ async def index_one_passage(engine) -> None:
     point = Point(chunk_id, "page", None, 1, PASSAGE, [1.0] + [0.0] * 1023)
     facts = VersionFacts(version.version_id, "doc", "office_page", 1, "current", "en", "Hostel")
     await write_points(engine, index, facts, [point])
+    return version.version_id
 
 
 async def events_of(question: str, **body) -> dict[str, dict]:
@@ -126,3 +135,26 @@ async def test_a_search_that_hangs_gives_the_error_envelope(engine, monkeypatch)
         response = await client.post("/v1/chat", json={"message": "hostel laundry"})
 
     assert response.status_code == 503
+
+
+# A cached answer: asked once, served again, and gone once its document is retired.
+async def test_a_cached_answer_is_gone_once_its_document_is_retired(engine, monkeypatch) -> None:
+    version_id = await index_one_passage(engine)
+    async with engine.connect() as connection:
+        query = text("select doc_id from document_versions where version_id = :id")
+        doc_id = (await connection.execute(query, {"id": version_id})).scalar_one()
+    monkeypatch.setattr(cached, "live_state", live_state)  # conftest keeps other tests uncached
+    provider = FakeProvider(["A vendor does the hostel laundry twice a week [1]."])
+    monkeypatch.setitem(gateway.PROVIDERS, "fake", lambda: provider)
+    question = "hostel laundry vendor"
+
+    first = await events_of(question)
+    again = await events_of(question)
+    await retire_document(engine, doc_id, "test", "wrong file")
+    await delete_versions(engine, [version_id])
+    after = await events_of(question)
+
+    # Only a call that writes an answer is shown the passage.
+    written = [call for call in provider.calls if any(PASSAGE in part.content for part in call)]
+    assert again["final"]["citations"] == first["final"]["citations"]
+    assert after["final"]["status"] == "not_found" and len(written) == 1
