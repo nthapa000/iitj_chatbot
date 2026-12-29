@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace replay prewarm load spend metrics golden-check label eval eval-baseline
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace replay prewarm load spend metrics alerts slo golden-check label eval eval-baseline
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -94,6 +94,14 @@ prewarm:
 # The dashboards as tables: traffic, statuses, stage times, cache, tokens and levels.
 metrics:
 	cd backend && PYTHONPATH=. uv run python scripts/metrics.py --days $(or $(days),7)
+
+# Which alerts are firing now; `make alerts send=1` also sends them to the webhook.
+alerts:
+	cd backend && PYTHONPATH=. uv run python scripts/alerts.py $(if $(send),--send)
+
+# Availability of the live site from the probe's runs on GitHub (needs `gh auth login`).
+slo:
+	gh run list --workflow probe.yml --limit 3000 --json conclusion,createdAt | (cd backend && PYTHONPATH=. uv run python scripts/slo.py)
 
 # What answers cost this week, and what today is heading for.
 spend:
