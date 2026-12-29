@@ -130,3 +130,25 @@ async def test_a_chunk_that_instructs_the_assistant_is_left_out(engine, stages):
     await chunk(queue.Job(2, "chunk", version_id, None, 1))
 
     assert await stored(engine) == []
+
+
+async def listed(engine) -> int:
+    async with engine.connect() as connection:
+        return (await connection.execute(text("select count(*) from list_rows"))).scalar_one()
+
+
+async def test_the_numbers_of_a_list_are_kept_as_long_as_it_is_indexed(engine, stages):
+    parsed, chunk = stages
+    title = "Shortlisted candidates for the Ph.D. interview"
+    words = "The candidates below are called to the department on Monday at ten in the morning."
+    url = "https://iitj.ac.in/academics/en/shortlist"
+    lines = ["Office of Academics", title, words, "IITJ-RL-Ph.D.-CS-999"]
+    version_id = await parsed(lines, url)
+
+    await chunk(queue.Job(1, "chunk", version_id, None, 1))
+    assert await listed(engine) == 1
+
+    async with engine.begin() as connection:
+        await connection.execute(text("update document_versions set status = 'retired'"))
+    await chunk(queue.Job(2, "chunk", version_id, None, 1))
+    assert await listed(engine) == 0

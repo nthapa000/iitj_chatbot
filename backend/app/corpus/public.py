@@ -21,6 +21,7 @@ from app.corpus.index_feed import (
     mark_indexed,
     version_statuses,
 )
+from app.corpus.lists import Listing, ListRow, find_listed, number_key, replace_list_rows
 from app.corpus.overrides import pin_document, retire_document
 from app.corpus.rules import (
     AppliesTo,
@@ -72,6 +73,11 @@ __all__ = [
     "IndexEntry",
     "IndexGaps",
     "Labels",
+    "ListRow",
+    "Listing",
+    "find_listed",
+    "number_key",
+    "replace_list_rows",
     "ParsedVersion",
     "RegisterEntry",
     "Rule",

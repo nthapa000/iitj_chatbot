@@ -7,9 +7,16 @@ from pathlib import Path
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config import Settings
-from app.corpus.public import Chunk, ChunkSource, get_chunk_source, replace_chunks
+from app.corpus.public import (
+    Chunk,
+    ChunkSource,
+    get_chunk_source,
+    replace_chunks,
+    replace_list_rows,
+)
 from app.guardrails.public import instructs_the_assistant
 from ingestion.chunking.chunker import chunk_document
+from ingestion.clean.lists import list_rows
 from ingestion.clean.privacy import tree_for_index
 from ingestion.jobs import queue
 from ingestion.objectstore import LocalObjectStore
@@ -34,11 +41,14 @@ def make_chunk_handler(
 ) -> Callable[[queue.Job], Awaitable[None]]:
     async def handle(job: queue.Job) -> None:
         source = await get_chunk_source(engine, job.version_id or "")
-        chunks = []
+        chunks, listed = [], []
         if source:
             tree = DocumentTree.model_validate_json(store.get(source.parsed_uri))
             chunks = safe_chunks(source, tree)
+            listed = list_rows(tree, source.title, source.doc_type)
         await replace_chunks(engine, job.version_id, chunks, indexable=source is not None)
+        # The numbers of a published list are looked up in their own table (D-096).
+        await replace_list_rows(engine, job.version_id, listed)
         await queue.enqueue(engine, "index", version_id=job.version_id)
         logger.info("chunked", extra={"version": job.version_id, "chunks": len(chunks)})
 

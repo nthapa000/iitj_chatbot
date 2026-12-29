@@ -6,6 +6,7 @@ Rows are never deleted: retiring changes the status, and every decision is writt
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from app.corpus.lists import forget_retired_lists
 from app.shared.public import record_audit
 
 EXISTS = "select 1 from documents where doc_id = :doc_id"
@@ -38,6 +39,7 @@ async def retire_document(
     async with engine.begin() as connection:
         await save_decision(connection, values)
         versions = sorted((await connection.execute(text(RETIRE), values)).scalars())
+        await forget_retired_lists(connection, doc_id)
         await record_audit(
             connection, by_admin, "retire", doc_id, {"reason": reason, "versions": versions}
         )
