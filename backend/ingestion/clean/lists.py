@@ -21,6 +21,12 @@ LIST_WORDS = re.compile(
     r"|list of (the )?(candidates|applicants)|चयन",
     re.IGNORECASE,
 )
+# A heading that announces a list may stand anywhere, after notes and addresses.
+LIST_HEADING = re.compile(
+    r"list of (the )?((provisionally )?(shortlisted|selected) )?(candidates|applicants) "
+    r"(shortlisted|selected|called)",
+    re.IGNORECASE,
+)
 # Lists that say something private about a person: conduct, poor results, money or health.
 PRIVATE_TEXT = re.compile(
     r"disciplinary action against|academic probation|unfair means|misconduct|defaulter"
@@ -48,8 +54,10 @@ MAX_UNREAD_SHARE = 0.1  # of the cells of a number column
 # The rows of a document, or none when it is not a list a student may look a number up on.
 def list_rows(tree: DocumentTree, title: str, doc_type: str) -> list[ListRow]:
     tree = clean_tree(tree)
-    lead = f"{title} {' '.join(block.text for block in tree.blocks)}"[: len(title) + LEAD_CHARS]
-    is_list = doc_type in LIST_TYPES and LIST_WORDS.search(lead)
+    text = f"{title} {' '.join(block.text for block in tree.blocks)}"
+    lead = text[: len(title) + LEAD_CHARS]
+    announced = LIST_WORDS.search(lead) or LIST_HEADING.search(" ".join(text.split()))
+    is_list = doc_type in LIST_TYPES and announced
     if not is_list or PRIVATE_TEXT.search(lead) or PRIVATE_TITLE.search(title):
         return []
     verified = tree.quality >= MIN_QUALITY and _unread_share(tree) <= MAX_UNREAD_SHARE

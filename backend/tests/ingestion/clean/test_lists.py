@@ -127,3 +127,13 @@ def test_a_department_of_medical_technologies_is_no_matter_of_health() -> None:
     title = "Shortlisted candidates, Ph.D. in Medical Technologies"
 
     assert listing(table(HEADER, ["1", FIRST, "A", ""]), title=title) != []
+
+
+# A long note can stand before the heading of the list itself (review of PR 6.5).
+def test_a_list_announced_after_a_long_note_is_read() -> None:
+    note = Block(type="para", text="Please note the instructions for reporting. " * 30)
+    heading = Block(type="heading", text="LIST OF CANDIDATES SHORTLISTED FOR INTERVIEW")
+
+    rows = listing(note, heading, table(HEADER, ["1", FIRST, "A", ""]), title="Ph.D. Admissions")
+
+    assert len(rows) == 1

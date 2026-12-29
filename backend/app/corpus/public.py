@@ -21,7 +21,14 @@ from app.corpus.index_feed import (
     mark_indexed,
     version_statuses,
 )
-from app.corpus.lists import Listing, ListRow, find_listed, number_key, replace_list_rows
+from app.corpus.lists import (
+    Listing,
+    ListRow,
+    find_listed,
+    lists_loaded,
+    number_key,
+    replace_list_rows,
+)
 from app.corpus.overrides import pin_document, retire_document
 from app.corpus.rules import (
     AppliesTo,
@@ -76,6 +83,7 @@ __all__ = [
     "ListRow",
     "Listing",
     "find_listed",
+    "lists_loaded",
     "number_key",
     "replace_list_rows",
     "ParsedVersion",

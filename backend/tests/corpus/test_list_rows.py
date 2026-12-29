@@ -8,6 +8,7 @@ from app.corpus.public import (
     ListRow,
     SourceEntry,
     find_listed,
+    lists_loaded,
     number_key,
     record_fetch,
     record_not_found,
@@ -91,3 +92,11 @@ async def test_a_retired_list_is_removed(engine, listed):
     await retire_document(engine, listed.doc_id, "owner", "wrong list")
 
     assert await find_listed(engine, KEY) == [] and await count(engine) == 0
+
+
+async def test_whether_any_list_is_loaded_is_known(engine, listed):
+    assert await lists_loaded(engine) is True
+
+    await replace_list_rows(engine, listed.version_id, [])
+
+    assert await lists_loaded(engine) is False

@@ -23,6 +23,7 @@ DELETE_RETIRED = """
     delete from list_rows r using document_versions v
     where v.version_id = r.version_id and v.status = 'retired' and v.doc_id = :doc_id
 """
+ANY_ROW = "select exists (select 1 from list_rows)"
 FIND = """
     select d.title, r.page, v.published, v.source_url as url, r.status, r.verified
     from list_rows r
@@ -75,6 +76,12 @@ async def replace_list_rows(engine: AsyncEngine, version_id: str, rows: list[Lis
 # Called in the transaction that retires a document.
 async def forget_retired_lists(connection: AsyncConnection, doc_id: str) -> None:
     await connection.execute(text(DELETE_RETIRED), {"doc_id": doc_id})
+
+
+# False while nothing was ever loaded: then "not found" would mean nothing.
+async def lists_loaded(engine: AsyncEngine) -> bool:
+    async with engine.connect() as connection:
+        return (await connection.execute(text(ANY_ROW))).scalar_one()
 
 
 # The lists on the site that hold exactly this number.
