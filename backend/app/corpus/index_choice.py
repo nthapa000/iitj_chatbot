@@ -101,11 +101,17 @@ CHOICE = """
 SAME_TEXT = """page.text_sha256 =
     (select text_sha256 from document_versions where version_id = :version_id) and"""
 INDEXABLE = CHOICE.replace("{only}", "")  # all versions that belong in the index
-# The choice among one text's copies. "not materialized" lets Postgres look at those copies only,
+# The choice among some texts' copies. "not materialized" lets Postgres look at those copies only,
 # instead of building the list of all versions first (75 ms a call, against 3 ms).
-INDEXABLE_COPIES = CHOICE.replace("usable as (", "usable as not materialized (").replace(
-    "{only}", SAME_TEXT
-)
+NARROW = CHOICE.replace("usable as (", "usable as not materialized (")
+INDEXABLE_COPIES = NARROW.replace("{only}", SAME_TEXT)
+# The texts a rule of the register points at, by file or by page. Every search of a student asks.
+RULE_TEXTS = """page.text_sha256 in (
+    select v.text_sha256 from document_versions v join rules r on v.sha256 = r.sha256
+    union
+    select v.text_sha256 from document_versions v
+        join documents d on d.doc_id = v.doc_id join rules r on d.url_key = r.page) and"""
+INDEXABLE_RULES = NARROW.replace("{only}", RULE_TEXTS)
 
 
 @dataclass(frozen=True)

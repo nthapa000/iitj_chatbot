@@ -629,3 +629,11 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Baselines compare the cases both runs have.** No change is reported (and no drop gate) when the embedding or the use of drafts differs; another index is pointed out.
 - **A run cannot become the baseline** with drafts, fake embeddings or an unresolved quote.
 - **Changed test inputs:** the metric and run tests now pass one set of chunks per passage; the expected values are the same.
+
+### D-082 · PR 4.1 · by the agent (hybrid search)
+- **The search resolves the rules itself:** for a known programme and joining month, only the regulation and amendments of `resolve_rules` may pass. No caller can leave this out. The result carries the rules, so an answer can name one that has no document and mark one not yet in force (after the review).
+- **No "generic only" retry** (PLAN 4.1.3): a document for everyone already passes every student's filter, so a second, narrower search could never find more. No result means NOT_FOUND.
+- **Boosts:** authority 1 adds 0.002 and a notice of the last 90 days adds 0.001, about 8 and 4 places near the top. Measured on keyword results (`docs/evidence/ablation-retrieval.md`); check again with verified cases and real embeddings.
+- **Embedding down:** the search answers from keywords alone and says so (`degraded`); an eval stops instead of reporting that as hybrid.
+- **Eval default** is now hybrid with the cohort filters on, as students get it; `search=dense` or `sparse` and `filters=off` measure the parts. A run without filters cannot become a baseline.
+- **Rules lookup:** `resolve_rules` chooses the indexed copy among the rules' own texts only, not all 33,754 versions.

@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.corpus.index_choice import INDEXABLE
+from app.corpus.index_choice import INDEXABLE_RULES
 from app.corpus.sources import check_allowed_url, read_yaml, validate_items
 
 Program = Literal["BTech", "BS", "MTech", "MSc", "MBA", "MDes", "PhD", "PGD", "Other"]
@@ -33,7 +33,7 @@ FIND_RULES = f"""
     with indexed as (
         select v.version_id, v.sha256, d.url_key
         from document_versions v join documents d on d.doc_id = v.doc_id
-        where v.version_id in ({INDEXABLE})
+        where v.version_id in ({INDEXABLE_RULES})
     )
     select r.rule_id, r.title, r.doc_type, r.applies_to, r.effective_from, indexed.version_id
     from rules r

@@ -325,10 +325,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 4.1.1 | Filter builder (pure): status, programs, mode, enrolment range or generic | `feat(retrieval): build cohort filters` | table tests for July 2021 vs July 2025 M.Tech | [ ] |
-| 4.1.2 | Hybrid query: dense top 50 + sparse top 50, RRF, top 30 | `feat(retrieval): add hybrid search with rrf` | RRF unit test with the p52 table (order A, C, B, D) | [ ] |
-| 4.1.3 | Boosts (authority 1; recency for notices only); zero results retry with generic only, then NOT_FOUND | `feat(retrieval): add authority and recency boost` | a newer notice never outranks a rule | [ ] |
-| 4.1.4 | `make trace q=... cohort=...` (the retrieval part of `/trace-answer`) | `feat(scripts): add retrieval trace cli` | prints dense, sparse and fused lists | [ ] |
+| 4.1.1 | Filter builder (pure): status, programs, mode, enrolment range or generic | `feat(retrieval): build cohort filters` | table tests for July 2021 vs July 2025 M.Tech | [x] |
+| 4.1.2 | Hybrid query: dense top 50 + sparse top 50, RRF, top 30 | `feat(retrieval): add hybrid search with rrf` | RRF unit test with the p52 table (order A, C, B, D) | [x] |
+| 4.1.3 | Boosts (authority 1; recency for notices only); zero results means NOT_FOUND (no retry, D-082) | `feat(retrieval): add authority and recency boost` | a newer notice never outranks a rule | [x] |
+| 4.1.4 | `make trace q=... cohort=...` (the retrieval part of `/trace-answer`) | `feat(scripts): add retrieval trace cli` | prints dense, sparse and fused lists | [x] |
 | 4.1.5 | Experiments E1 (dense vs sparse vs hybrid) and E2 (filters on vs off) | `test(evals): record retrieval ablation` | `docs/evidence/ablation-retrieval.md` | [ ] |
 - **Eval:** retrieval suite; expect recall@10 above the dense baseline and the cohort-trap slice up.
 

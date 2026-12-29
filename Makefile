@@ -1,7 +1,7 @@
 # Everyday commands (AGENTS.md section 6). Run from Git Bash on Windows.
 # Usage: make test / make test m=shared
 
-.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search golden-check label eval eval-baseline
+.PHONY: up down logs api web web-build test lint fmt migrate worker sources crawl parse-report reindex retire pin search trace golden-check label eval eval-baseline
 
 # Start local Postgres and Redis and wait until they are healthy.
 up:
@@ -78,6 +78,10 @@ retire pin:
 search:
 	cd backend && PYTHONPATH=. uv run python scripts/search.py "$(q)"
 
+# How one question is searched: make trace q="..." cohort=MTech,regular,202507
+trace:
+	cd backend && PYTHONPATH=. uv run python scripts/trace.py "$(q)" --cohort "$(cohort)"
+
 # Check the golden set; db=1 also looks every quote up in the corpus.
 golden-check:
 	cd backend && PYTHONPATH=. uv run python scripts/golden_check.py $(if $(db),--db)
@@ -86,10 +90,11 @@ golden-check:
 label:
 	cd backend && PYTHONPATH=. uv run python scripts/label.py $(if $(c),--category $(c)) $(if $(q),--q "$(q)")
 
-# Score retrieval on the golden set: make eval s=retrieval split=dev (search=sparse, drafts=1).
+# Score retrieval on the golden set: make eval s=retrieval split=dev
+# (search=dense or sparse, filters=off, drafts=1).
 eval:
-	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --split $(or $(split),dev) --search $(or $(search),dense) $(if $(drafts),--drafts)
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --split $(or $(split),dev) --search $(or $(search),hybrid) $(if $(drafts),--drafts) $(if $(filter off,$(filters)),--no-filters)
 
 # Keep a run of the verified cases as the baseline (commit it on its own, with a why).
 eval-baseline:
-	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),dense) --baseline
+	cd backend && PYTHONPATH=. uv run python scripts/eval.py --suite $(or $(s),retrieval) --search $(or $(search),hybrid) --baseline

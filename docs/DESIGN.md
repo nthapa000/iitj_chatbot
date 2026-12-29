@@ -158,7 +158,7 @@ docs/
 | chat | `conversations`, `messages`, `citations`, `feedback` | HTTP routes only | orchestrator |
 | understanding | none | `understand(history, message, cohort)` | C8 |
 | memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `summary()` | C14 |
-| retrieval | `index_versions`, `index_points` (the search index) | `search(query, filters)`, `rerank(query, candidates)`, index reads and writes | C9, C10 |
+| retrieval | `index_versions`, `index_points` (the search index) | `search(question, cohort)` (resolves the cohort's rules itself), `rerank(query, candidates)`, index reads and writes | C9, C10 |
 | generation | none | `build_prompt()`, `stream_answer()`, `resolve_citations()` | C11 |
 | guardrails | none | `guard_input()`, `verify_answer()` | C12 |
 | cache | Redis `cache:*`, `tag:*`; `semcache` table | `get()`, `put()`, `purge_chunks()` | C13 |
@@ -371,7 +371,7 @@ Use a model only in these places; plain code everywhere else.
 | Fused candidates to rerank | 30 | p50 | deck default |
 | Passages to the LLM | 6, max 2 per document | p53 | deck default |
 | Rerank min score | 0.3 | p53 (bge-reranker scale) | **calibrate in PR 4.2**: hosted rerankers use different score scales |
-| Authority and recency boost | small additive; never lets a newer notice hide a rule | p50 | set in PR 4.1 |
+| Authority and recency boost | +0.002 for authority 1, +0.001 for a notice of the last 90 days; a new notice never passes a rule on boosts alone | p50 | D-082, check with real embeddings |
 | Keyword weights | BM25 with k1 1.2, b 0.75, average 165 words (fixed) | median chunk on 2026-12-29 | D-074: fixed, so a passage keeps its weights |
 | Embedding requests | 64 texts per request; 3 s for one question, 30 s for a batch; one retry | §13 timeouts | the batch limit of the provider is checked at the first real call |
 | Index housekeeping | an idle worker compares corpus and index at start and hourly; an old build is kept 7 days | our choice, D-073 | |

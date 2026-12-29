@@ -9,6 +9,8 @@ from app.retrieval.builds import (
     swap_builds,
     writable_builds,
 )
+from app.retrieval.filters import Cohort
+from app.retrieval.hybrid import Found, search, student_where
 from app.retrieval.points import (
     Point,
     VersionFacts,
@@ -22,6 +24,8 @@ from app.retrieval.points import (
 from app.retrieval.search import Hit, search_dense, search_sparse
 
 __all__ = [
+    "Cohort",
+    "Found",
     "Hit",
     "Point",
     "VersionFacts",
@@ -33,10 +37,12 @@ __all__ = [
     "live_model",
     "point_hashes",
     "roll_back",
+    "search",
     "search_dense",
     "search_sparse",
     "start_build",
     "stored_vectors",
+    "student_where",
     "swap_builds",
     "writable_builds",
     "write_points",

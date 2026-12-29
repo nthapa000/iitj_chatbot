@@ -61,6 +61,8 @@ def against(baseline: dict, facts: dict, rows: list[dict]) -> dict:
 def refusal(facts: dict) -> str | None:
     if facts["drafts"]:
         return "a baseline is made from verified cases only"
+    if not facts["filters"]:
+        return "a baseline is made with the cohort filters on, as students get them"
     if facts["embedding"].startswith("fake:"):
         return "fake embeddings measure nothing: no baseline from them"
     if facts["unresolved"]:

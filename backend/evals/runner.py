@@ -5,10 +5,11 @@ from uuid import UUID
 
 from evals.dataset import split_of
 from evals.metrics import hit_at, ndcg_at, recall_at, reciprocal_rank
-from evals.schema import GoldenCase
+from evals.schema import Cohort, GoldenCase
 
-# A search takes a question and returns chunk ids, best first.
-Search = Callable[[str], Awaitable[list[UUID]]]
+# A search takes a question and who asks it, and returns chunk ids, best first. It never sees the
+# rest of the case, which holds the answer.
+Search = Callable[[str, Cohort | None], Awaitable[list[UUID]]]
 
 
 # The cases of one split. Drafts are only for trying the plumbing: their numbers count nothing.
@@ -40,7 +41,7 @@ async def run(
     for case in cases:
         if case.case_id not in gold:
             continue
-        ranked = await search(case.question)
+        ranked = await search(case.question, case.cohort)
         facts = {"case_id": case.case_id, "category": case.category, "lang": case.lang}
         found = {"retrieved": [str(chunk_id) for chunk_id in ranked]}
         rows.append(facts | score(gold[case.case_id], ranked) | found)
