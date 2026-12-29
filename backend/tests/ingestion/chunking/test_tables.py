@@ -1,6 +1,14 @@
 """Tests for writing tables as text; the shapes are those of the fee files and curricula."""
 
-from ingestion.chunking.tables import as_lines, fee_rows, table_pieces
+import pytest
+
+from ingestion.chunking.tables import (
+    as_lines,
+    card_title,
+    fee_rows,
+    is_data_table,
+    table_pieces,
+)
 from ingestion.parser.tree import Block
 
 FEES = [
@@ -68,3 +76,83 @@ def test_an_empty_cell_keeps_its_place():
 def test_equal_values_in_every_column_are_not_merged():
     rows = [["A", "B", "C"], ["500", "500", "500"]]
     assert as_lines(table(rows))[1] == "500 | 500 | 500"
+
+
+# Two programme electives are two rows with the same words.
+def test_two_equal_rows_of_values_are_both_kept():
+    rows = [["Type", "Course", "Credits"], ["PE", "Elective", "3"], ["PE", "Elective", "3"]]
+    assert as_lines(table(rows)) == [
+        "Type | Course | Credits",
+        "PE | Elective | 3",
+        "PE | Elective | 3",
+    ]
+
+
+def test_one_long_cell_does_not_move_the_values_of_a_grid():
+    rows = [["Name", "Sanctioned", "Filled"], ["IIT", "", "75"], ["Note", "x " * 200, "1"]]
+    assert as_lines(table(rows))[1] == "IIT |  | 75"
+
+
+def test_a_long_note_under_a_fee_table_does_not_hide_its_rows():
+    note = "Note: " + "the fee is revised from time to time " * 9
+    rows = [["Particulars", "Amount"], ["Admission Fee", "3,800"], [note, note]]
+    assert fee_rows(table(rows), "fee") == ["Particulars: Admission Fee; Amount: 3,800"]
+
+
+def test_every_later_piece_repeats_the_name_of_its_group_of_rows():
+    rows = [["Code", "Course"], ["Semester II", "Semester II"]]
+    rows += [[f"C{n}", "Course " + "x " * 40] for n in range(30)]
+    pieces = table_pieces(table(rows))
+    assert len(pieces) > 1
+    assert all(piece.startswith("Code | Course\nSemester II\n") for piece in pieces)
+
+
+# A table that goes on from the page before starts with data, which is no header.
+def test_a_numbered_first_row_is_not_repeated_as_a_header():
+    rows = [["7", "Tuition " + "x " * 40] for _ in range(30)]
+    pieces = table_pieces(table(rows))
+    assert sum(piece.count("Tuition") for piece in pieces) <= 30
+    assert fee_rows(table(rows), "fee") == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [["Course Title", "Distributed Systems"], ["Title", "DSA"], ["L-T-P", "3-0-0"]],
+        [["", "Title", "", "DSA", "Number"], ["L-T-P", "", "", "3-0-0", ""]],
+        [["Cat", "Course", "LTP"], ["Title", "DSA", "Number"], ["L-T-P", "0-0-2", ""]],
+        [["Title Department", "Title Department", "DSA", "Number L-T-P [C]"], ["x", "y", "", ""]],
+    ],
+)
+def test_the_title_of_a_course_card_is_read_in_every_layout(rows):
+    assert card_title(table(rows)) == "DSA"
+
+
+def test_a_list_with_a_title_column_is_no_course_card():
+    assert card_title(table([["Title", "Author"], ["A study", "B"]])) == ""
+
+
+def test_a_box_of_long_paragraphs_is_no_table_of_values():
+    prose = "The board was briefed about the plan. " * 20
+    box = table([["", prose], ["", prose], ["a", "b"], ["", prose]])
+    assert not is_data_table(box)
+
+
+def test_a_very_long_first_row_is_not_repeated_on_every_piece():
+    rows = [["About " + "x " * 700, "y"], *[[f"Row {n} " + "z " * 40, "1"] for n in range(30)]]
+    pieces = table_pieces(table(rows))
+    assert sum("About" in piece for piece in pieces) == 1
+
+
+def test_a_header_of_columns_is_no_stale_title_row():
+    rows = [["Course Title", "L-T-P", "Department"], ["Title", "Signals", "EE"]]
+    assert as_lines(table(rows))[0] == "Course Title | L-T-P | Department"
+    assert card_title(table(rows)) == "Signals"
+
+
+# A short sentence cut out of a long cell is not the name of a group of rows.
+def test_a_sentence_of_a_long_cell_is_not_repeated_as_a_label():
+    prose = ("x " * 560 + "end. The board noted the report. ") * 3
+    pieces = table_pieces(table([["Item", "Decision"], ["1", "a"], ["", prose]]))
+    assert len(pieces) > 1
+    assert sum(piece.count("The board noted") for piece in pieces) == 3

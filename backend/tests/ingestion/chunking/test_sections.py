@@ -125,3 +125,18 @@ def test_no_heading_is_lost_and_a_long_one_is_not_cut():
     lines = ["# 6 Evaluation", f"# {long}", "g", "# 6.3 A heading at the very end"]
     found = [s.headings + [block.text for block in s.blocks] for s in sections_of(tree(*lines))]
     assert found == [["6 Evaluation", long, "g"], ["6.3 A heading at the very end"]]
+
+
+# Some cards have no title row; they must not stay under the course before them.
+def test_a_card_without_a_title_leaves_the_course_before_it():
+    blocks = [
+        Block(type="table", rows=[["Title", "Signals"], ["L-T-P", "3-0-0"]]),
+        Block(type="table", rows=[["Department", "Physics", "L-T-P [C]", "2-0-0"]]),
+    ]
+    found = sections_of(DocumentTree(blocks=blocks, method="mineru", quality=1.0))
+    assert [section.path for section in found] == [["Signals"], []]
+
+
+def test_a_distribution_of_something_with_a_dash_drops_nothing():
+    lines = ["No. 5", "Subject: Maths", "Rules.", "Distribution - Binomial and normal", "Unit 2"]
+    assert "Unit 2" in str(outline(*lines))

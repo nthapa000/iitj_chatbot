@@ -182,3 +182,29 @@ def test_the_heading_of_an_empty_section_is_in_the_text():
     blocks = clauses() + [heading("9 Compulsory courses in the first semester")]
     text = "\n".join(chunk.text for chunk in chunk_document(source(), tree(blocks)))
     assert "6 Evaluation" in text and "9 Compulsory courses in the first semester" in text
+
+
+def test_a_long_question_and_answer_in_one_line_still_names_the_question_in_every_piece():
+    blocks = [heading("FAQ")]
+    for number in range(4):
+        blocks.append(para(f"Q{number}. Who can apply {number}? " + WORDS * 30))
+    chunks = chunk_document(source(doc_type="faq"), tree(blocks, "html"))
+    answers = [chunk for chunk in chunks if "term." in chunk.text]
+    assert len(answers) > 4
+    assert all("Who can apply" in chunk.text for chunk in answers)
+
+
+def test_the_header_does_not_name_a_programme_called_other():
+    who = {"programs": ["PGD", "MBA", "Other"], "mode": ["executive"]}
+    [chunk] = chunk_document(source(applies_to=who), tree([para("The calendar.")]))
+    assert "For PGD and MBA students, executive mode." in chunk.context_header
+    [chunk] = chunk_document(source(applies_to={"programs": ["Other"]}), tree([para("x.")]))
+    assert "For " not in chunk.context_header
+
+
+def test_the_name_of_a_table_moves_to_the_table():
+    rows = [["Code", "Course"], ["CSL1010", "Programming"]]
+    listed = Block(type="table", rows=rows, header_rows=1)
+    blocks = [para(WORDS * 30), para("Table 7. Semester plan"), listed]
+    table = chunk_document(source(), tree(blocks))[-1]
+    assert table.text.startswith("Table 7. Semester plan\n")

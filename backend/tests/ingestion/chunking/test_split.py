@@ -55,3 +55,20 @@ def test_very_long_hindi_text_and_text_without_spaces_are_cut_to_size():
     for text in ("अनुसूची " * 700, "x" * 6000):
         pieces = split_units([text])
         assert max(estimate_tokens(" ".join(piece)) for piece in pieces) <= 550
+
+
+def test_an_alternative_without_a_marker_keeps_the_line_that_introduces_it():
+    intro = "Candidates must have one of the following qualifications"
+    units = [intro, "A degree " + "x " * 500, "Or", "A diploma " + "y " * 600]
+    assert all(intro in piece for piece in split_units(units))
+
+
+def test_a_sentence_broken_over_two_lines_is_not_cut():
+    units = [
+        "word " * 230,
+        "refunded if the request is received by the date",
+        "given in the offer.",
+    ]
+    units.append("Another paragraph. " + "z " * 600)
+    pieces = split_units(units)
+    assert any(units[1] in piece and units[2] in piece for piece in pieces)

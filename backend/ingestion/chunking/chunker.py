@@ -7,16 +7,24 @@ its sections. Tables stay whole where they fit; a table of money also gets one c
 import hashlib
 import re
 from dataclasses import dataclass, field
-from datetime import date
 from itertools import groupby
 from uuid import UUID, uuid5
 
 from app.corpus.public import Chunk, ChunkSource
+from ingestion.chunking.headers import context_header
 from ingestion.chunking.sections import HEADING_NUMBER, Section, sections_of
-from ingestion.chunking.split import MAX_TOKENS, MIN_TOKENS, Unit, estimate_tokens, split_units
+from ingestion.chunking.split import (
+    INTRODUCES,
+    MAX_TOKENS,
+    MIN_TOKENS,
+    Unit,
+    estimate_tokens,
+    split_units,
+)
 from ingestion.chunking.tables import (
     as_lines,
     fee_rows,
+    is_copy,
     is_data_table,
     question_rows,
     table_pieces,
@@ -31,6 +39,7 @@ NOTICE_TYPES = ("notice", "circular")
 # Ends with "?" (some pages add "+" to open the answer) or starts with "Q1".
 QUESTION = re.compile(r"(\?\s*\+?\s*$)|^\s*\(?Q\s*\.?\s*\d", re.IGNORECASE)
 LETTER_OR_DIGIT = re.compile(r"[^\W_]")
+TABLE_NAME = re.compile(r"^table\b", re.IGNORECASE)
 
 
 @dataclass
@@ -97,9 +106,18 @@ def _units(block: Block) -> list[Unit]:
     ]
 
 
-# Lines without the ones that only repeat the line before.
+# Lines without the copies of the line before.
 def _without_repeats(units: list[Unit]) -> list[Unit]:
-    return [unit for index, unit in enumerate(units) if index == 0 or unit != units[index - 1]]
+    return [unit for at, unit in enumerate(units) if not (at and is_copy(unit, units[at - 1]))]
+
+
+# What moves from above a table to it: all a section says when that is short, else only the line
+# that names or introduces the table.
+def _caption(lines: list[Unit]) -> list[Unit]:
+    if estimate_tokens("\n".join(lines)) < MIN_TOKENS:
+        return lines
+    last = lines[-1]
+    return [last] if TABLE_NAME.match(last) or INTRODUCES.search(last) else []
 
 
 def _is_question(block: Block) -> bool:
@@ -116,6 +134,14 @@ def _whole(maker: _Maker, blocks: list[Block], units: list[Unit], path: list[str
             maker.add_rows(block, path)
 
 
+# A long pair that is one line is parted after its question mark.
+def _question_and_answer(pair: list[Unit]) -> list[Unit]:
+    question, mark, answer = pair[0].partition("?")
+    if len(pair) > 1 or not answer.strip() or estimate_tokens(question) > MIN_TOKENS:
+        return pair
+    return [Unit(question + mark, pair[0].page), Unit(answer.strip(), pair[0].page)]
+
+
 # One unit per question with its answer, so that a cut never falls between the two.
 def _questions(maker: _Maker, blocks: list[Block], path: list[str]) -> None:
     pairs: list[list[Unit]] = [[]]
@@ -125,6 +151,8 @@ def _questions(maker: _Maker, blocks: list[Block], path: list[str]) -> None:
         pairs[-1] += _units(block)
     short: list[Unit] = []  # pairs that fit a chunk, to be packed together
     for pair in filter(None, pairs):
+        if estimate_tokens("\n".join(pair)) > MAX_TOKENS:
+            pair = _question_and_answer(pair)
         if len(pair) == 1 or estimate_tokens("\n".join(pair)) <= MAX_TOKENS:
             short.append(Unit("\n".join(pair), pair[0].page))
             continue
@@ -169,9 +197,7 @@ def _group(maker: _Maker, sections: list[Section]) -> None:
         for block in section.blocks:
             if block.type == "table" and is_data_table(block):
                 # What the section says shortly above a table is its caption.
-                caption = units[start:]
-                if estimate_tokens("\n".join(caption)) >= MIN_TOKENS:
-                    caption = []
+                caption = _caption(units[start:]) if units[start:] else []
                 maker.add("clause", _without_repeats(units[: len(units) - len(caption)]), path)
                 maker.add_table(block, section.path, caption)
                 units, start = [], 0
@@ -206,37 +232,6 @@ def _drafts(source: ChunkSource, tree: DocumentTree) -> list[_Draft]:
         for _, group in groupby(sections_of(tree), key=lambda s: _group_key(s, is_web)):
             _group(maker, list(group))
     return maker.drafts
-
-
-def _month(value: int) -> str:
-    return date(value // 100, value % 100, 1).strftime("%B %Y")
-
-
-# "For MTech students, regular mode, who joined from July 2022." Empty when it is for everyone.
-def _who(applies_to: dict | None) -> str:
-    rule = applies_to or {}
-    programs, mode = rule.get("programs") or [], rule.get("mode") or []
-    start, end = rule.get("enrolled_from"), rule.get("enrolled_to")
-    if not (programs or mode or start or end):
-        return ""
-    who = f"For {' and '.join(programs)} students" if programs else "For students"
-    if mode:
-        who += f", {' and '.join(mode)} mode"
-    if start:
-        who += f", who joined from {_month(start)}"
-    if end:
-        who += f"{' to' if start else ', who joined up to'} {_month(end)}"
-    return who + "."
-
-
-# The line that is indexed with a chunk: what the document is, for whom, and which part.
-def _header(source: ChunkSource, path: list[str]) -> str:
-    parts = [source.title.rstrip(".") + ".", _who(source.applies_to)]
-    if source.published:
-        parts.append(f"Published {source.published.strftime('%B %Y')}.")
-    if path:
-        parts.append(f"Section {' > '.join(path)}.")
-    return " ".join(part for part in parts if part)
 
 
 # The id of the same text at the same place of the same version never changes (DESIGN 9.1).
@@ -282,7 +277,7 @@ def chunk_document(source: ChunkSource, tree: DocumentTree) -> list[Chunk]:
             chunk_id=ids[index],
             kind=draft.kind,
             text=draft.text,
-            context_header=_header(source, draft.path),
+            context_header=context_header(source, draft.path),
             tokens=estimate_tokens(draft.text),
             section_path=draft.path,
             page=draft.page,

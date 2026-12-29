@@ -21,8 +21,9 @@ class Unit(str):
         return unit
 
 
-# The line that introduces a list: it ends with a colon or with "following".
-INTRODUCES = re.compile(r"(:-?|\bfollowing)\s*$", re.IGNORECASE)
+# The line that introduces a list: it ends with a colon, or "following" and a few words.
+INTRODUCES = re.compile(r"(:-?|\bfollowing( \w+){0,3}:?)\s*$", re.IGNORECASE)
+ALTERNATIVE = re.compile(r"^\s*(or|and)\b", re.IGNORECASE)
 LIST_ITEM = re.compile(r"^\s*([•▪●◦*-]|\(?([a-z]{1,4}|\d{1,2})\)|[a-z]\.\s|\d{1,2}\.\s)")
 SENTENCE_END = re.compile(r"(?<=[.!?।;])\s+")
 
@@ -55,7 +56,8 @@ def _sentences(unit: str) -> list[str]:
 def _carried(piece: list[str], following: str, from_sentences: bool) -> list[str]:
     if from_sentences:  # overlap one sentence, unless it is a long one
         return [unit for unit in piece[-1:] if estimate_tokens(unit) <= MAX_OVERLAP_TOKENS]
-    if not LIST_ITEM.match(following):
+    goes_on = LIST_ITEM.match(following) or ALTERNATIVE.match(following)
+    if not (goes_on or (piece and ALTERNATIVE.match(piece[-1]))):  # also right after an "Or"
         return []
     intro = [unit for unit in piece if INTRODUCES.search(unit) and not LIST_ITEM.match(unit)]
     return intro[-1:]
@@ -69,7 +71,10 @@ def split_units(units: list[str], room: int = 0) -> list[list[str]]:
     units = [part for unit in units for part in _split_long(unit)]
     pieces, piece, new = [], [], 0
     for unit in units:
-        is_full = _size(piece) >= TARGET_TOKENS - room or _size([*piece, unit]) > MAX_TOKENS - room
+        # A line that starts in small letters goes on the sentence before it.
+        goes_on = unit[:1].islower() and not LIST_ITEM.match(unit)
+        is_long = _size(piece) >= TARGET_TOKENS - room and not goes_on
+        is_full = is_long or _size([*piece, unit]) > MAX_TOKENS - room
         if new and is_full:
             pieces.append(piece)
             piece, new = _carried(piece, unit, is_one_paragraph), 0
