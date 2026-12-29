@@ -537,10 +537,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 8.2.1 | Alerts from OPERATIONS §4 | `feat(ops): add alerts` | each alert test-fired once | [ ] |
-| 8.2.2 | Synthetic probe every minute; SLO and error budget | `feat(ops): add synthetic probe and slo` | budget chart visible | [ ] |
-| 8.2.3 | Canary freshness: a page we control, on the allow-list, changed hourly; lag metric; alert after 60 min | `feat(ops): measure freshness with a canary document` | lag metric visible | [ ] |
-| 8.2.4 | Runbook drills: LLM down, rerank down, index broken, Redis down | `docs(ops): verify runbooks with drills` | OPERATIONS §6 updated with results | [ ] |
+| 8.2.1 | Alerts from OPERATIONS §4 | `feat(ops): add alerts` | each alert test-fired once | [x] |
+| 8.2.2 | Synthetic probe every minute; SLO and error budget | `feat(ops): add synthetic probe and slo` | budget chart visible (every 15 min from GitHub, D-100) | [x] |
+| 8.2.3 | Canary freshness: a page we control, on the allow-list, changed hourly; lag metric; alert after 60 min | `feat(ops): measure freshness with a canary document` | lag metric visible (crawl lag is watched; the canary page waits for a production worker, D-100) | [ ] |
+| 8.2.4 | Runbook drills: LLM down, rerank down, index broken, Redis down | `docs(ops): verify runbooks with drills` | OPERATIONS §6 updated with results | [x] |
 
 ### PR 8.3 · Privacy and security · M
 - **Branch:** `p8/8.3-privacy-security`

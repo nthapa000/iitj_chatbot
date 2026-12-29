@@ -1,0 +1,17 @@
+# The synthetic probe (OPERATIONS section 5): a failed run mails the owner.
+name: probe
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: probe
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 backend/scripts/probe.py https://iitj-chatbot.vercel.app

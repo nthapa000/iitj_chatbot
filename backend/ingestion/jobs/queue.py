@@ -4,6 +4,7 @@ All times come from the database (`now()`), so every worker agrees on what is du
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -123,3 +124,10 @@ async def recently_dead(engine: AsyncEngine, hours: int) -> set[tuple[str, str]]
     )
     async with engine.connect() as connection:
         return {(row.stage, row.version_id) for row in await connection.execute(statement)}
+
+
+# How many jobs have given up since then.
+async def count_dead_since(engine: AsyncEngine, since: datetime) -> int:
+    statement = select(func.count()).where(jobs.c.status == "dead", jobs.c.updated_at > since)
+    async with engine.connect() as connection:
+        return (await connection.execute(statement)).scalar_one()

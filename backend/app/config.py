@@ -104,6 +104,9 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
 
+    # Alerts are posted here, for example an ntfy topic; empty means they are only logged.
+    alert_webhook_url: SecretStr = SecretStr("")
+
     # Refuse to start outside dev while a secret is still the public placeholder.
     # "Outside dev" also covers Vercel production and preview, even if APP_ENV was forgotten.
     @model_validator(mode="after")

@@ -20,6 +20,7 @@ from ingestion.crawler.fetcher import PoliteFetcher
 from ingestion.crawler.frontier import (
     DEFAULT_MAX_DEPTH,
     DEFAULT_MAX_URLS,
+    FOLLOWED_OUTCOMES,
     CrawlReport,
     crawl_source,
 )
@@ -37,7 +38,7 @@ def crawler_user_agent(name: str, contact: str) -> str:
     return f"{name} (+{contact})" if contact else name
 
 
-# Crawl one source with a fresh polite client and record that it was crawled.
+# Crawl one source with a fresh polite client; record it as crawled if any page was read.
 async def crawl_one_source(
     engine: AsyncEngine,
     store: LocalObjectStore,
@@ -68,7 +69,9 @@ async def crawl_one_source(
             max_depth=max_depth,
             use_sitemap=use_sitemap,
         )
-    await mark_crawled(engine, source.source_id)
+    # A site that is down or blocks us must go stale, so that the alert names it.
+    if any(report.counts[outcome.value] for outcome in FOLLOWED_OUTCOMES):
+        await mark_crawled(engine, source.source_id)
     return report
 
 

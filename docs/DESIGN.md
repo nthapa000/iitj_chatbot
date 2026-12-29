@@ -213,6 +213,7 @@ docs/
 | `GET /auth/google/login`, `GET /auth/google/callback`, `POST /auth/logout` | all | Google OIDC sign-in (FR8) | 6.1 |
 | `GET /healthz`, `GET /readyz` | ops | liveness; readiness of Postgres, Redis | 1.1 |
 | `POST /internal/schedules/{plan}` | scheduler only | enqueue a crawl plan (`notices`, `pages`, `full`); protected, never public | 2.2 |
+| `POST /internal/alerts` | scheduler only | check the alerts of OPERATIONS §4 and send the new ones; answers `{firing, told}` | 8.2 |
 | `/admin/v1/*` | office admin | sources, retire, pin, reviews, gaps, evals (FR11 to FR13) | P10 |
 JSON field names are `snake_case`, as in the deck.
 
@@ -406,6 +407,7 @@ Use a model only in these places; plain code everywhere else.
 | Latency budget (p95), our own part, one question alone | cache key and lookup 80 ms; meaning search and word search 220 ms each, side by side; passages 50 ms; check and framing 20 ms | measured in PR 7.2 on a laptop, `docs/evidence/load-test.md` | embed, rerank, rewrite and model times are **not measured** (no keys) |
 | Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
 | Circuit breaker | open at 50% failures in 30 s, of at least 4 calls, or after 5 failures in a row; half-open after 30 s; one per chat role (main, fallback) and model | p77 | D-087 |
+| Alert thresholds | wait for an answer p95 6 s; unverified 3% and at least 2; no model answered 25% and at least 5; windows 30 min; NOT_FOUND twice last week's share; spend 150% of a usual day and over $0.10; at least 10 answers; each alert at most once an hour | OPERATIONS §4; the floors are our choice, D-100 | tune with real traffic |
 
 ## 14. Caching (C13, p59, p60)
 | Cache | Store | Key | Invalidated when |
@@ -474,6 +476,7 @@ All variables are in `.env.example` with safe dev values. Groups:
 - Parsing: `MINERU_API_TOKEN` (hosted MinerU API, token valid 90 days; empty means the API is off), `MINERU_DAILY_PAGES` (daily page budget).
 - Crawler: `CRAWLER_USER_AGENT`, `CRAWLER_CONTACT`, `CRAWLER_RATE_PER_SEC`, `CRAWLER_MAX_FILE_MB`, `SCHEDULE_SECRET`.
 - Telemetry: `OTEL_*`, `LANGFUSE_*`.
+- Alerts: `ALERT_WEBHOOK_URL` (plain-text posts; empty means alerts are only logged).
 
 ## 21. Open questions
 | ID | Question | Status | Needed before |
