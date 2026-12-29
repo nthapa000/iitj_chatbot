@@ -94,6 +94,10 @@ def row_of(index_version: str, facts: VersionFacts, point: Point) -> dict:
     return row
 
 
+# Every change of the points gives the index a new state, so that nothing cached survives it.
+BUMP_REVISION = "update index_versions set revision = revision + 1"
+
+
 # Make the points of one version in one build exactly these, in one step.
 async def write_points(
     engine: AsyncEngine, index_version: str, facts: VersionFacts, points: list[Point]
@@ -109,6 +113,7 @@ async def write_points(
             await connection.execute(text(UPSERT), fresh)
         if same:
             await connection.execute(text(REFRESH), same)
+        await connection.execute(text(BUMP_REVISION))
 
 
 # The fingerprint of every point a version has in a build.
@@ -143,7 +148,11 @@ async def stored_vectors(
 async def delete_versions(engine: AsyncEngine, version_ids: list[str]) -> int:
     statement = text("delete from index_points where version_id = any(:version_ids)")
     async with engine.begin() as connection:
-        return (await connection.execute(statement, {"version_ids": list(version_ids)})).rowcount
+        values = {"version_ids": list(version_ids)}
+        removed = (await connection.execute(statement, values)).rowcount
+        if removed:
+            await connection.execute(text(BUMP_REVISION))
+    return removed
 
 
 # The versions that have points in a build.

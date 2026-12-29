@@ -132,3 +132,10 @@ async def drop_old_builds(engine: AsyncEngine) -> list[str]:
     """
     async with engine.begin() as connection:
         return list((await connection.execute(text(statement), {"days": KEEP_OLD_DAYS})).scalars())
+
+
+# The live build and how often its points have changed; None when there is no live build.
+async def live_state(engine: AsyncEngine) -> str | None:
+    query = "select index_version || '.' || revision from index_versions where status = 'live'"
+    async with engine.connect() as connection:
+        return (await connection.execute(text(query))).scalar_one_or_none()
