@@ -32,8 +32,21 @@ class Citation(BaseModel):
     title: str
     page: int
     section: str | None = None
-    published: str
+    published: str | None = None  # not every document is dated
     official_url: str
+
+
+class Source(BaseModel):
+    n: int
+    chunk_id: str
+    title: str
+    page: int
+    published: str | None = None
+
+
+# Early event: what the answer is being written from, so the card shows while the student waits.
+class SourcesEvent(BaseModel):
+    items: list[Source]
 
 
 # Last event: the answer's status, citations and extras (clarify, office, erp link).

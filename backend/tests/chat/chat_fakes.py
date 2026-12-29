@@ -1,0 +1,49 @@
+"""A passage, a memory that records and a reader of the event stream, for the chat tests."""
+
+import json
+from datetime import date
+from uuid import UUID
+
+from fastapi.testclient import TestClient
+
+from app.corpus.public import Context
+from app.memory.public import Memory
+
+PASSAGE = Context(
+    UUID(int=1),
+    "PG Regulations",
+    "6.3 Attendance",
+    14,
+    date(2023, 2, 20),
+    "https://iitj.ac.in/r.pdf",
+    "A student needs 75% attendance.",
+    frozenset({UUID(int=1)}),
+)
+
+
+class Remembered:
+    """Stands in for the Redis memory and records what the chat stores."""
+
+    def __init__(self) -> None:
+        self.stored: list[tuple] = []
+        self.turns: list = []
+
+    async def load(self, conversation_id: str) -> Memory:
+        return Memory(self.turns, "")
+
+    async def append(self, conversation_id: str, question: str, answer: str) -> None:
+        self.stored.append((question, answer))
+
+    async def keep_summary(self, conversation_id: str, summary: str) -> None:
+        return None
+
+
+# Read one streamed response and split it into (event name, parsed data) pairs.
+def read_events(client: TestClient, body: dict) -> tuple[list[tuple[str, dict]], object]:
+    with client.stream("POST", "/v1/chat", json=body) as response:
+        text = "".join(response.iter_text())
+    events = []
+    for block in filter(None, text.split("\n\n")):
+        name, data = block.split("\n", 1)
+        events.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return events, response

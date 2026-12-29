@@ -2,7 +2,9 @@
 export const en = {
   "chat.empty": "Ask a question about IIT Jodhpur rules, fees, deadlines or procedures.",
   "chat.thinking": "Thinking…",
-  "chat.unverified": "Test answer: not verified, no sources yet.",
+  "chat.unverified": "Numbers are not checked yet: please confirm them in the sources.",
+  "chat.sources": "Sources",
+  "chat.page": "page {{page}}",
   "chat.retry": "Try again",
   "chat.placeholder": "Type your question",
   "chat.inputLabel": "Your question",

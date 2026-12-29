@@ -15,17 +15,36 @@ function EmptyState() {
   );
 }
 
-// One message bubble, with the loading, unverified and error notes under an answer.
+// The documents an answer comes from, numbered as the answer cites them.
+function Sources({ citations }: { citations: NonNullable<Message["citations"]> }) {
+  const { t } = useTranslation();
+  if (citations.length === 0) return null;
+  return (
+    <ul className="sources" aria-label={t("chat.sources")}>
+      {citations.map((source) => (
+        <li key={source.n}>
+          [{source.n}]{" "}
+          <a href={source.official_url} target="_blank" rel="noreferrer">
+            {source.title}
+          </a>
+          , {t("chat.page", { page: source.page })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// One message bubble, with the sources and the loading, unverified and error notes of an answer.
 function MessageBubble({ message, onRetry }: { message: Message; onRetry: () => void }) {
   const { t } = useTranslation();
-  const isAnswer = message.role === "assistant";
   return (
     <div className={`bubble bubble-${message.role}`}>
       {message.streaming && message.text === "" ? <em>{t("chat.thinking")}</em> : message.text}
       {message.streaming && message.text !== "" && <span className="cursor">▍</span>}
-      {isAnswer && message.status && !message.verified && (
+      <Sources citations={message.citations ?? []} />
+      {message.status === "answered" && message.citations?.length && !message.verified ? (
         <p className="note">{t("chat.unverified")}</p>
-      )}
+      ) : null}
       {message.error && (
         <p className="note note-error" role="alert">
           {message.error} <button onClick={onRetry}>{t("chat.retry")}</button>

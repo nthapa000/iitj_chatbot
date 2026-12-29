@@ -16,12 +16,14 @@ from app.corpus.public import (
 )
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "sources"
+# The contacts ship with the code, which reads them for the NOT_FOUND card.
+CONTACTS = Path(__file__).resolve().parents[1] / "app" / "generation" / "contacts.yaml"
 
 
 # Validate all files first (a bad file stops everything), then store the sources and the rules.
 async def main() -> None:
     sources = load_sources(DATA_DIR / "sources.yaml")
-    contacts = load_contacts(DATA_DIR / "contacts.yaml")
+    contacts = load_contacts(CONTACTS)
     exclusions = load_exclusions(DATA_DIR / "exclusions.yaml")
     register = load_rule_register(DATA_DIR / "rule_register.yaml")
     engine = create_async_engine(DatabaseSettings().database_url.get_secret_value())

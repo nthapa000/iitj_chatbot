@@ -12,11 +12,17 @@ from sqlalchemy.ext.asyncio import (
 
 from app.config import Settings
 
+# Seconds to reach the database. Longer than a query should take: a sleeping Neon database has
+# to wake first (D-024). DESIGN section 13.
+CONNECT_TIMEOUT_SECONDS = 5
+
 
 # One engine (connection pool) for the whole process, created on first use.
 @lru_cache
 def get_engine() -> AsyncEngine:
-    return create_async_engine(Settings().database_url.get_secret_value(), pool_pre_ping=True)
+    url = Settings().database_url.get_secret_value()
+    limits = {"connect_timeout": CONNECT_TIMEOUT_SECONDS}
+    return create_async_engine(url, pool_pre_ping=True, connect_args=limits)
 
 
 # FastAPI dependency: give a route its own session and close it afterwards.

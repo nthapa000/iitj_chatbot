@@ -4,7 +4,9 @@ import type { en } from "./en";
 export const hi: Record<keyof typeof en, string> = {
   "chat.empty": "IIT जोधपुर के नियमों, फीस, समय-सीमा या प्रक्रियाओं के बारे में कोई भी सवाल पूछें।",
   "chat.thinking": "सोच रहा हूँ…",
-  "chat.unverified": "यह टेस्ट उत्तर है: सत्यापित नहीं है, अभी कोई स्रोत नहीं।",
+  "chat.unverified": "संख्याएँ अभी जाँची नहीं गई हैं: कृपया स्रोतों में पुष्टि करें।",
+  "chat.sources": "स्रोत",
+  "chat.page": "पृष्ठ {{page}}",
   "chat.retry": "फिर से कोशिश करें",
   "chat.placeholder": "अपना सवाल लिखें",
   "chat.inputLabel": "आपका सवाल",

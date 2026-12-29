@@ -201,7 +201,7 @@ docs/
 ### 8.1 Endpoints (p13)
 | Endpoint | Who | What | PR |
 |---|---|---|---|
-| `POST /v1/chat` (SSE) | user, guest | body `conversation_id?`, `message`, `lang?`; streams tokens then a `final` event | 1.2 stub, 5.2 real |
+| `POST /v1/chat` (SSE) | user, guest | body `conversation_id?`, `message`, `lang?`, `cohort?` (`program`, `mode`, `joined`); streams tokens then a `final` event | 1.2 stub, 5.2 real |
 | `GET /v1/conversations` | user | own conversations, cursor paging | 6.2 |
 | `GET /v1/conversations/{id}` | user | messages of one own conversation | 6.2 |
 | `DELETE /v1/conversations/{id}` | user | delete own history (FR9) | 6.2 |
@@ -228,6 +228,10 @@ event: final    data: {"answer_id": "ans_...", "status": "answered", "verified":
                        "clarify": null, "office": null, "erp_link": null}
 event: error    data: {"error": {"code": "UPSTREAM_UNAVAILABLE", "message": "...", "request_id": "..."}}
 ```
+- `conversation_id` is issued by the server (`c_` and 32 characters); any other value gets a new one.
+- `cohort` is what the student says about themselves until sign-in (6.1); the `cohort_patch` of a tapped clarify option is sent in it.
+- The answer is complete before its first `token` is sent, so a withheld answer is never on screen (D-086).
+- `published` is null for an undated document.
 - `clarify`: `{"question": "...", "options": [{"label": "July 2022 or later", "cohort_patch": {...}}]}` when `status = clarify`.
 - `office`: `{"name": "Office of Hostel Affairs", "email": "..."}` when `status = not_found`.
 - `erp_link` when `status = personal`.

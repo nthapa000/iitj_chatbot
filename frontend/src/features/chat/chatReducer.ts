@@ -9,6 +9,7 @@ export interface Message {
   streaming: boolean;
   status?: FinalEvent["status"];
   verified?: boolean;
+  citations?: FinalEvent["citations"];
   error?: string;
 }
 
@@ -51,6 +52,7 @@ function applyEvent(state: ChatState, event: ChatEvent): ChatState {
     streaming: false,
     status: event.data.status,
     verified: event.data.verified,
+    citations: event.data.citations,
   }));
   return { ...state, messages, phase: "idle" };
 }

@@ -61,6 +61,13 @@ body {
   font-size: 0.8rem;
   color: #666;
 }
+.sources {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  white-space: normal;
+}
 .note-error {
   color: #b00020;
 }
