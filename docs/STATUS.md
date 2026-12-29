@@ -23,7 +23,8 @@
 - PR 6.2 (branch `p6/6.2-chat-api`): 6.2.1 to 6.2.5 built (D-093): history with delete, feedback, a source view, seasonal suggestions, monthly partitions. Migrations 0012 and 0013. Merged (#31), live check passed.
 - PR 6.3 (branch `p6/6.3-chat-ui`): 6.3.1 to 6.3.5 built (D-094): sign-in and profile with consent, cited answers with their passages, clarify and not-found states, feedback, history, browser tests in CI. Merged (#32), live check passed.
 - PR 6.4 (branch `p6/6.4-source-viewer`): citations open the official page at the cited place; 50 citations checked (D-095). Merged (#33), live check passed.
-- PR 6.5 (branch `p6/6.5-list-lookup`): 6.5.1 to 6.5.4 built (D-096, ADR 0006): a number on a published shortlist is found by exact match, without a model. Migration 0014; after it, `python scripts/load_lists.py` fills the table where the documents are.
+- PR 6.5 (branch `p6/6.5-list-lookup`): 6.5.1 to 6.5.4 built (D-096, ADR 0006): a number on a published shortlist is found by exact match, without a model. Migration 0014; after it, `python scripts/load_lists.py` fills the table where the documents are. Merged (#34), live check passed.
+- PR 7.1 (branch `p7/7.1-caches`): exact, semantic (off until E9) and retrieval caches, keyed by the index state (D-097). Migration 0015. `make prewarm` for deadline days.
 - For the owner, to switch sign-in on: a Google OAuth client (DEPLOYMENT §4 step 10), Neon migrated to 0011, a `JWT_SECRET` of at least 32 characters. Decide before launch whether the guest limit (5 a minute per address) is enough for a campus behind one address, and name a grievance contact for the consent notice.
 - PR 4.2a (rerank) is merged (#23, `e4f708f`, live check passed): 4.2.1 and 4.2.2 built (D-083): Cloudflare and Jina rerankers and the stage that keeps six passages. 4.2.3 to 4.2.5 (threshold, vendor bake-off, header test) wait for real accounts.
 - PR 4.1 (hybrid search) is merged (#21, `e849c5e`, live check passed): 4.1.1 to 4.1.4 built (D-082). E2 recorded: the cohort filters raise recall@10 from 0.68 to 0.73 (keyword, unchecked drafts). E1 (4.1.5) waits for real embeddings. See `docs/evidence/ablation-retrieval.md`; try `make trace q="..." cohort=MTech,regular,202507`.
@@ -53,7 +54,6 @@
 ## Blockers and open questions
 - My Mail (P11, D-053): not known yet whether IITJ's Google settings let an app ask for Gmail access, or whether IT would own an "Internal" app. The owner runs step A (`docs/my-mail-feasibility.md`); P11 does not start before that.
 - DESIGN §21 Q1 crawl permission: decided by the owner, no permission needed (D-027); DESIGN and AGENTS §9 rule 8 still say open until a `contract-change` PR updates them. Polite crawling rules stay.
-- DESIGN §21 Q2 annotated cache rows: confirm the reading before PR 7.1.
 
 ## Deploys
 | Date | Env | URL | Git sha | Smoke test |
@@ -77,6 +77,7 @@
 | 2026-12-29 | production | https://iitj-chatbot.vercel.app (PR #31 merge) | 685db10 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` and `/v1/conversations` 401; `/v1/suggestions` 200; unknown source 404; `/v1/chat` ends `not_found`. Previous good deployment: PR #30 merge (`6d1c1e2`). |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #32 merge) | 4fc9f8f | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/history` 200; `/v1/suggestions` 200; `/v1/chat` ends `not_found`; the new screen is served. Previous good deployment: PR #31 merge (`685db10`). |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #33 merge) | d68c80e | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/v1/chat` ends `not_found`. Previous good deployment: PR #32 merge (`4fc9f8f`). |
+| 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #34 merge) | 78bf190 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; a rules question ends `not_found`; a list lookup says the lists cannot be checked (Neon not migrated). Previous good deployment: PR #33 merge (`d68c80e`). |
 
 ## Decisions
 See `docs/DECISIONS.md`.

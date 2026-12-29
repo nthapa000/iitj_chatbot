@@ -90,7 +90,7 @@ The deck's answer stays the "production answer" for an institute-run deployment.
 | 8 | Cohort from ERP lookup (p48) | student picks program, mode and batch once at first login (the deck allows this) | no ERP access | §7.2 |
 | 9 | Admin console (p18) | deferred to P10; CLI scripts meanwhile | owner's note on p6 | PLAN P10 |
 | 10 | Rerank 30 pairs in 120 ms on a GPU (p20) | API rerank latency measured; the latency budget is re-set in PR 7.2; NFR2 target unchanged | network hop to a vendor | PR 7.2 |
-| 11 | Cache list in the annotated deck with rows struck through (read as rows 5 to 7) | caching means the 4 caches of C13; conversation memory is C14; the crawler's change check is C1 | keep each concern in its own component | §21 Q2 (confirm) |
+| 11 | Cache list in the annotated deck with rows struck through (read as rows 5 to 7) | caching means the 4 caches of C13; conversation memory is C14; the crawler's change check is C1 | keep each concern in its own component | §21 Q2 (taken as read, D-097) |
 | 12 | Written crawl permission from the institute's web team (p22, p28) | robots.txt, 1 req/s, our own user agent with a contact; permission requested before any public launch | not yet granted | §21 Q1 **NEEDS DECISION** |
 | 13 | Golden set and eval runs stored in Postgres tables (p68) | golden set as JSONL in Git (`data/golden/`), gold stored as spans; eval results as files, baselines committed | reviewable in PRs, survives re-chunking | EVALS §4 |
 
@@ -162,7 +162,7 @@ docs/
 | retrieval | `index_versions`, `index_points` (the search index) | `search(question, cohort)` (resolves the cohort's rules itself), `rerank(query, candidates)`, index reads and writes | C9, C10 |
 | generation | none | `build_prompt()`, `stream_answer()`, `resolve_citations()` | C11 |
 | guardrails | none | `guard_input()`, `verify_answer()`, `instructs_the_assistant()` | C12 |
-| cache | Redis `cache:*`, `tag:*`; `semcache` table | `get()`, `put()`, `purge_chunks()` | C13 |
+| cache | Redis `cache:*`; `semcache` table | `cache_key()`, `read()`, `write()`, `find_similar()`, `save_similar()`, `entities_of()` | C13 |
 | llm_gateway | none (cost log through telemetry) | `complete()`, `stream()`, `parse()`, `embed()`, `rerank()` | C11 gateway |
 | corpus | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides`, `list_rows` | read and write functions used by ingestion and chat | C3 data |
 | ingestion | `jobs`; writes the index through `retrieval`; Blob `raw/` | `enqueue()`, worker entry point | C0 to C6 |
@@ -291,12 +291,12 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 
 ### 9.2 Search index (pgvector in Neon, D-072, ADR 0005)
 Owned by `retrieval`; ingestion writes it through `retrieval.public`.
-- `index_versions`: `index_version` PK, `status` (`building`, `live`, `old`), `embed_model`, `created_at`, `retired_at`. At most one `live` and one `building`. A rebuild fills a new one and swaps the statuses in one transaction (blue-green, p44); the old one is kept 7 days, or until the next rebuild starts (the free plan holds two builds).
+- `index_versions`: `index_version` PK, `status` (`building`, `live`, `old`), `embed_model`, `created_at`, `retired_at`, `revision` (goes up with every change to any build's points, in the same transaction; D-097). At most one `live` and one `building`. A rebuild fills a new one and swaps the statuses in one transaction (blue-green, p44); the old one is kept 7 days, or until the next rebuild starts (the free plan holds two builds).
 - `index_points`, one row per chunk and build, PK (`index_version`, `chunk_id`): `dense` `halfvec(1024)` (cosine, HNSW), `sparse` `sparsevec` (BM25 term weights, token hashed to a dimension), `terms` `integer[]` (GIN, to find candidates and count document frequencies), `input_sha` (of the embedded text), and the facts copied from the version: `version_id`, `doc_id`, `doc_type`, `authority`, `status`, `lang`, `programs`, `mode`, `enrolled_from`, `enrolled_to`, `published`, `kind`, `section_path`, `page`, `title`.
 - IDF is computed at query time from the points of the live build, so no statistics table can go stale.
 - The index holds only chunks of indexable versions (D-071); it can always be rebuilt from `chunks`.
 - `audit_log` (module `shared`) records every retire and pin.
-- `semcache` (PR 7.1): one row per cached answer, vector of the standalone question, `cohort_key`, `index_version`, `cited_chunk_ids`, `entities`, `answer_ref`.
+- `semcache` (module `cache`, D-097): one row per cached answer: `key` PK (the exact-answer key), `scope` (the key of everything but the question), `vector` `halfvec(1024)` of the question, `entities` `text[]`, `payload` `jsonb` (chunk ids, text, cited numbers), `created_at`. Rows older than 24 h are ignored and removed.
 
 ### 9.3 Redis (Upstash)
 | Key | Value | TTL | Owner |
@@ -304,9 +304,8 @@ Owned by `retrieval`; ingestion writes it through `retrieval.public`.
 | `rl:{who}:{seconds}:{window}` and `rl:{who}:tokens:{day}`, `who` being `u:<user id>` or `ip:<hash of the address>` | questions in the window; tokens used that day | window | identity |
 | `mem:{conversation_id}` (and `:summary`, `:count`) | last 4 turns (list), their summary, how many there were | 2 h | memory |
 | `mem:{conversation_id}:gone` | the conversation was deleted: a write that finishes later is dropped | 2 h | memory |
-| `cache:exact:{sha256(normalised question, cohort_key, index_version)}` | answer payload | 24 h | cache |
-| `cache:ret:{sha256(standalone, filters, index_version)}` | top 6 chunk ids and scores | 24 h | cache |
-| `tag:{chunk_id}` | set of cache keys citing it | 24 h | cache |
+| `cache:exact:{sha256(question, scope)}`, the scope being reply language, cohort, index state, chat model, prompt version and day | chunk ids, answer text, cited numbers | 24 h | cache |
+| `cache:ret:{sha256(question, cohort, index state, embed and rerank models, day)}` | chunk ids of the passages found | 24 h | cache |
 | `ops:degrade_level` | 0 to 4 | none | shared |
 | `llm:spend:{date}` | US dollars spent on chat models that day (Asia/Kolkata) | 48 h | llm_gateway |
 | `llm:spend-eval:{date}` | the same for eval runs, counted apart from the students' day (D-091) | 48 h | llm_gateway |
@@ -411,12 +410,15 @@ Use a model only in these places; plain code everywhere else.
 ## 14. Caching (C13, p59, p60)
 | Cache | Store | Key | Invalidated when |
 |---|---|---|---|
-| Exact answer | Redis | normalised question + cohort key + index version | index version changes; TTL 24 h; tag purge |
-| Semantic answer | Postgres `semcache` | standalone-question vector, filtered by cohort key and index version | any cited chunk changes (tag purge); threshold 0.95 + entity match |
-| Retrieval | Redis | standalone + filters + index version | index version changes |
+| Exact answer | Redis | normalised question + reply language, cohort, index state, chat model, prompt version, day | the index state changes; the day changes; TTL 24 h |
+| Semantic answer | Postgres `semcache` | question vector inside the same scope; threshold 0.95 and the same words apart from filler, in order | as the exact cache; off (`SEMCACHE_ENABLED=false`) until E9 |
+| Retrieval | Redis | normalised question + cohort, index state, embed and rerank models, day | the index state changes; the day changes; TTL 24 h |
 | Prompt prefix | provider side | fixed system block | prompt version changes |
-- Never cached: answers that failed verification, clarify prompts, personal intents, anything with personal context.
-- Pre-warm (p59): before a deadline, run the top 200 seasonal questions per cohort to fill the exact and semantic caches (`make prewarm`).
+- **Index state** (D-097) is `<live index_version>.<revision>`: any indexed, removed or retired passage and any blue-green swap changes it, so every older entry is simply never found again. There are no tag sets to keep and no purge to miss.
+- A cached answer is given only while every passage it was written from is still current.
+- Never cached: answers that failed verification, clarify prompts, personal intents, follow-ups (a chat with earlier turns or a summary), a message with a masked number, a message about oneself that holds a number, anything found by a degraded search, and lists lookups.
+- A cache that cannot be reached is a miss, never an error.
+- Pre-warm (p59): before a deadline, `make prewarm cohorts="MTech,regular,202507"` asks the season's suggested questions (or a file of them) as each cohort, which fills the caches for that day.
 
 ## 15. Resilience
 - Timeouts and breaker values in §13. Retries only on idempotent calls.
@@ -466,7 +468,7 @@ All variables are in `.env.example` with safe dev values. Groups:
 - App: `APP_ENV`, `CORS_ORIGINS`, `VITE_API_URL`, `DEGRADE_LEVEL`.
 - Stores: `DATABASE_URL`, `POSTGRES_*`, `REDIS_URL`, `BLOB_READ_WRITE_TOKEN`, `BLOB_LOCAL_DIR`.
 - Models: `LLM_*` (provider, base URL, key, model, small model, fallback, prices, timeout, budgets), `EMBED_*`, `RERANK_*`, `EVAL_JUDGE_*`. Providers: `fake` (tests), `down` (fallback tests), `openai_compat` (OpenAI, Groq, Vercel AI Gateway), plus the rerank adapters `cloudflare` and `jina` (D-083); their reply shapes are confirmed at the first real call.
-- Retrieval: `RETRIEVAL_TOP_K`, `RERANK_TOP_N`, `RERANK_MIN_SCORE`, `RERANK_MAX_PER_DOC`, `SEMCACHE_THRESHOLD`.
+- Retrieval: `RETRIEVAL_TOP_K`, `RERANK_TOP_N`, `RERANK_MIN_SCORE`, `RERANK_MAX_PER_DOC`, `SEMCACHE_ENABLED`, `SEMCACHE_THRESHOLD`.
 - Identity: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `USER_RATE_*`, `GUEST_RATE_PER_MIN`, `LLM_USER_DAILY_TOKENS`.
 - Parsing: `MINERU_API_TOKEN` (hosted MinerU API, token valid 90 days; empty means the API is off), `MINERU_DAILY_PAGES` (daily page budget).
 - Crawler: `CRAWLER_USER_AGENT`, `CRAWLER_CONTACT`, `CRAWLER_RATE_PER_SEC`, `CRAWLER_MAX_FILE_MB`, `SCHEDULE_SECRET`.
@@ -476,7 +478,7 @@ All variables are in `.env.example` with safe dev values. Groups:
 | ID | Question | Status | Needed before |
 |---|---|---|---|
 | Q1 | Written permission from the institute's web team to crawl iitj.ac.in (deck assumes it, p22, p28) | **NEEDS DECISION** | any public launch; development crawling stays polite (robots, 1 req/s, contact in user agent) |
-| Q2 | Annotated deck: which cache rows are struck through (read as rows 5 to 7, meaning memory and crawler checks are not caches) | confirm with owner | PR 7.1 |
+| Q2 | Annotated deck: which cache rows are struck through | **taken as read** (D-097): rows 5 to 7, so memory and crawler checks are not caches | PR 7.1 |
 | Q3 | Domain: the deck uses `ask.iitj.ac.in`, which only the institute can grant; we use a `vercel.app` domain until then | open | public launch |
 | Q4 | Official status: unofficial student project label stays until the institute endorses AskIITJ | decided (label stays) | PR 6.3 |
 | Q5 | Vendors for chat, embedding and rerank, and their data settings (no training, retention) | decided by eval in PR 4.2 and 5.2 | PR 4.2 |
