@@ -340,8 +340,8 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 4.2.1 | Rerank in the gateway: fake and 2 hosted adapters by config, timeout, fallback to RRF top 6 | `feat(llm_gateway): add rerank providers with fallback` | `down` provider returns RRF order | [ ] |
-| 4.2.2 | Rerank stage: top 6, max 2 per document, min score, NOT_FOUND signal, content-gap log | `feat(retrieval): rerank to six passages` | diversity cap and threshold tests | [ ] |
+| 4.2.1 | Rerank in the gateway: fake and 2 hosted adapters by config, timeout, fallback to RRF top 6 | `feat(llm_gateway): add rerank providers with fallback` | `down` provider returns RRF order | [x] |
+| 4.2.2 | Rerank stage: top 6, max 2 per document, min score, NOT_FOUND signal, content-gap log | `feat(retrieval): rerank to six passages` | diversity cap and threshold tests | [x] |
 | 4.2.3 | E3 threshold sweep: recall@6 vs refusal recall vs false refusals; pick per vendor | `test(evals): sweep rerank threshold` | curve table in evidence; decision logged | [ ] |
 | 4.2.4 | E4 bake-off: 2 to 3 embedders x 2 rerankers on dev, Hindi slice, latency, cost | `docs(adr): choose embedding and rerank providers` | the ADR Accepted | [ ] |
 | 4.2.5 | E5 header ablation; switch the recall@10 gate on | `test(evals): record header ablation and enable recall gate` | `gates.yaml` recall gate active | [ ] |
