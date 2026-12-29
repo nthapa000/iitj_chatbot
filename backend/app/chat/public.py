@@ -1,7 +1,9 @@
-"""The only part of `chat` other modules may import: its router, the replay and one answer."""
+"""The only part of `chat` other modules may import: its router and what the scripts run."""
 
 from app.chat.evaluate import Answered, answer_once
+from app.chat.prewarm import warm_up
 from app.chat.replay import replay
 from app.chat.routes import router
+from app.chat.suggestions import all_questions
 
-__all__ = ["Answered", "answer_once", "replay", "router"]
+__all__ = ["Answered", "all_questions", "answer_once", "replay", "router", "warm_up"]
