@@ -453,7 +453,7 @@ Use a model only in these places; plain code everywhere else.
 - The UI states that AskIITJ is an unofficial student project (until endorsed) and links every answer to the official document.
 
 ## 18. Observability (C16, p64)
-Traces with one span per stage, metrics per stage, LLM traces, alerts. Full detail in `docs/OPERATIONS.md`.
+Traces with one span per stage, metrics per stage, LLM traces, alerts. Full detail in `docs/OPERATIONS.md`. Stage spans go to the collector of `OTEL_EXPORTER_OTLP_ENDPOINT`, model spans (masked prompt and reply, tokens, cost, prompt version, rerank scores) only to Langfuse, and the dashboard numbers are queries over `messages` (ADR 0007). Nothing is sent unless its address is set, and no span holds the raw question or the words of an error.
 
 ## 19. Evaluation gates (C15, p62)
 The full list and how to run them is in `docs/EVALS.md` §6 and `backend/evals/gates.yaml`. These four come from the deck and are frozen:

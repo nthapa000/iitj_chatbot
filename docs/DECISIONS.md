@@ -795,3 +795,11 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Locust is in its own dependency group `load`,** so CI does not install it.
 - **The spend forecast is today's budget counter at this day's pace;** cost per answer comes from the message log and counts the answering call only.
 
+### D-099 · PR 8.1 · by the agent (telemetry; plan mode skipped on the owner's standing instruction; ADR 0007)
+- **Two new libraries:** `opentelemetry-sdk` and its OTLP/HTTP exporter. No Langfuse library: Langfuse reads OpenTelemetry, with Basic auth from the two keys. Not tried against a real project.
+- **Metrics are SQL over `messages`,** not exported counters. Vercel freezes functions, and the log already holds every number.
+- **Model traces go to Langfuse only,** so prompts and replies never reach the general collector. Replies are masked again before export.
+- **A failed span keeps the kind of error,** never its message, which could quote a student.
+- **Spans are sent in the background and flushed at the end of each answer** (2 s at most).
+- **Not done:** embed and rerank appear as stage spans, not as Langfuse cost entries; no screenshots, since no backend account exists.
+
