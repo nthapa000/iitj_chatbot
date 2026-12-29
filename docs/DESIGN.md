@@ -407,7 +407,7 @@ Use a model only in these places; plain code everywhere else.
 | Latency budget (p95), our own part, one question alone | cache key and lookup 80 ms; meaning search and word search 220 ms each, side by side; passages 50 ms; check and framing 20 ms | measured in PR 7.2 on a laptop, `docs/evidence/load-test.md` | embed, rerank, rewrite and model times are **not measured** (no keys) |
 | Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
 | Circuit breaker | open at 50% failures in 30 s, of at least 4 calls, or after 5 failures in a row; half-open after 30 s; one per chat role (main, fallback) and model | p77 | D-087 |
-| Alert thresholds | first words p95 2 s; unverified 3% and at least 2; NOT_FOUND twice last week's share; spend 150% of a usual day and over $0.10; at least 10 answers; each alert at most once an hour | OPERATIONS §4; the floors are our choice, D-100 | tune with real traffic |
+| Alert thresholds | wait for an answer p95 6 s; unverified 3% and at least 2; no model answered 25% and at least 5; windows 30 min; NOT_FOUND twice last week's share; spend 150% of a usual day and over $0.10; at least 10 answers; each alert at most once an hour | OPERATIONS §4; the floors are our choice, D-100 | tune with real traffic |
 
 ## 14. Caching (C13, p59, p60)
 | Cache | Store | Key | Invalidated when |

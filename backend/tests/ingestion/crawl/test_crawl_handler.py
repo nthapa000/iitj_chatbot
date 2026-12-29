@@ -59,6 +59,14 @@ async def test_handler_crawls_the_source_of_the_job_and_marks_it_crawled(handler
 
 
 @respx.mock
+async def test_a_crawl_that_read_nothing_does_not_count_as_crawled(handler, engine):
+    respx.get("https://iitj.ac.in/robots.txt").respond(404)
+    respx.get(BASE + "Academic-Regulations").respond(503)
+    await handler(job("pages:academics"))
+    assert await scalar(engine, "select last_crawl_at is null from sources") is True
+
+
+@respx.mock
 async def test_only_the_full_plan_reads_the_sitemap(handler):
     respx.get("https://iitj.ac.in/robots.txt").respond(404)
     sitemap = respx.get("https://iitj.ac.in/sitemap.xml").respond(

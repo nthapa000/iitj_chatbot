@@ -5,6 +5,7 @@ when three tries in a row fail; GitHub then mails the owner.
 """
 
 import argparse
+import http.client
 import json
 import sys
 import time
@@ -41,7 +42,8 @@ def check(base: str) -> str | None:
         headers = {"Content-Type": "application/json"}
         stream = _read(urllib.request.Request(f"{base}/v1/chat", data=body, headers=headers))
         status = final_status(stream)
-    except (OSError, ValueError) as error:
+    # A stream cut off half way raises HTTPException or IndexError, not OSError.
+    except (OSError, ValueError, IndexError, http.client.HTTPException) as error:
         return f"{type(error).__name__}: {error}"
     return None if status in STATUSES else f"the answer ended with status {status}"
 

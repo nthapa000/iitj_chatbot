@@ -9,7 +9,8 @@ from app.corpus.public import crawl_times
 from app.shared.public import Alert, now
 from ingestion.jobs import queue
 
-DEAD_WINDOW = timedelta(minutes=15)  # as often as the check runs, so a job is named once
+# Longer than two runs can be apart; the hourly repeat limit stops the same news twice.
+DEAD_WINDOW = timedelta(hours=1)
 # How long after its last crawl a source counts as stale: notices are due every 15 minutes,
 # pages every day, the full crawl every week.
 STALE_AFTER = {

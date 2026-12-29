@@ -1,5 +1,8 @@
 """The probe of the live site and the availability it adds up to (PR 8.2.2)."""
 
+import http.client
+
+from scripts import probe as probe_script
 from scripts.probe import final_status, probe
 from scripts.slo import budget_used, by_day
 
@@ -16,6 +19,15 @@ def test_the_site_is_down_only_after_three_failures_in_a_row() -> None:
     assert probe("http://site.test", wait=0, check=lambda base: next(answers)) == 0
 
     assert probe("http://site.test", wait=0, check=lambda base: "readyz is 503") == 1
+
+
+def test_a_response_that_is_cut_off_is_a_failed_try_and_not_a_crash(monkeypatch) -> None:
+    def cut(request):
+        raise http.client.IncompleteRead(b"")
+
+    monkeypatch.setattr(probe_script, "_read", cut)
+
+    assert probe("http://site.test", wait=0) == 1
 
 
 def test_availability_is_counted_by_day_and_against_the_budget() -> None:

@@ -56,12 +56,13 @@ Is it up, is it fast, is it right, is it fresh, and what does it cost.
 `POST /internal/alerts`, called by Vercel Schedules every 15 minutes, checks these; `make alerts` checks them by hand (`make alerts send=1` also sends). Each one is logged as an error and posted as plain text to `ALERT_WEBHOOK_URL`, at most once an hour.
 | Alert | Condition | Runbook |
 |---|---|---|
-| `slow_first_words` | p95 of the wait until the answer can start > 2 s in 15 min, of at least 10 answers | R1 |
-| `verify_failures` | > 3% of answers, and at least 2, failed the check in 15 min, of at least 10 | R7 |
+| `slow_answers` | p95 of the wait for an answer > 6 s in 30 min, of at least 10 answers (words show only after the check) | R1 |
+| `no_answer_written` | no model answered more than 25% of questions, and at least 5, in 30 min | R1 |
+| `verify_failures` | > 3% of answers, and at least 2, a model wrote and the check refused, in 30 min | R7 |
 | `not_found_spike` | NOT_FOUND share at least twice that of the same hour last week (at least 10 answers each, 5 not found) | R4 |
 | `stale_source:<id>` | an authority-1 or notices source not crawled for 1 h (notices), 48 h (pages) or 14 days (full); covers failed crawls and freshness | R5 |
 | `spend` | today cost over $0.10 and over 150% of the average day of the week before | R8 |
-| `dead_jobs` | a job gave up in the last 15 min | R5 |
+| `dead_jobs` | a job gave up in the last hour | R5 |
 | Down | the probe fails 3 times in a row (§5); GitHub mails the owner | R1, R3, R6 |
 
 For a phone alert without an account: pick a long random topic at ntfy.sh, subscribe to it in the ntfy app, and add `ALERT_WEBHOOK_URL=https://ntfy.sh/<topic>` with `vercel env add`. The topic is a secret. `SCHEDULE_SECRET` and Vercel's `CRON_SECRET` must be the same value, or the check is refused.

@@ -8,25 +8,31 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.chat.spend import spend_by_day
 from app.shared.public import Alert, now
 
-WINDOW = timedelta(minutes=15)
+# Scheduled runs can be up to half an hour apart (jitter), so a shorter window would miss some.
+WINDOW = timedelta(minutes=30)
 SPIKE_WINDOW = timedelta(hours=1)
 WEEK = timedelta(days=7)
 MIN_ANSWERS = 10  # fewer answers than this prove nothing
-SLOW_FIRST_MS = 2000
+SLOW_ANSWER_MS = 6000  # the full-answer target of OPERATIONS section 3
 UNVERIFIED_SHARE = 0.03
 MIN_UNVERIFIED = 2
+NO_ANSWER_SHARE = 0.25
+MIN_NO_ANSWER = 5
 SPIKE_TIMES = 2
 MIN_NOT_FOUND = 5
 SPEND_TIMES = 1.5
 SPEND_FLOOR_USD = 0.10  # a day cheaper than this is never worth waking anyone for
 
-# `prepare` is the time until the answer can start, so it is what a student waits for first.
+# Words are shown only after the whole answer is checked, so a student waits for `prepare` and
+# `answer` together. A model is recorded only when one answered: without it nothing was checked.
 COUNTS = """
     select count(*) as answers,
-           count(*) filter (where status = 'could_not_verify') as unverified,
+           count(*) filter (where status = 'could_not_verify' and model is not null) as unverified,
+           count(*) filter (where status = 'could_not_verify' and model is null) as unanswered,
            count(*) filter (where status = 'not_found') as not_found,
-           percentile_disc(0.95) within group (order by cast(latency_ms->>'prepare' as int))
-               as first_p95
+           percentile_disc(0.95) within group (order by
+               cast(latency_ms->>'prepare' as int) + cast(latency_ms->>'answer' as int))
+               as wait_p95
     from messages
     where role = 'assistant' and created_at >= :since and created_at < :until
 """
@@ -38,18 +44,21 @@ async def _counts(engine: AsyncEngine, until: datetime, length: timedelta):
         return rows.one()
 
 
-# Slow or unverified answers in the last quarter of an hour.
+# Slow, unverified or missing answers in the last half hour.
 async def _recent_alerts(engine: AsyncEngine, at: datetime) -> list[Alert]:
     seen = await _counts(engine, at, WINDOW)
     if seen.answers < MIN_ANSWERS:
         return []
     found = []
-    if (seen.first_p95 or 0) > SLOW_FIRST_MS:
-        detail = f"p95 of the wait for the first words is {seen.first_p95} ms"
-        found.append(Alert("slow_first_words", detail, "R1"))
+    if (seen.wait_p95 or 0) > SLOW_ANSWER_MS:
+        detail = f"p95 of the wait for an answer is {seen.wait_p95} ms"
+        found.append(Alert("slow_answers", detail, "R1"))
     if seen.unverified >= MIN_UNVERIFIED and seen.unverified > UNVERIFIED_SHARE * seen.answers:
         detail = f"{seen.unverified} of {seen.answers} answers failed the check"
         found.append(Alert("verify_failures", detail, "R7"))
+    if seen.unanswered >= MIN_NO_ANSWER and seen.unanswered > NO_ANSWER_SHARE * seen.answers:
+        detail = f"no model answered {seen.unanswered} of {seen.answers} questions"
+        found.append(Alert("no_answer_written", detail, "R1"))
     return found
 
 
