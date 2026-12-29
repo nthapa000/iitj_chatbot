@@ -1,0 +1,59 @@
+# Questions offered on an empty chat (FR10). Questions only: no date or amount is stated here.
+# `from` and `to` are MM-DD, both included; a season may run over the new year.
+always:
+  en:
+    - What is the minimum attendance requirement?
+    - What are the hostel rules?
+    - How is the CGPA calculated?
+    - Whom do I contact about a problem in my hostel?
+  hi:
+    - न्यूनतम उपस्थिति कितनी चाहिए?
+    - हॉस्टल के नियम क्या हैं?
+    - CGPA कैसे निकाला जाता है?
+    - हॉस्टल की समस्या के लिए किससे संपर्क करें?
+seasons:
+  - name: fees_and_admission
+    from: "06-01"
+    to: "07-14"
+    en:
+      - What is the last date to pay the semester fee?
+      - What documents do I need at the time of reporting?
+    hi:
+      - सेमेस्टर फीस भरने की आखिरी तारीख क्या है?
+      - रिपोर्टिंग के समय कौन से दस्तावेज़ चाहिए?
+  - name: monsoon_semester_start
+    from: "07-15"
+    to: "08-31"
+    en:
+      - How do I register for courses?
+      - Can I add or drop a course after registration?
+    hi:
+      - कोर्स के लिए रजिस्ट्रेशन कैसे करें?
+      - क्या रजिस्ट्रेशन के बाद कोर्स जोड़ या छोड़ सकते हैं?
+  - name: end_semester
+    from: "11-01"
+    to: "12-14"
+    en:
+      - When are the end semester exams?
+      - What happens if I miss an exam for medical reasons?
+    hi:
+      - एंड सेमेस्टर परीक्षाएं कब हैं?
+      - बीमारी के कारण परीक्षा छूट जाए तो क्या होगा?
+  - name: winter_and_spring_start
+    from: "12-15"
+    to: "01-31"
+    en:
+      - When does the next semester begin?
+      - What is the last date for course registration this semester?
+    hi:
+      - अगला सेमेस्टर कब शुरू होगा?
+      - इस सेमेस्टर कोर्स रजिस्ट्रेशन की आखिरी तारीख क्या है?
+  - name: spring_end
+    from: "04-01"
+    to: "05-15"
+    en:
+      - When are the end semester exams?
+      - How do I apply to stay in the hostel during the summer?
+    hi:
+      - एंड सेमेस्टर परीक्षाएं कब हैं?
+      - गर्मियों में हॉस्टल में रहने के लिए आवेदन कैसे करें?
