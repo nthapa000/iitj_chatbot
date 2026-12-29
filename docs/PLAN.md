@@ -359,10 +359,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 5.1.1 | Rewrite prompt, RewriteOutput, one retry, fallback to the raw message | `feat(understanding): rewrite follow-ups into standalone questions` | "aur PhD walon ke liye?" becomes the PhD hostel fee question (recorded fake) | [ ] |
-| 5.1.2 | Skip rule for clear first questions | `perf(understanding): skip rewrite for clear first questions` | no model call counted | [ ] |
-| 5.1.3 | Intent routing (personal to ERP card, off-topic, chit-chat) and clarify when the cohort decides the answer | `feat(understanding): route intents and ask clarifying questions` | each p17 state | [ ] |
-| 5.1.4 | Memory: last 4 turns in Redis (2 h), summary every 4 turns, topic switch drops it, reload from Postgres | `feat(memory): keep recent turns and a rolling summary` | Redis down still works | [ ] |
+| 5.1.1 | Rewrite prompt, RewriteOutput, one retry, fallback to the raw message | `feat(understanding): rewrite follow-ups into standalone questions` | "aur PhD walon ke liye?" becomes the PhD hostel fee question (recorded fake) | [x] |
+| 5.1.2 | Skip rule for clear first questions | `perf(understanding): skip rewrite for clear first questions` | no model call counted | [x] |
+| 5.1.3 | Intent routing (personal to ERP card, off-topic, chit-chat) and clarify when the cohort decides the answer | `feat(understanding): route intents and ask clarifying questions` | each p17 state | [x] |
+| 5.1.4 | Memory: last 4 turns in Redis (2 h), summary every 4 turns, topic switch drops it, reload from Postgres | `feat(memory): keep recent turns and a rolling summary` | Redis down still works (reload from Postgres moves to 5.2.5) | [x] |
 | 5.1.5 | About 20 multi-turn golden dialogues | `test(golden): add multi-turn dialogues` | eval slice exists | [ ] |
 
 ### PR 5.2 · Generation · L (riskiest)

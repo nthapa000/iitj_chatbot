@@ -1,0 +1,1 @@
+{"standalone": "What is the hostel fee for PhD students?", "lang": "hi-Latn", "intent": "fee", "filters": {"program": "PhD"}, "cohort_override": true, "keywords": ["hostel", "fee", "PhD"], "needs_clarification": false}
