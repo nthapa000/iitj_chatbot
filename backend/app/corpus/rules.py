@@ -17,6 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.corpus.index_choice import INDEXABLE_RULES
 from app.corpus.sources import check_allowed_url, read_yaml, validate_items
 
+
+class RulesNotLoadedError(LookupError):
+    """The table of rules is empty: no search may guess which regulation applies."""
+
+
 Program = Literal["BTech", "BS", "MTech", "MSc", "MBA", "MDes", "PhD", "PGD", "Other"]
 Mode = Literal["regular", "executive"]
 # The rest of the document types is found by the label rules of the clean stage.
@@ -165,6 +170,6 @@ async def resolve_rules(engine: AsyncEngine, program: str, joined: int, today: d
     async with engine.connect() as connection:
         rows = (await connection.execute(text(FIND_RULES))).all()
     if not rows:
-        raise LookupError("the table `rules` is empty: run `make sources`")
+        raise RulesNotLoadedError("the table `rules` is empty: run `make sources`")
     rules = [Rule(**{**row._mapping, "applies_to": AppliesTo(**row.applies_to)}) for row in rows]
     return choose_rules(rules, program, joined, today)

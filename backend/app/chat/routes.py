@@ -1,13 +1,13 @@
-"""POST /v1/chat: streams a stub answer as server-sent events (real answers arrive in PR 5.2)."""
+"""POST /v1/chat: the answer as server-sent events (DESIGN sections 8.1 and 8.2)."""
 
-import uuid
+import logging
+import re
 from collections.abc import AsyncIterator
-from functools import lru_cache
 from typing import Literal
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.chat.events import (
     CohortUsed,
@@ -15,14 +15,33 @@ from app.chat.events import (
     ErrorEvent,
     FinalEvent,
     MetaEvent,
+    Source,
+    SourcesEvent,
     TokenEvent,
     sse,
 )
-from app.llm_gateway.public import ChatMessage, Prompt, load_prompt, stream
-from app.shared.public import AppError, get_request_id
+from app.chat.pipeline import Prepared, citation, finish, prepare, remember
+from app.corpus.public import Mode, Program
+from app.retrieval.public import Cohort
+from app.shared.public import AppError, ErrorCode, get_request_id
 
 MAX_MESSAGE_CHARS = 1000  # our choice for v1: a question, not an essay
 router = APIRouter(prefix="/v1")
+log = logging.getLogger("askiitj.chat")
+
+
+# What the student tells us about themselves, until sign-in does (PR 6.1).
+class CohortIn(BaseModel):
+    program: Program | None = None
+    mode: Mode | None = None
+    joined: int | None = Field(default=None, ge=200801, le=209912)  # YYYYMM
+
+    @field_validator("joined")
+    @classmethod
+    def ends_in_a_month(cls, joined: int | None) -> int | None:
+        if joined is not None and not 1 <= joined % 100 <= 12:
+            raise ValueError("joined is the joining month as YYYYMM")
+        return joined
 
 
 # Body of POST /v1/chat (DESIGN section 8.1).
@@ -30,48 +49,58 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     message: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
     lang: Literal["en", "hi", "hi-Latn"] | None = None
+    cohort: CohortIn | None = None
 
 
-# The stub's system prompt is read once from its versioned file.
-@lru_cache
-def stub_prompt() -> Prompt:
-    return load_prompt("chat", "stub", 1)
+# The sources card: what the passages are, before the answer is written.
+def sources_of(prepared: Prepared) -> SourcesEvent:
+    cited = [citation(n, passage) for n, passage in enumerate(prepared.passages, 1)]
+    return SourcesEvent(items=[Source(**item.model_dump()) for item in cited])
 
 
-# System rules first, then the student's text as a separate user message (never mixed in).
-def build_messages(message: str) -> list[ChatMessage]:
-    system = ChatMessage(role="system", content=stub_prompt().render())
-    return [system, ChatMessage(role="user", content=message)]
+# The error envelope as an event: all that is left once the stream has started.
+def error_event(error: AppError, request_id: str) -> str:
+    body = ErrorBody(code=error.code, message=error.message, request_id=request_id)
+    return sse("error", ErrorEvent(error=body))
 
 
-# Yield the SSE text: meta, the first token, the rest, then final (or an error event).
-async def event_stream(
-    request_id: str, conversation_id: str, first: str | None, rest: AsyncIterator[str]
-) -> AsyncIterator[str]:
-    cohort = CohortUsed()
-    yield sse(
-        "meta",
-        MetaEvent(request_id=request_id, conversation_id=conversation_id, cohort_used=cohort),
+# meta, sources, the answer word by word, final; the answer is complete before any of it goes out.
+async def event_stream(request_id: str, prepared: Prepared) -> AsyncIterator[str]:
+    cohort = prepared.understood.cohort
+    used = CohortUsed(program=cohort.program, mode=cohort.mode, joined=cohort.joined)
+    meta = MetaEvent(
+        request_id=request_id, conversation_id=prepared.conversation_id, cohort_used=used
     )
-    if first is not None:
-        yield sse("token", TokenEvent(text=first))
+    yield sse("meta", meta)
+    if prepared.passages:
+        yield sse("sources", sources_of(prepared))
     try:
-        async for text in rest:
-            yield sse("token", TokenEvent(text=text))
+        reply = await finish(prepared)
     except AppError as error:
-        body = ErrorBody(code=error.code, message=error.message, request_id=request_id)
-        yield sse("error", ErrorEvent(error=body))
+        yield error_event(error, request_id)
         return
-    yield sse("final", FinalEvent(status="answered", verified=False, cohort_used=cohort))
+    except Exception as error:
+        log.error("answer failed", extra={"error_type": type(error).__name__})
+        yield error_event(AppError(ErrorCode.INTERNAL, "Something went wrong."), request_id)
+        return
+    for piece in re.findall(r"\S+\s*", reply.text):
+        yield sse("token", TokenEvent(text=piece))
+    final = FinalEvent(
+        status=reply.status,
+        citations=reply.citations,
+        cohort_used=used,
+        clarify=reply.clarify,
+        office=reply.office,
+        erp_link=reply.erp_link,
+    )
+    yield sse("final", final)
+    await remember(prepared, reply)
 
 
-# Start the model stream and read its first token before replying, so a dead provider is a
-# normal 503 error response; only a failure after that becomes an `error` event.
 @router.post("/chat")
 async def chat(body: ChatRequest) -> StreamingResponse:
-    tokens = stream(build_messages(body.message), prompt_name="stub", prompt_version="v1")
-    first = await anext(tokens, None)
-    conversation_id = body.conversation_id or f"c_{uuid.uuid4().hex[:12]}"
-    events = event_stream(get_request_id(), conversation_id, first, tokens)
+    cohort = Cohort(**body.cohort.model_dump()) if body.cohort else Cohort()
+    prepared = await prepare(body.message, body.conversation_id, body.lang, cohort)
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    events = event_stream(get_request_id(), prepared)
     return StreamingResponse(events, media_type="text/event-stream", headers=headers)
