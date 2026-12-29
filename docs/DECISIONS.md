@@ -804,3 +804,10 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 - **Spans are sent in the background and flushed at the end of each answer** (2 s at most).
 - **Not done:** embed and rerank appear as stage spans, not as Langfuse cost entries; no screenshots, since no backend account exists.
 
+### D-100 · PR 8.2 · by the agent (alerts, probe, drills; no accounts needed)
+- **Alerts are checked by our own API** (`POST /internal/alerts`, a Vercel Schedule every 15 minutes, the finest a free plan allows) and posted to one webhook. The observability backend of the deck is not there yet, and ntfy reaches a phone without an account. `shared/alerts.py` holds sending; each module reads its own tables.
+- **The probe runs on GitHub** every 15 minutes, not every minute: free for a public repository, no secrets, and a failed run mails the owner. Its questions are logged like any other, so they count in the numbers.
+- **Floors the deck does not give:** at least 10 answers before a share or a p95 means anything, spend under $0.10 a day is ignored, and an alert repeats at most hourly. The wait for first words is read as `latency_ms.prepare`.
+- **"Crawl failed twice" is read as a stale source** (no success for two or more intervals), which also serves as the freshness alert. A source never crawled is not named.
+- **The canary page is deferred:** production runs no ingestion worker, and our own page must not be quoted as an official source. 8.2.3 stays open.
+- **Drills:** `LLM_FALLBACK_PROVIDER=fake` means "no fallback", so the fallback drill needs a second real model; runbook R3 was corrected to what the code does.

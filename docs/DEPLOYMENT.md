@@ -181,4 +181,5 @@ Check the current Vercel docs when you reach PR 1.4 and PR 2.6; record what you 
 | Identity | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOWED_DOMAIN`, `JWT_SECRET`, `JWT_TTL_MINUTES`, `USER_RATE_PER_MIN`, `USER_RATE_PER_DAY`, `GUEST_RATE_PER_MIN` | dev values | yes | yes |
 | Crawler | `CRAWLER_USER_AGENT`, `CRAWLER_CONTACT`, `CRAWLER_RATE_PER_SEC`, `CRAWLER_MAX_FILE_MB`, `SCHEDULE_SECRET` | yes | no | yes |
 | Telemetry | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `LANGFUSE_HOST`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional | yes | yes |
+| Alerts | `ALERT_WEBHOOK_URL` (OPERATIONS §4; a secret) | empty | no | yes |
 | Evals | `EVAL_JUDGE_PROVIDER`, `EVAL_JUDGE_MODEL` | yes | no | no (CI secrets in PR 9.1) |

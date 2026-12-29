@@ -53,29 +53,31 @@ Is it up, is it fast, is it right, is it fresh, and what does it cost.
 - **Budget policy (solo):** if a budget is spent, pause feature work and fix reliability first; log it in `docs/STATUS.md`.
 
 ## 4. Alerts (PR 8.2)
+`POST /internal/alerts`, called by Vercel Schedules every 15 minutes, checks these; `make alerts` checks them by hand (`make alerts send=1` also sends). Each one is logged as an error and posted as plain text to `ALERT_WEBHOOK_URL`, at most once an hour.
 | Alert | Condition | Runbook |
 |---|---|---|
-| Slow first token | TTFT p95 > 2 s for 10 min | R1 |
-| Verification failures | > 3% of answers in 15 min | R7 |
-| NOT_FOUND spike | NOT_FOUND rate doubles vs the same hour last week (index broken?) | R4 |
-| Crawl failure on authority-1 source | 2 failed runs in a row | R5 |
-| Spend | daily LLM spend > 150% of forecast | R8 |
-| Down | synthetic probe fails 3 times in a row | R1, R3 |
-| Freshness | canary lag > 60 min | R5 |
-| Dead jobs | any job reaches `dead` | R5 |
-The first five come from the deck (p64). Deliver alerts to email or your phone from the observability backend.
+| `slow_first_words` | p95 of the wait until the answer can start > 2 s in 15 min, of at least 10 answers | R1 |
+| `verify_failures` | > 3% of answers, and at least 2, failed the check in 15 min, of at least 10 | R7 |
+| `not_found_spike` | NOT_FOUND share at least twice that of the same hour last week (at least 10 answers each, 5 not found) | R4 |
+| `stale_source:<id>` | an authority-1 or notices source not crawled for 1 h (notices), 48 h (pages) or 14 days (full); covers failed crawls and freshness | R5 |
+| `spend` | today cost over $0.10 and over 150% of the average day of the week before | R8 |
+| `dead_jobs` | a job gave up in the last 15 min | R5 |
+| Down | the probe fails 3 times in a row (§5); GitHub mails the owner | R1, R3, R6 |
+
+For a phone alert without an account: pick a long random topic at ntfy.sh, subscribe to it in the ntfy app, and add `ALERT_WEBHOOK_URL=https://ntfy.sh/<topic>` with `vercel env add`. The topic is a secret. `SCHEDULE_SECRET` and Vercel's `CRON_SECRET` must be the same value, or the check is refused.
 
 ## 5. Synthetic probe and canary freshness
-- **Probe** (every minute): `GET /readyz` plus one cached golden question; checks status and the final event shape.
-- **Canary document** (FR5): a page we control, added to the allow-list as a special source, changes every hour with a timestamp. A probe asks for that timestamp; `freshness_lag_minutes` is now minus the timestamp it got back.
+- **Probe:** `.github/workflows/probe.yml` runs `backend/scripts/probe.py` every 15 minutes: `GET /readyz` and one question, three tries a minute apart. A failed run mails the owner. GitHub may start runs late, and stops scheduled workflows of a repository without a commit for 60 days.
+- **SLO and error budget:** `make slo` reads the runs and prints availability by day and the share of the 99.9% budget used.
+- **Canary document** (FR5, not built): a page we control, on the allow-list, changed every hour with a timestamp; its lag says how long publishing to searchable takes. It needs a running ingestion worker, which production does not have yet (D-100). Until then `stale_source` watches the crawl.
 
 ## 6. Runbooks (failure modes from p75, adapted to this build)
-Each runbook: symptom, check, fix, verify. Drill R1, R2, R3 and R6 in PR 8.2.
+Each runbook: symptom, check, fix, verify. R1, R2, R3 and R6 were drilled in PR 8.2 (`docs/evidence/incidents/2026-12-30-drills.md`).
 | ID | Failure | Detect | Automatic response | You do | Students see |
 |---|---|---|---|---|---|
 | R1 | LLM API slow or down | timeouts, 5xx, breaker open | breaker opens, fallback provider; then ladder level 3 to 4 | check vendor status; raise level if the fallback also fails | slightly slower answers, or sources only |
 | R2 | Rerank API down | errors, breaker | skip rerank, use RRF top 6, stricter verification | check vendor; switch rerank provider in config | answers, rarely "could not verify" |
-| R3 | Search index broken or empty | search errors, many `not_found` | cached answers only; others get "temporarily unavailable" with office contacts | check `index_versions`; swap back (`make reindex rollback=1`) or rebuild from the chunks (`make reindex`) | cached answers or an apology |
+| R3 | Search index broken or empty | errors `search index not ready`, many `not_found` | cached answers; others get "not found" with the office; an unreachable database gets "cannot be searched just now" | check `index_versions`; swap back (`make reindex rollback=1`) or rebuild from the chunks (`make reindex`) | cached answers or "not found" |
 | R4 | Index broken or empty (bad re-index) | NOT_FOUND spike, chunk count drop | none | `make reindex rollback=1` (DEPLOYMENT §10) | wrong "not found" until swapped |
 | R5 | Bad crawl or parse (empty PDF, site change) | chunk count drop, quality score, dead jobs | version not activated; old version stays live | read the parse report; fix the parser or retire the doc | nothing |
 | R6 | Redis down | Upstash errors | run without caches; in-process rate limits; memory reloaded from Postgres | check Upstash status | slower answers |
