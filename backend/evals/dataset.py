@@ -1,6 +1,8 @@
 """The golden files, `data/golden/<category>.jsonl`: reading, writing, splitting and checking."""
 
 import hashlib
+import os
+import re
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -11,8 +13,8 @@ from evals.schema import GoldenCase
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "data" / "golden"
 # Three of every ten cases are kept for releases (EVALS section 5).
 TEST_TENTHS = 3
-# Questions may carry a made-up roll number, which ends in this.
-INVENTED = "999"
+# Questions may carry a made-up roll number, which ends in 999.
+INVENTED_ROLL = re.compile(r"\b[a-z]\d{2}[a-z]{2,4}999\b", re.IGNORECASE)
 
 
 # Which split a case is in: fixed by its id, so it never moves.
@@ -48,16 +50,19 @@ def save_cases(folder: Path, category: str, cases: list[GoldenCase]) -> None:
     ordered = sorted(cases, key=lambda case: case.case_id)
     lines = [case.model_dump_json(exclude_defaults=False) + "\n" for case in ordered]
     path = folder / f"{category}.jsonl"
-    path.write_text("".join(lines), encoding="utf-8", newline="\n")
+    # Written beside it and swapped in, so that a stopped save keeps the old file.
+    draft = path.with_name(path.name + ".tmp")
+    draft.write_text("".join(lines), encoding="utf-8", newline="\n")
+    os.replace(draft, path)
 
 
 # Whether a case holds a number or address of a real person.
 def holds_personal_data(case: GoldenCase) -> bool:
     quoted = [span.quote for span in case.gold_spans] + case.must_contain
     typed = [case.question] + [turn.text for turn in case.turns or []]
-    return any(mask(text) != text for text in quoted) or any(
-        mask(text) != text and INVENTED not in text for text in typed
-    )
+    # Made-up roll numbers are taken out of what was typed; anything else masked is real.
+    checked = quoted + [INVENTED_ROLL.sub("", text) for text in typed]
+    return any(mask(text) != text for text in checked)
 
 
 # What is wrong across cases: an id or a question used twice, or personal data.

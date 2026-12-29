@@ -2,8 +2,10 @@
 
 import json
 
+import pytest
 from golden_cases import case
 
+from evals import dataset
 from evals.dataset import check_cases, load_cases, save_cases, split_of
 from evals.schema import GoldenCase
 
@@ -70,3 +72,28 @@ def test_personal_data_is_reported() -> None:
     problems = check_cases([real, invented, quoted])
 
     assert [problem.split(":")[0] for problem in problems] == ["fees-0001", "fees-0003"]
+
+
+# "999" somewhere in a sentence does not make the number next to it invented.
+def test_a_999_elsewhere_does_not_excuse_a_real_number() -> None:
+    phone = parsed(question="My mobile is 9829999123, when is the fee due?")
+    roll = parsed(case_id="fees-0002", question="I am B22CS045 and paid 999 rupees, is it due?")
+
+    problems = check_cases([phone, roll])
+
+    assert [problem.split(":")[0] for problem in problems] == ["fees-0001", "fees-0002"]
+
+
+# A save that is stopped half way must not cost the decisions already made.
+def test_a_save_that_fails_leaves_the_old_file(tmp_path, monkeypatch) -> None:
+    save_cases(tmp_path, "fees", [parsed()])
+    before = (tmp_path / "fees.jsonl").read_text(encoding="utf-8")
+
+    def stopped(source, target):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dataset.os, "replace", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        save_cases(tmp_path, "fees", [])
+
+    assert (tmp_path / "fees.jsonl").read_text(encoding="utf-8") == before

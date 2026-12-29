@@ -53,9 +53,10 @@ def main(folder: Path, with_database: bool) -> int:
     for problem in problems:
         print(problem)
     print(summary(cases))
+    unresolved = 0
     if with_database:
-        asyncio.run(check_quotes(cases), loop_factory=asyncio.SelectorEventLoop)
-    return 1 if problems else 0
+        unresolved = asyncio.run(check_quotes(cases), loop_factory=asyncio.SelectorEventLoop)
+    return 1 if problems or unresolved else 0
 
 
 if __name__ == "__main__":

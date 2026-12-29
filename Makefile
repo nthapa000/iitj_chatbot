@@ -80,8 +80,8 @@ search:
 
 # Check the golden set; db=1 also looks every quote up in the corpus.
 golden-check:
-	cd backend && uv run python scripts/golden_check.py $(if $(db),--db)
+	cd backend && PYTHONPATH=. uv run python scripts/golden_check.py $(if $(db),--db)
 
 # Check golden drafts (c=<category>), or add a case from a search (q="...").
 label:
-	cd backend && uv run python scripts/label.py $(if $(c),--category $(c)) $(if $(q),--q "$(q)")
+	cd backend && PYTHONPATH=. uv run python scripts/label.py $(if $(c),--category $(c)) $(if $(q),--q "$(q)")

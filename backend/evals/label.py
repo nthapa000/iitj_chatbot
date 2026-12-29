@@ -6,10 +6,16 @@ A draft counts only after its owner saw the quote and said yes (AGENTS.md sectio
 import re
 from collections.abc import Callable
 from datetime import date
+from itertools import zip_longest
 
-from evals.schema import GoldenCase
+from pydantic import ValidationError
+
+from evals.schema import GoldenCase, GoldSpan
+from evals.spans import squeeze
 
 REVIEWER = "owner"
+# The shortest text that can be a quote (the schema's limit).
+SHORTEST_QUOTE = 8
 MONTHS = (
     "january", "february", "march", "april", "may", "june", "july", "august", "september",
     "october", "november", "december",
@@ -45,6 +51,11 @@ def propose_must_contain(passage: str) -> list[str]:
     return list(dict.fromkeys(normal_form(found) for found in FACT.finditer(passage)))
 
 
+# "3900, 2026-11-30" as a list, without empty entries.
+def listed(typed: str) -> list[str]:
+    return [fact.strip() for fact in typed.split(",") if fact.strip()]
+
+
 # The case with one correction, checked like any other case.
 def changed(case: GoldenCase, **changes) -> GoldenCase:
     return GoldenCase.model_validate(case.model_dump() | changes)
@@ -61,11 +72,14 @@ def decide(
             return changed(case, status="verified", reviewer=REVIEWER, verified_at=today), False
         if answer == "n":
             return None, False
-        if answer == "e":
-            case = changed(case, question=ask("question: "))
-        if answer == "m":
-            facts = [fact.strip() for fact in ask("must contain (comma separated): ").split(",")]
-            case = changed(case, must_contain=[fact for fact in facts if fact])
+        try:
+            if answer == "e":
+                case = changed(case, question=ask("question: "))
+            if answer == "m":
+                facts = listed(ask("must contain (comma separated): "))
+                case = changed(case, must_contain=facts)
+        except ValidationError as error:
+            print(f"not changed: {error.errors()[0]['msg']}")
         if answer in ("s", "q"):
             return case, answer == "q"
 
@@ -89,3 +103,62 @@ def review(
         save(left)
         if stop:
             return
+
+
+# Results of two searches, taken in turns, so that both are seen in the first few.
+def interleave(first: list, second: list, top: int) -> list:
+    mixed = [item for pair in zip_longest(first, second) for item in pair if item is not None]
+    return list(dict.fromkeys(mixed))[:top]
+
+
+# The numbers of the passages that answer, asked until all of them are listed ones.
+def ask_picks(count: int, ask: Callable[[str], str]) -> list[int]:
+    while True:
+        typed = ask("\nwhich answer it? (1,3): ").replace(" ", "").split(",")
+        if all(part.isdigit() and 1 <= int(part) <= count for part in typed):
+            return [int(part) for part in typed]
+
+
+# A quote of the passage, asked until it really is in it; nothing typed means all of it.
+def ask_quote(passage: str, ask: Callable[[str], str]) -> str:
+    while True:
+        quote = ask("quote (copy the sentence; empty = whole passage): ").strip() or passage
+        if len(quote) >= SHORTEST_QUOTE and squeeze(quote) in squeeze(passage):
+            return quote
+        print("that text is not in the passage, or is too short")
+
+
+# The rest of a new case, asked again when it cannot be scored.
+def ask_case(
+    question: str,
+    spans: list[GoldSpan],
+    cases: list[GoldenCase],
+    ask: Callable[[str], str],
+    today: date,
+) -> GoldenCase:
+    proposed = propose_must_contain(" ".join(span.quote for span in spans))
+    while True:
+        facts = ask(f"must contain (comma separated, empty = {proposed}): ")
+        labels = ask("category, type: ").replace(" ", "")
+        cohort = ask("program, mode, joined YYYYMM (empty = not said): ").replace(" ", "")
+        lang = ask("language (en, hi, hinglish): ")
+        try:
+            category, kind = labels.split(",")
+            keys = ("program", "mode", "joined")
+            who = dict(zip(keys, cohort.split(","), strict=True)) if cohort else None
+            return GoldenCase(
+                case_id=new_case_id(category.replace("_", "-"), cases),
+                question=question,
+                lang=lang,
+                cohort=who,
+                category=category,
+                type=kind,
+                expected_status="answered",
+                must_contain=listed(facts) or proposed,
+                gold_spans=spans,
+                status="verified",
+                reviewer=REVIEWER,
+                verified_at=today,
+            )
+        except ValueError as error:
+            print(f"not saved: {error}")

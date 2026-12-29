@@ -17,7 +17,7 @@ from app.llm_gateway.public import embed
 from app.retrieval.public import search_dense, search_sparse
 from app.shared.public import today
 from evals.dataset import GOLDEN_DIR, load_cases, save_cases
-from evals.label import new_case_id, propose_must_contain, review
+from evals.label import ask_case, ask_picks, ask_quote, interleave, review
 from evals.schema import GoldenCase, GoldSpan
 
 TOP = 10
@@ -61,48 +61,33 @@ async def check_drafts(engine: AsyncEngine, category: str | None) -> None:
 async def show_passages(engine: AsyncEngine, question: str) -> list[tuple[str, str]]:
     settings = Settings()
     (vector,) = await embed([question])
-    hits = await search_sparse(engine, question, TOP)
-    hits += await search_dense(engine, vector, settings.embed_model, TOP)
-    unique = list({hit.chunk_id: hit for hit in hits}.values())[:TOP]
-    previews = await get_previews(engine, [hit.chunk_id for hit in unique])
+    by_words = await search_sparse(engine, question, TOP)
+    by_meaning = await search_dense(engine, vector, settings.embed_model, TOP)
+    pairs = [[(hit.chunk_id, hit.version_id) for hit in hits] for hits in (by_words, by_meaning)]
+    picked = interleave(*pairs, TOP)
+    previews = await get_previews(engine, [chunk_id for chunk_id, _ in picked])
     found = []
-    for number, hit in enumerate(unique, start=1):
-        _, title, passage = previews[hit.chunk_id]
+    for number, (chunk_id, version_id) in enumerate(picked, start=1):
+        _, title, passage = previews[chunk_id]
         print(f"\n{number}. {title}\n{passage}")
-        found.append((hit.version_id, passage))
+        found.append((version_id, passage))
     return found
 
 
 # A new case from the passages picked for a question; the person doing this has checked it.
 async def add_case(engine: AsyncEngine, question: str) -> None:
+    # A line that cannot be read would be lost on saving, so nothing is added until it is fixed.
+    cases, problems = load_cases(GOLDEN_DIR)
+    if problems:
+        sys.exit("\n".join(problems))
     found = await show_passages(engine, question)
-    picked = [found[int(number) - 1] for number in input("\nwhich answer it? (1,3): ").split(",")]
     spans = []
-    for version_id, passage in picked:
-        quote = input("quote (copy the sentence; empty = whole passage): ").strip() or passage
-        spans.append(GoldSpan(version_id=version_id, quote=quote))
-    proposed = propose_must_contain(" ".join(span.quote for span in spans))
-    typed = input(f"must contain (comma separated, empty = {proposed}): ")
-    category, kind = input("category, type: ").replace(" ", "").split(",")
-    cohort = input("program, mode, joined YYYYMM (empty = not said): ").replace(" ", "")
-    cases, _ = load_cases(GOLDEN_DIR)
-    case = GoldenCase(
-        case_id=new_case_id(category.replace("_", "-"), cases),
-        question=question,
-        lang=input("language (en, hi, hinglish): "),
-        cohort=dict(zip(("program", "mode", "joined"), cohort.split(","), strict=True))
-        if cohort
-        else None,
-        category=category,
-        type=kind,
-        expected_status="answered",
-        must_contain=[fact.strip() for fact in typed.split(",") if fact.strip()] or proposed,
-        gold_spans=spans,
-        status="verified",
-        reviewer="owner",
-        verified_at=today(),
-    )
-    save_cases(GOLDEN_DIR, category, [c for c in cases if c.category == category] + [case])
+    for number in ask_picks(len(found), input):
+        version_id, passage = found[number - 1]
+        spans.append(GoldSpan(version_id=version_id, quote=ask_quote(passage, input)))
+    case = ask_case(question, spans, cases, input, today())
+    same = [c for c in cases if c.category == case.category]
+    save_cases(GOLDEN_DIR, case.category, [*same, case])
     print(f"saved {case.case_id}")
 
 
