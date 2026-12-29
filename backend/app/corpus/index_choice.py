@@ -67,7 +67,7 @@ SETTLE_STATUS = """
 # Of several copies we cite the newest upload on the main site ("/07-2025/" in the address), then
 # the plainest address. Of one address it is the version stored first, so that a page whose bytes
 # changed but not its text keeps its chunks.
-INDEXABLE = """
+CHOICE = """
     with usable as (
         select v.version_id, v.text_sha256, v.source_url, v.created_at,
                d.url_key, d.translation_key
@@ -76,7 +76,7 @@ INDEXABLE = """
     )
     select distinct on (page.text_sha256) page.version_id
     from usable page
-    where not exists (
+    where {only} not exists (
         select 1 from usable english where english.url_key = page.translation_key
     )
     order by page.text_sha256, page.url_key not like 'iitj.ac.in%',
@@ -85,6 +85,10 @@ INDEXABLE = """
              page.source_url like '%?%', page.source_url like '%//www.%',
              length(page.source_url), page.source_url, page.created_at, page.version_id
 """
+SAME_TEXT = """page.text_sha256 =
+    (select text_sha256 from document_versions where version_id = :version_id) and"""
+INDEXABLE = CHOICE.replace("{only}", "")  # all versions that belong in the index
+INDEXABLE_COPIES = CHOICE.replace("{only}", SAME_TEXT)  # the choice among one text's copies
 
 
 @dataclass(frozen=True)
@@ -152,3 +156,11 @@ async def record_clean(
 async def indexable_versions(engine: AsyncEngine) -> set[str]:
     async with engine.connect() as connection:
         return set((await connection.execute(text(INDEXABLE))).scalars())
+
+
+# The same choice for one version: only the copies of its text have to be compared.
+async def is_indexable(engine: AsyncEngine, version_id: str) -> bool:
+    async with engine.connect() as connection:
+        query = text(INDEXABLE_COPIES)
+        chosen = (await connection.execute(query, {"version_id": version_id})).scalars()
+        return version_id in set(chosen)
