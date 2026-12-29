@@ -13,7 +13,7 @@
 - PR 1.1: backend skeleton: FastAPI app factory and settings, error envelope, request id, JSON logs, local stack (Postgres 16, Qdrant, Redis) and Makefile, async DB session, Alembic baseline, `/healthz` and `/readyz`, ruff, import-linter (11 contracts), pre-commit (ruff, prettier, gitleaks), `shared.clock`, `shared.masking`. 39 tests pass (5 runs in a row); `make up && make test && make lint` is green.
 
 ## In progress
-- PR 2.4c (labels and versions, branch `p2/2.4c-versions`, `contract-change`): in progress.
+- PR 2.4c (labels and versions, branch `p2/2.4c-versions`, `contract-change`): built and reviewed (D-064 to D-067); accuracy and 54 draft labels for the owner to tick in `docs/evidence/metadata-accuracy.md`. Next after the merge: PR 2.5 (chunking).
 - PR 2.4b (personal data) is merged (#15, `ab931e0`, deployed): reviewed twice and audited on the real documents (D-063); numbers in `docs/evidence/privacy-report.md`.
 - PR 2.4a (clean and copies) is merged (#14, `cec77b4`, deployed): reviewed twice (D-057 to D-062); numbers in `docs/evidence/clean-report.md`. Known: `test_many_writers_of_the_same_parsed_key_never_collide` sometimes fails on Windows (a file lock in `objectstore.py`, from PR 2.3a; Linux is fine).
 - PR 2.3c is merged (#13, `b63db44`, deployed): the hosted MinerU API for new files, off until it has a token, tested against fake answers only (D-056).
@@ -29,7 +29,7 @@
 
 ## Next
 - Migrations `0004` to `0007` and `make sources` (it fills the new table `rules`) must run on Neon before the worker of PR 2.6.7. `Circular_65.pdf` (exam code of conduct) needs a better OCR run.
-- PR 2.4c (labels and versions), then 2.5. Decide the vector store (pgvector in Neon if the index fits, owner choice 2026-12-28) before PR 2.6. Housekeeping from PR 1.4 still open.
+- PR 2.5 (chunking). Decide the vector store (pgvector in Neon if the index fits, owner choice 2026-12-28) before PR 2.6. Housekeeping from PR 1.4 still open.
 
 ## Blockers and open questions
 - My Mail (P11, D-053): not known yet whether IITJ's Google settings let an app ask for Gmail access, or whether IT would own an "Internal" app. The owner runs step A (`docs/my-mail-feasibility.md`); P11 does not start before that.
