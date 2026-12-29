@@ -567,10 +567,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 9.1.1 | PR workflow runs the eval in fake mode (plumbing smoke) | `ci: run eval smoke on every pull request` | CI step visible | [ ] |
-| 9.1.2 | Nightly and manual real eval on dev; release run on the test split, blocking on gates | `ci: add nightly and release eval gates` | a failing gate blocks the release | [ ] |
-| 9.1.3 | Rolling Releases 5% then 100% with checks; rollback drill | `ci(deploy): release with a canary` | drill recorded | [ ] |
-| 9.1.4 | Shadow mode for a candidate prompt or model | `feat(chat): answer in shadow mode for candidates` | shadow answers logged, never shown | [ ] |
+| 9.1.1 | PR workflow runs the eval in fake mode (plumbing smoke) | `ci: run eval smoke on every pull request` | CI step visible | [x] |
+| 9.1.2 | Nightly and manual real eval on dev; release run on the test split, blocking on gates | `ci: add nightly and release eval gates` | a failing gate blocks the release (deferred: needs a model key, verified cases and paid runs, D-102) | [ ] |
+| 9.1.3 | Rolling Releases 5% then 100% with checks; rollback drill | `ci(deploy): release with a canary` | drill recorded (Rolling Releases need a paid plan; the drill is the owner's, D-102) | [ ] |
+| 9.1.4 | Shadow mode for a candidate prompt or model | `feat(chat): answer in shadow mode for candidates` | shadow answers logged, never shown (deferred until there is a real model to compare, D-102) | [ ] |
 
 ### PR 9.2 · Learning loop and launch readiness · M
 - **Branch:** `p9/9.2-learning-loop`
