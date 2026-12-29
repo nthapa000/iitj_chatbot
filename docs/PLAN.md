@@ -475,10 +475,10 @@ Two pull requests (D-076): 2.6a is 2.6.1 to 2.6.6 (the index); 2.6b is 2.6.7 (th
 
 | # | Sub-task | Commit | Verify | Done |
 |---|---|---|---|---|
-| 6.5.1 | `contract-change` PR and ADR: a list-rows table (list document, identifier, status, page; no names), DATASET §6, DESIGN §9 and §17 updated | `docs(adr): add exact-match list lookup` | ADR Accepted | [ ] |
-| 6.5.2 | List rows from parsed list tables: identifier and status columns only; a list with low parse confidence is marked unverified | `feat(corpus): store published list rows without names` | fixture list gives rows; no names stored | [ ] |
-| 6.5.3 | Lookup in code, not the model: one full identifier taken from the question (spaces, case and dashes normalised), exact match only; no partial, prefix, range, fuzzy or name search, no listing; a fixed answer with list name, date, page and official link; "not found on this list", never "rejected"; an unverified list says "please check the official list" | `feat(chat): answer list lookups by exact match` | table tests for the D-038 examples | [ ] |
-| 6.5.4 | Guards: a strict lookup limit per user and per IP (from config), identifiers masked in logs and traces, rows removed when the list leaves the site | `feat(chat): limit and mask list lookups` | over-limit lookup gets 429; identifier masked in the log | [ ] |
+| 6.5.1 | `contract-change` PR and ADR: a list-rows table (list document, identifier, status, page; no names), DATASET §6, DESIGN §9 and §17 updated | `docs(adr): add exact-match list lookup` | ADR Accepted | [x] ADR 0006: the number is kept as a hash (D-096) |
+| 6.5.2 | List rows from parsed list tables: identifier and status columns only; a list with low parse confidence is marked unverified | `feat(corpus): store published list rows without names` | fixture list gives rows; no names stored | [x] on the local data: 189 lists, 5,959 different numbers |
+| 6.5.3 | Lookup in code, not the model: one full identifier taken from the question (spaces, case and dashes normalised), exact match only; no partial, prefix, range, fuzzy or name search, no listing; a fixed answer with list name, date, page and official link; "not found on this list", never "rejected"; an unverified list says "please check the official list" | `feat(chat): answer list lookups by exact match` | table tests for the D-038 examples | [x] |
+| 6.5.4 | Guards: a strict lookup limit per user and per IP (from config), identifiers masked in logs and traces, rows removed when the list leaves the site | `feat(chat): limit and mask list lookups` | over-limit lookup gets 429; identifier masked in the log | [x] |
 - Also run `/security-review` before merging.
 
 ---

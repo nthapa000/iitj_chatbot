@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.shared.masking import mask
+from app.shared.masking import mask, person_numbers
 
 
 # All the roll number shapes the owner listed, in any letter case and inside a sentence.
@@ -118,3 +118,77 @@ def test_other_forms_of_application_numbers_are_masked(number):
 )
 def test_text_that_looks_like_a_number_of_a_person_stays(text):
     assert mask(text) == text
+
+
+# The other ways the admission portals write a number (D-096). All invented.
+@pytest.mark.parametrize(
+    "number",
+    [
+        "IITJ_SoLA_25_MSc_CSS_999",
+        "IITJSoLA25MScCSS999",
+        "IITJ_SoLA_25_MScCSS 999",
+        "IITJ_SoLA_25_MSc_CSS._999",
+        "IITJJ25MTech-PhDCS_9",
+        "IITJ-VS2025-Ph.D.-CS-99",
+        "IITJ-Ph.D. SoLA - 999",
+        "IITJ RL PhD CS 999",
+        "IITJ-RL-ph.D,-SOLA -999",
+        "IITJJ25MScDH 9",
+        "25S99999999",
+        "25-999-2025010199",
+        "2025 0101 99999",
+        "m25 csa 999",
+        "B26-CM-1999",
+    ],
+)
+def test_every_form_of_a_number_is_masked(number: str) -> None:
+    masked = mask(f"is {number} on the list")
+
+    assert masked.startswith("is [") and masked.endswith("] on the list")
+    assert person_numbers(f"is {number} on the list") == [number]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "IITJ 2025-26 fee structure",
+        "Techfest IITJ2025 starts soon",
+        "IITJ_MBA_Fee_2025.pdf and IITJ-PhD-Regulations-2022.pdf",
+        "advertisement IITJ/SPS/I/2025-26/Estate/16",
+        "from b26 to 100 pages",
+        "years 2020 2021 2022 2023",
+    ],
+)
+def test_text_that_only_looks_like_a_number_holds_none(text: str) -> None:
+    assert person_numbers(text) == [] and mask(text) == text
+
+
+def test_the_address_of_a_student_is_no_number_to_look_up() -> None:
+    assert person_numbers("mail m25csa999@iitj.ac.in") == []
+
+
+def test_a_number_typed_apart_in_small_letters_ends_where_it_ends() -> None:
+    assert person_numbers("is iitj rl phd cs 999 on 12 march") == ["iitj rl phd cs 999"]
+
+
+# A year or a count after a number is not part of it (review of PR 6.5).
+@pytest.mark.parametrize(
+    "text",
+    [
+        "IITJ/RA/PhD/CS/999, 2025 admission list",
+        "IITJ RL PhD CS 999, July 2025 shortlist",
+        "IITJ RL PhD CS 999 - 2 result?",
+        "IITJ RL PhD CS 999. 2025 result?",
+    ],
+)
+def test_what_follows_a_number_is_not_taken_with_it(text: str) -> None:
+    [found] = person_numbers(text)
+
+    assert found.endswith("999")
+
+
+@pytest.mark.parametrize(
+    "text", ["IITJ SoLA PhD 2025 shortlist", "last date for IITJ SoLA PhD 2025 admission?"]
+)
+def test_a_programme_and_a_year_are_no_application_number(text: str) -> None:
+    assert person_numbers(text) == [] and mask(text) == text

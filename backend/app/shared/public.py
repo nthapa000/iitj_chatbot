@@ -4,7 +4,7 @@ from app.shared.audit import record_audit
 from app.shared.clock import today
 from app.shared.db import get_engine, get_session
 from app.shared.errors import AppError, ErrorCode
-from app.shared.masking import ROLL_SHAPE, mask
+from app.shared.masking import ROLL_SHAPE, mask, person_numbers
 from app.shared.redis import get_redis
 from app.shared.request_id import get_request_id
 
@@ -17,6 +17,7 @@ __all__ = [
     "get_request_id",
     "get_session",
     "mask",
+    "person_numbers",
     "record_audit",
     "today",
 ]

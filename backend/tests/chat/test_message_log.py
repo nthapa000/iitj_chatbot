@@ -195,3 +195,12 @@ async def test_signing_in_claims_the_conversation_once(engine, remembered) -> No
     await message_log.write(engine, replace(guest, answer_id="ans_3", user_id="u_2"))
 
     assert await message_log.owner_of(engine, "c_chat") == "u_1"
+
+
+# A lookup is never remembered, also not through the log once Redis holds nothing (D-096).
+async def test_a_list_lookup_is_not_read_back_as_an_earlier_turn(engine, remembered) -> None:  # noqa: F811
+    first = await events_of("am I shortlisted m25csa999")
+
+    turns = await message_log.recent_turns(engine, first["meta"]["conversation_id"])
+
+    assert turns == []

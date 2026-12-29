@@ -70,6 +70,52 @@ TEXTS = {
         "hi-Latn": "Namaste! IIT Jodhpur ke rules, fees, dates "
         "ya campus life ke baare mein poochhiye.",
     },
+    # The list lookup (D-096). Never "rejected": a list can be read wrongly or be missing here.
+    "listed": {
+        "en": "This number is on these published lists. Open the official list to see what it "
+        "says about it.",
+        "hi": "यह नंबर इन प्रकाशित सूचियों में है। इसके बारे में सूची क्या कहती है, यह आधिकारिक सूची में देखें।",
+        "hi-Latn": "Yeh number in published lists mein hai. List iske baare mein kya kehti hai, "
+        "yeh official list mein dekhein.",
+    },
+    "list_line": {
+        "en": "• {title}: page {page}, {date}",
+        "hi": "• {title}: पृष्ठ {page}, {date}",
+        "hi-Latn": "• {title}: page {page}, {date}",
+    },
+    "no_date": {"en": "no date given", "hi": "तारीख नहीं दी गई", "hi-Latn": "date nahi di gayi"},
+    "list_status": {
+        "en": " (the list says: {status})",
+        "hi": " (सूची में लिखा है: {status})",
+        "hi-Latn": " (list mein likha hai: {status})",
+    },
+    "list_unverified": {
+        "en": ". This list may have been read wrongly: please check the official list.",
+        "hi": "। यह सूची गलत पढ़ी गई हो सकती है: कृपया आधिकारिक सूची देखें।",
+        "hi-Latn": ". Yeh list galat padhi gayi ho sakti hai: official list zaroor dekhein.",
+    },
+    "not_listed": {
+        "en": "I did not find this number on the published lists I have. That does not mean you "
+        "were rejected: please check the official notices at https://iitj.ac.in and ask the office "
+        "that runs the selection.",
+        "hi": "यह नंबर मेरे पास की प्रकाशित सूचियों में नहीं मिला। इसका अर्थ अस्वीकृति नहीं है: कृपया "
+        "https://iitj.ac.in पर आधिकारिक सूचनाएँ देखें और चयन करने वाले कार्यालय से पूछें।",
+        "hi-Latn": "Yeh number mere paas ki published lists mein nahi mila. Iska matlab rejection "
+        "nahi hai: https://iitj.ac.in par official notices dekhein aur selection wale office se "
+        "poochhein.",
+    },
+    "lists_unreadable": {
+        "en": "I cannot check the lists just now. Please look at the official notices at "
+        "https://iitj.ac.in.",
+        "hi": "मैं अभी सूचियाँ नहीं देख सकता। कृपया https://iitj.ac.in पर आधिकारिक सूचनाएँ देखें।",
+        "hi-Latn": "Main abhi lists check nahi kar sakta. https://iitj.ac.in par official "
+        "notices dekhein.",
+    },
+    "one_number": {
+        "en": "Please send one roll or application number at a time.",
+        "hi": "कृपया एक बार में एक ही रोल या आवेदन नंबर भेजें।",
+        "hi-Latn": "Ek baar mein ek hi roll ya application number bhejein.",
+    },
 }
 
 

@@ -8,6 +8,7 @@ from datetime import date
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.corpus.lists import forget_retired_lists
 from app.corpus.sources import SourceEntry
 
 NOT_FOUND_LIMIT = 2  # DATASET section 11: a page that returns 404 twice is retired
@@ -180,6 +181,7 @@ async def record_not_found(engine: AsyncEngine, url: str) -> NotFoundResult:
                 text("update document_versions set status = 'retired' where doc_id = :doc_id"),
                 {"doc_id": doc_id},
             )
+            await forget_retired_lists(connection, doc_id)
     return NotFoundResult(count, retired)
 
 

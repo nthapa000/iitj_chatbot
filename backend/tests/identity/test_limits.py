@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.identity import limits
-from app.identity.public import User
+from app.identity.public import User, check_lookups
 from app.shared.public import AppError, ErrorCode
 
 
@@ -126,3 +126,35 @@ def test_the_address_header_is_believed_only_behind_vercel(monkeypatch) -> None:
 
 def test_a_signed_in_student_is_counted_as_themselves() -> None:
     assert limits.caller(User("u_1"), request_from("10.0.0.1")) == "u:u_1"
+
+
+async def lookups(times: int, user: User | None, host: str = "10.0.0.1") -> None:
+    for _ in range(times):
+        await check_lookups(user, request_from(host))
+
+
+async def test_ten_lookups_an_hour_then_a_wait(redis, clock) -> None:
+    await lookups(10, None)
+
+    with pytest.raises(AppError) as refused:
+        await lookups(1, None)
+
+    assert refused.value.code == ErrorCode.RATE_LIMITED
+    assert 0 < int(refused.value.headers["Retry-After"]) <= 3600
+    await lookups(1, None, "10.0.0.2")
+
+
+async def test_a_new_address_does_not_give_a_student_more_lookups(redis, clock) -> None:
+    await lookups(10, User("u_1"))
+
+    with pytest.raises(AppError):
+        await lookups(1, User("u_1"), "10.0.0.2")
+
+
+async def test_many_accounts_on_one_address_share_a_ceiling(redis, clock, monkeypatch) -> None:
+    monkeypatch.setenv("LOOKUP_ADDRESS_RATE_PER_DAY", "3")
+    for number in range(3):
+        await lookups(1, User(f"u_{number}"))
+
+    with pytest.raises(AppError):
+        await lookups(1, User("u_9"))

@@ -45,6 +45,7 @@
 | FR11 | Admin: source health, crawl status, failed parses, re-crawl | P10 (scripts until then) | e2e in P10 |
 | FR12 | Admin: pin, retire or mark superseded | PR 2.6 (CLI), P10 (UI) | e2e: retire doc, ask, it is gone |
 | FR13 | Admin: review flagged answers, content gaps | PR 9.2 (scripts), P10 (UI) | review script test |
+| FR14 | Check one's own roll or application number on a published list: exact match, official link, no names (D-038, D-096) | PR 6.5 | table tests |
 
 ### 2.2 Non-functional (p7, mechanisms p72)
 | ID | Quality | Target | Mechanism | Measured by |
@@ -155,7 +156,7 @@ docs/
 |---|---|---|---|
 | shared | `audit_log` | errors, `request_id`, `masking.mask()`, `clock.today()`, db and redis sessions, telemetry helpers | cross-cutting |
 | identity | `users`; Redis `rl:*` | routes (`/auth/*`, `/v1/me`), `current_user()`, `caller()`, `check_rate()`, `check_tokens()`, `add_tokens()`; `require_role()` comes with P10 | C7 |
-| chat | `conversations`, `messages`, `citations`, `feedback` | HTTP routes only | orchestrator |
+| chat | `conversations`, `messages`, `citations`, `feedback` | HTTP routes only (the list lookup of D-096 is part of `/v1/chat`) | orchestrator |
 | understanding | none | `understand(history, message, cohort)` | C8 |
 | memory | Redis `mem:*` | `load(conversation_id)`, `append()`, `keep_summary()` | C14 |
 | retrieval | `index_versions`, `index_points` (the search index) | `search(question, cohort)` (resolves the cohort's rules itself), `rerank(query, candidates)`, index reads and writes | C9, C10 |
@@ -163,7 +164,7 @@ docs/
 | guardrails | none | `guard_input()`, `verify_answer()`, `instructs_the_assistant()` | C12 |
 | cache | Redis `cache:*`, `tag:*`; `semcache` table | `get()`, `put()`, `purge_chunks()` | C13 |
 | llm_gateway | none (cost log through telemetry) | `complete()`, `stream()`, `parse()`, `embed()`, `rerank()` | C11 gateway |
-| corpus | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides` | read and write functions used by ingestion and chat | C3 data |
+| corpus | `sources`, `documents`, `document_versions`, `version_links`, `rules`, `chunks`, `retire_overrides`, `list_rows` | read and write functions used by ingestion and chat | C3 data |
 | ingestion | `jobs`; writes the index through `retrieval`; Blob `raw/` | `enqueue()`, worker entry point | C0 to C6 |
 | evals | `data/golden/`, `backend/evals/baselines/` | `make eval` | C15 |
 - Modules import each other only through `public.py`; import-linter enforces it (PR 1.1).
@@ -244,6 +245,7 @@ event: error    data: {"error": {"code": "UPSTREAM_UNAVAILABLE", "message": "...
 - `office`: `{"name": "Office of Hostel Affairs", "email": "..."}` when `status = not_found`.
 - `erp_link` when `status = personal`.
 - `sources` is sent early so the UI can show the sources card while tokens stream (p20).
+- A message that asks for a list lookup (D-096) gets no `sources` and no citations: a fixed text with the list's title, page, date and official address, `status` `answered` or `not_found`, `verified` false. It has its own limits and answers 429 `RATE_LIMITED` with `Retry-After`.
 - A `could_not_verify` answer streams nothing risky: its `final` event carries the sources and a fixed message (p57).
 
 ### 8.3 Streaming and limits
@@ -274,6 +276,7 @@ Envelope: `{"error": {"code", "message", "details", "request_id"}}`, plain-langu
 - `rules`: `rule_id` PK, `sha256` or `page` (the `url_key` of a web page), `doc_type` (regulation, amendment), `title`, `applies_to` JSONB, `effective_from`. A copy of the rules in `rule_register.yaml`, replaced by `make sources` (D-067).
 - `chunks`: `chunk_id` PK, `version_id` FK, `kind` (clause, table_row, table, notice, faq, page), `section_path` text[], `page`, `bbox` float[4], `context_header`, `text`, `tokens`, `prev_id`, `next_id`, `parent_id`, `index_version`. `parent_id` is the id of the first chunk of the bigger passage (for a `table_row`, of its table), D-070.
 - `retire_overrides`: `doc_id` or `version_id`, `action` (pin, retire), `by_admin`, `reason`, `created_at`.
+- `list_rows` (migration 0014, D-096, ADR 0006): `version_id` FK, `key_hash` (sha256 of the number without spaces, dashes and case), `page`, `status` (a known word such as selected or waitlisted 3, or null), `verified` (false when the list may have been read wrongly); PK (`key_hash`, `version_id`). No name and no number. Written by the chunk stage for lists among notices, office pages and programme pages; removed when the version is retired or leaves the index.
 
 **Jobs (module `ingestion`):** `jobs`: `job_id` PK, `version_id` or `url`, `stage` (crawl, parse, clean, chunk, context, index), `status` (ready, running, done, failed, dead), `attempts`, `priority`, `run_after`, `error`, `created_at`, `updated_at`. Claimed with `FOR UPDATE SKIP LOCKED` (p35). Retry 3 times with backoff, then `dead` (shows in the source-health report). `ocr_requests`: `sha256` PK, `day` (when the file was last sent to the hosted OCR API), `pages` (counted for the daily budget), `batch_id` (null while it is being sent; a retry on the same day waits for this result instead of sending the file again).
 
@@ -400,6 +403,7 @@ Use a model only in these places; plain code everywhere else.
 | Memory | last 4 turns, summary ~200 tokens every 4 turns, TTL 2 h | p61 | deck default |
 | Answer length | <= 120 words | p55 | deck default |
 | Rate limits | user 20/min and 300/day; guest 5/min and 300/day per IP; `LLM_USER_DAILY_TOKENS` a day for a signed-in student | p48; the guest day limit is D-092 | deck default |
+| List lookups | 10 an hour and 30 a day for a student or a guest's address; 100 a day for everyone behind one address together | our choice, D-096 | check the address limit against the campus network before launch |
 | Latency budget (p95) | gateway 20 ms, cache 15, rewrite 300, embed 20, search 30, rerank 120, prompt 5, LLM TTFT 600; total ~1.1 s | p20 | **re-set in PR 7.2** for API calls |
 | Timeouts | LLM 8 s (1 retry then fallback); embed 3 s; rerank 3 s; index search 2 s; Redis 200 ms; Postgres 3 s | p55, our choice | tune in PR 7.2 |
 | Circuit breaker | open at 50% failures in 30 s, of at least 4 calls, or after 5 failures in a row; half-open after 30 s; one per chat role (main, fallback) and model | p77 | D-087 |
@@ -433,6 +437,7 @@ Use a model only in these places; plain code everywhere else.
 
 ## 17. Privacy (NFR7, p31, p78)
 - DPDP Act 2023 alignment (not legal advice): notice and consent at first login; purpose limited to answering questions; data minimisation by masking; retention limits; right to erase (delete history); a named grievance contact in the app.
+- List lookup (D-096): the only use of a number is an exact match of its hash, in code. The question is stored as `[list lookup]`; the number reaches no log, memory or model. No prefix, partial or name search and no listing.
 - Masking: roll and application numbers, mobile numbers, personal emails and Aadhaar-like numbers become placeholders before storage, model calls and telemetry. Published `iitj.ac.in` addresses and landlines stay; student addresses do not.
 - Documents: `ingestion.clean.privacy.tree_for_index` gives the text for chunks and the index. Lists of students or applicants keep their header and lose their rows; a name beside a roll number is hidden. Only the pages of the counselling team and the empanelled hospitals keep their mobile numbers (D-063). The stored files and their parsed trees are copies of public official documents, are private to the pipeline and are never shown or sent to a model.
 | Data | Store | Kept |

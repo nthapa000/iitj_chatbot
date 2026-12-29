@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     user_rate_per_min: int = 20
     user_rate_per_day: int = 300
     guest_rate_per_min: int = 5
+    lookup_rate_per_hour: int = 10  # list lookups of one student or guest (D-096)
+    lookup_rate_per_day: int = 30
+    lookup_address_rate_per_day: int = 100  # everyone behind one address together
 
     # Crawler
     crawler_user_agent: str = "AskIITJ-bot"
