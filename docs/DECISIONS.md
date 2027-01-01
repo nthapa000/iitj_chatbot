@@ -832,3 +832,8 @@ Format: `### D-NNN · <PR> · by <who>` then Decision, Why, Alternatives, Files,
 
 ### D-104 · PR 9.2 · by the agent (golden set stays at 207 drafts; launch bar not met)
 9.2.3 is deferred: a case counts only after the owner checks it, and none is checked yet, so more drafts would not move the number. The deck p81 exit criteria are not met or not measurable; `docs/evidence/launch-readiness.md` says so and lists what the owner must do.
+
+### D-105 · PR 4.2 · by the agent (OpenAI embeddings at the index size)
+- **Decision:** for `text-embedding-3` models the request asks for `EMBED_DIM` (1024) numbers; other vendors are sent no such field.
+- **Why:** the owner has an OpenAI key, and these models give 1536 or 3072 numbers by default, which the index does not hold.
+
