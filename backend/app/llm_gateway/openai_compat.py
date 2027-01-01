@@ -18,6 +18,8 @@ RETRYABLE_ERRORS = (httpx.TimeoutException, httpx.TransportError)
 # DESIGN section 13: a question is embedded within 3 s; a batch of passages gets longer.
 EMBED_QUERY_TIMEOUT_SECONDS = 3.0
 EMBED_BATCH_TIMEOUT_SECONDS = 30.0
+# These models can return shorter vectors; other vendors may refuse the field.
+SHORTENABLE = "text-embedding-3"
 
 
 # Raised inside the provider to ask the retry loop for another attempt.
@@ -154,6 +156,8 @@ class OpenAICompatProvider:
     async def embed(self, texts: list[str], model: str, dim: int) -> tuple[list, int]:
         timeout = EMBED_QUERY_TIMEOUT_SECONDS if len(texts) == 1 else EMBED_BATCH_TIMEOUT_SECONDS
         payload = {"model": model, "input": texts}
+        if model.startswith(SHORTENABLE):
+            payload["dimensions"] = dim
         for _ in range(RETRIES + 1):
             try:
                 response = await self._client.post(self._embed_url, json=payload, timeout=timeout)

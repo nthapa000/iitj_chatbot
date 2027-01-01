@@ -130,3 +130,13 @@ async def test_a_missing_address_is_a_configuration_error(monkeypatch) -> None:
 
     with pytest.raises(ValueError, match="EMBED_BASE_URL"):
         await embed(["fee"])
+
+
+# OpenAI's text-embedding-3 models give 1536 numbers unless asked for the size the index holds.
+async def test_a_model_that_can_shorten_is_asked_for_the_index_size(server, monkeypatch) -> None:
+    monkeypatch.setenv("EMBED_MODEL", "text-embedding-3-small")
+    route = server.post(URL).mock(side_effect=echo)
+
+    await embed(["a"])
+
+    assert json.loads(route.calls.last.request.content)["dimensions"] == 4

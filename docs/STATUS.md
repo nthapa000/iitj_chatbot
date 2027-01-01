@@ -91,6 +91,7 @@
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #38 merge) | 58c5645 | PASS: `/`, `/healthz`, `/readyz` 200, `/v1/me` 401, `/internal/alerts` 401 without the secret, `POST /v1/chat` ends `not_found`, probe job green. Previous good deployment: PR #37 |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #39 merge) | 74d278e | PASS: `/`, `/healthz`, `/readyz`, `/privacy` 200, `/v1/me` 401, `DELETE /v1/me` and `/internal/retention` 401, security headers on web and API, `POST /v1/chat` ends `not_found`. Previous good deployment: PR #38 |
 | 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #40 merge) | 4f55769 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/v1/chat` ends with `not_found`. |
+| 2026-12-30 | production | https://iitj-chatbot.vercel.app (PR #41 merge) | 1647992 | PASS: `/`, `/healthz`, `/readyz` 200; `/v1/me` 401; `/v1/chat` ends with `not_found`. |
 
 ## Decisions
 See `docs/DECISIONS.md`.
